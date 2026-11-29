@@ -1,0 +1,54 @@
+/* T11 (parte) · trade date CME vs fecha civil ET, con DST.
+   Modelo puro: trade-date.js. days/<fecha> sigue siendo civil. */
+import '../trade-date.js';
+const TD = globalThis.CabinaTradeDate;
+
+const fallos = [];
+const ok = (c, t, d) => {
+  console.log(`  ${c ? '✅' : '❌'} ${t}${d == null ? '' : ' · ' + d}`);
+  if (!c) fallos.push(t);
+};
+
+console.log('\n═══ rollover 18:00 ET ═══');
+ok(TD.cmeTradeDate({ date: '2026-09-14', min: 17 * 60 + 59 }) === '2026-09-14',
+  '17:59 ET: trade date = civil');
+ok(TD.cmeTradeDate({ date: '2026-09-14', min: 18 * 60 }) === '2026-09-15',
+  '18:00 ET: trade date = día civil + 1');
+ok(TD.cmeTradeDate({ date: '2026-09-14', min: 23 * 60 + 30 }) === '2026-09-15',
+  '23:30 ET: sigue el trade date del día siguiente');
+ok(TD.cmeTradeDate({ date: '2026-09-15', min: 0 }) === '2026-09-15',
+  '00:00 civil: trade date vuelve a coincidir');
+ok(TD.cmeTradeDate({ date: '2026-09-13', min: 18 * 60 }) === '2026-09-14',
+  'domingo 18:00 ET: abre el trade date del lunes');
+
+console.log('\n═══ DST primavera / otoño (hora de pared ET) ═══');
+/* 2026-03-08: entra EDT a las 02:00. 18:00 sigue siendo minuto 1080 de pared. */
+ok(TD.cmeTradeDate({ date: '2026-03-08', min: 17 * 60 + 59 }) === '2026-03-08',
+  'primavera 17:59 ET: sin rollover');
+ok(TD.cmeTradeDate({ date: '2026-03-08', min: 18 * 60 }) === '2026-03-09',
+  'primavera 18:00 ET: rollover (EDT)');
+/* 2026-11-01: vuelve EST a las 02:00. */
+ok(TD.cmeTradeDate({ date: '2026-11-01', min: 18 * 60 }) === '2026-11-02',
+  'otoño 18:00 ET: rollover (EST)');
+ok(TD.cmeTradeDate({ date: '2026-12-31', min: 18 * 60 }) === '2027-01-01',
+  'cambio de año en el rollover');
+
+console.log('\n═══ ofTrade ═══');
+ok(TD.ofTrade({ type: 'futuros', date: '2026-09-14', time: '19:05' }) === '2026-09-15',
+  'con hora 19:05 ET el brokerTradeDate es +1');
+ok(TD.ofTrade({ type: 'futuros', date: '2026-09-14', time: '10:00' }) === '2026-09-14',
+  'con hora 10:00 ET coincide con date');
+ok(TD.ofTrade({ type: 'futuros', date: '2026-09-14' }, { date: '2026-09-14', min: 19 * 60 }) === '2026-09-15',
+  'sin hora, mismo día civil que ahora ≥18:00: usa el reloj');
+ok(TD.ofTrade({ type: 'futuros', date: '2026-09-10' }, { date: '2026-09-14', min: 19 * 60 }) === '2026-09-10',
+  'histórico sin hora: no adivina el rollover');
+ok(TD.ofTrade({ type: 'inversion', date: '2026-09-14', time: '19:05' }) === null,
+  'inversiones: no aplica trade date CME');
+ok(TD.cmeTradeDate(null) === null && TD.cmeTradeDate({ date: 'no' }) === null,
+  'entrada ilegal → null');
+
+ok(TD.ROLL_MIN === 18 * 60, 'rollover documentado a las 18:00');
+ok(TD.addIsoDays('2026-02-28', 1) === '2026-03-01', 'addIsoDays cruza mes');
+
+console.log(`\n  fallos: ${fallos.length}${fallos.length ? ' → ' + fallos.join(' · ') : ''}`);
+process.exit(fallos.length ? 1 : 0);

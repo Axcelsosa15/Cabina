@@ -78,6 +78,7 @@ jobs:
           cp discipline.js sitio/discipline.js
           cp session-break.js sitio/session-break.js
           cp session-state.js sitio/session-state.js
+          cp trade-date.js sitio/trade-date.js
           cp experience.js sitio/experience.js
           cp labs.js sitio/labs.js
           cp coach.js sitio/coach.js

@@ -246,6 +246,9 @@
   const fmtDay = new Intl.DateTimeFormat("es-ES", { timeZone: "America/New_York", weekday: "long", day: "numeric", month: "long" });
   function etAt(d) { const p = {}; for (const x of fmtParts.formatToParts(d)) p[x.type] = x.value; const hour = Number(p.hour) % 24; return { date: `${p.year}-${p.month}-${p.day}`, dow: p.weekday, min: hour * 60 + Number(p.minute) }; }
   function etNow() { return etAt(new Date()); }
+  const TD = typeof CabinaTradeDate !== "undefined" ? CabinaTradeDate : null;
+  function cmeTradeDate(n) { return TD ? TD.cmeTradeDate(n) : (n && n.date) || null; }
+  function brokerTradeDateOf(rec) { return TD ? TD.ofTrade(rec, etNow()) : null; }
   /* ---------- las sesiones del día ----------
      Una sola tabla manda sobre tres cosas: el reloj de arriba, a qué sesión
      pertenece cada operación y cuántas pre-sesiones hay que preparar. Los tramos
@@ -5993,7 +5996,8 @@
     const previa = s.estado === "preparacion" ? sesionPrevia() : null;
     const props = s.estado === "preparacion" ? sesionPropuestasPrevias() : [];
     const ultimoCierre = s.cierres[s.cierres.length - 1] || null;
-    const sig = JSON.stringify([state.demo, cargando, state.day.date, state.day.sesion || null, state.day.closed, r, m, falt, cuentaId, FUT.selectedAccountId(), mercado,
+    const tradeHoySig = cmeTradeDate(n);
+    const sig = JSON.stringify([state.demo, cargando, state.day.date, state.day.sesion || null, state.day.closed, r, m, falt, cuentaId, FUT.selectedAccountId(), mercado, tradeHoySig,
       previa && previa.date, props.map(x => x.p.id), sesUi.form, sesUi.error, sesUi.aviso, state.day.setupsPlan || null, coll("playbooks").items.length,
       (state.settings.accounts || []).map(a => a.id + (a.name || ""))]);
     if (sig === sesUi.sig) return;
@@ -6006,9 +6010,14 @@
     const cuentaCtl = s.estado === "preparacion" && !state.demo
       ? `<select id="sesAcct" aria-label="Cuenta de trabajo"${cargando ? " disabled" : ""}><option value="">todas las cuentas</option>${acctOptions().map(([v, l]) => `<option value="${esc(v)}"${cuentaId === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>`
       : `<span id="sesAcctTxt">${esc(cuentaId ? (acctLabel(cuentaId) || "cuenta eliminada") : "todas las cuentas")}</span>`;
+    const tradeHoy = cmeTradeDate(n);
+    const tradeTxt = tradeHoy && tradeHoy !== state.day.date
+      ? `${esc(sesFecha(tradeHoy))} <small>CME · desde 18:00 ET (civil ${esc(sesFecha(state.day.date))})</small>`
+      : `${esc(sesFecha(tradeHoy || state.day.date))} <small>CME · igual a la civil</small>`;
     const cab = `<dl class="sesbar-id">
       <div><dt>Cuenta</dt><dd>${cuentaCtl}</dd></div>
-      <div><dt>Fecha operativa</dt><dd id="sesFechaOp">${esc(sesFecha(state.day.date))} <small>Nueva York</small></dd></div>
+      <div><dt>Fecha operativa</dt><dd id="sesFechaOp">${esc(sesFecha(state.day.date))} <small>civil · Nueva York</small></dd></div>
+      <div><dt>Trade date</dt><dd id="sesTradeDate">${tradeTxt}</dd></div>
       <div><dt>Sesión de mercado</dt><dd id="sesMercado">${esc(mercado)}</dd></div>
       <div><dt>Datos</dt><dd id="sesDatos" data-ok="${!cargando && !falt.length}">${esc(datosTxt)}</dd></div>
       <div><dt>Guardado</dt><dd id="sesGuardado">${esc(($("saveState") || {}).textContent || "—")}</dd></div></dl>`;
@@ -8728,6 +8737,10 @@
        justo lo que esto impide. */
     selectedAccountId() { return ft.acct && ft.acct !== "__none" && acctById(ft.acct) ? ft.acct : ""; },
     selectedAccount() { const id = FUT.selectedAccountId(); return id ? acctById(id) : null; },
+    /* Fecha civil ET vs trade date CME (18:00 ET). No sustituye days/<fecha>. */
+    civilDate(when) { return etAt(when ? new Date(when) : new Date()).date; },
+    tradeDate(when) { return cmeTradeDate(etAt(when ? new Date(when) : new Date())); },
+    brokerTradeDate(rec) { return brokerTradeDateOf(rec); },
     setSelectedAccount(id) {
       if (state.nube && !state.cfgConocida) return false;
       const v = id == null ? "" : String(id);
@@ -9696,6 +9709,13 @@
            porque `values` la arrastra tal cual. */
         if (isNew && !rec.source) rec.source = "manual";
         if (isNew) { const ref = sesionRefPara(rec); if (ref) rec.sessionRef = ref; }
+        /* Trade date CME: metadato aparte de `date` (día civil / Cabina).
+           No reescribe la fecha del documento ni adivina historial importado. */
+        if (isNew && type === "futuros") {
+          const td = brokerTradeDateOf(rec);
+          if (td && td !== rec.date) rec.brokerTradeDate = td;
+          else delete rec.brokerTradeDate;
+        }
         // Freeze configured entry limits only for a new manual record today.
         // This is a registration-time inference, never proof of broker compliance.
         if (isNew && type === "futuros" && rec.date === state.today && state.cfgConocida) {
@@ -10137,6 +10157,7 @@
         id: uid("t"), createdAt: Date.now(), updatedAt: Date.now(),
       });
       { const ref = sesionRefPara(rec); if (ref) rec.sessionRef = ref; }
+      { const td = brokerTradeDateOf(rec); if (td && td !== rec.date) rec.brokerTradeDate = td; }
       if (qk.cal) rec.quality = qk.cal;
       if (qk.tags.length) rec.tags = qk.tags.join(", ");
       coll("trades").set(rec.id, rec);

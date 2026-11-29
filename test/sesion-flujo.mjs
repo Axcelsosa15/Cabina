@@ -85,6 +85,11 @@ try {
     ok(await p.locator('#sesMargen').count() === 0, 'en preparación no se enseña ningún margen de riesgo');
     ok(await p.evaluate(() => !document.getElementById('sesBar').classList.contains('panel')),
       'la barra no es un módulo ocultable de Vista');
+    ok(await p.locator('#sesFechaOp').count() === 1 && await p.locator('#sesTradeDate').count() === 1
+      && /civil/.test(await p.locator('#sesFechaOp').innerText())
+      && /CME/.test(await p.locator('#sesTradeDate').innerText()),
+      'barra distingue fecha operativa civil y trade date CME',
+      (await p.locator('#sesFechaOp').innerText()) + ' | ' + (await p.locator('#sesTradeDate').innerText()));
     ok(await p.evaluate(() => document.getElementById('panelJournal')?.dataset.fase === 'prep'
       && document.getElementById('cabOpsFold')?.dataset.fase === 'prep'
       && document.getElementById('panelCheck')?.dataset.faseOn === 'true'

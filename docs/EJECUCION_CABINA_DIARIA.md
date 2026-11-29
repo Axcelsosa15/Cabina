@@ -68,7 +68,7 @@ Lo que la inspección encontró roto o ausente, con reproducción:
 | Respaldo con recuento y huella, restauración con vista previa | EXISTE Y VERIFICADO | `integridad`, `importar`, `respaldo-estudio`, `respaldo-sesion` (ida y vuelta entera, prueba nueva) |
 | Actualización que no recarga con cambios en peligro | EXISTE Y VERIFICADO | `actualizacion` |
 | Diagnóstico con exportación sin datos del diario | FALTABA → VERIFICADO | `diagnostico` |
-| Trade date del bróker distinto de la fecha civil | **FALTA** | la app fecha por día civil de Nueva York; la sesión de las 18:00 ET no pasa al día siguiente como en CME |
+| Trade date del bróker distinto de la fecha civil | **PARCIAL → VERIFICADO (modelo + barra)** | `trade-date.js` · rollover 18:00 ET con DST; barra enseña civil vs CME; `brokerTradeDate` en altas manuales. `days/<fecha>` sigue civil |
 | Vista inicial ordenada A–E | **PARCIAL → VERIFICADO (B4 orden + fase)** | barra A–C–E; operativa abierta bajo la barra; `#panelJournal` con `data-fase` prep/ops/review (`sesion-flujo`, `workspace-ui`). No oculta bloques: resalta el de la fase |
 | Piloto de diez sesiones planificadas | PENDIENTE | lo hace una persona; no se simula |
 
@@ -110,7 +110,7 @@ Lo que la inspección encontró roto o ausente, con reproducción:
 | B2 recuperación, idempotencia, conflictos | B0 | VERIFICADO contra el doble, incluido el timeout tras éxito (F10) | `app.js` (`reconcilia`, `enviados`), `test/nube-doble.mjs`, `test/cola-timeout.mjs` |
 | B3 sesión y versiones del plan | B0 | VERIFICADO | `session-state.js`, `app.js`, `test/sesion-modelo.mjs` |
 | B4 flujo vertical de Cabina | B3 | PARCIAL · barra VERIFICADA, reordenación del resto PENDIENTE | `index.html`, `app.js`, `test/sesion-flujo.mjs` |
-| B5 calendario y disciplina | B3 | PARCIAL · descansos VERIFICADO; trade date del bróker y DST de sesión PENDIENTE | `discipline.js`, `test/disciplina-modelo.mjs` |
+| B5 calendario y disciplina | B3 | PARCIAL · descansos VERIFICADO; trade date CME VERIFICADO en modelo/barra; days/ siguen civil | `discipline.js`, `trade-date.js`, `test/trade-date.mjs` |
 | B6 componentes y accesibilidad | B4 | PARCIAL · la barra: teclado, foco, Escape, 390 px VERIFICADO; auditoría del resto PENDIENTE | — |
 | B7 paneles y columnas | — | PARCIAL · T16/T17 VERIFICADO; panel nuevo vs. guardada VERIFICADO (2026-11-29); columnas SIN VERIFICAR | `app.js` (`normalizeCanvas`), `test/layout-datos.mjs` |
 | B8 backups, actualización, diagnóstico | — | VERIFICADO en local · diagnóstico y respaldo de ida y vuelta; restauración con cuenta (nube) sin prueba propia | `app.js`, `index.html`, `test/diagnostico.mjs`, `test/respaldo-sesion.mjs` |
@@ -135,7 +135,7 @@ no el proyecto real.
 | T08 cambio de reglas | ampliar y reducir el tope con la sesión abierta | plan original conservado | `sesion-flujo`, `sesion-modelo`: v1 intacta, v2 con motivo, ampliar queda en propuesta | PASS |
 | T09 límite alcanzado | pérdida ≥ tope; subir la regla; registrar otra | sigue en límite; se registra | `sesion-flujo`: límite tras subir la regla a 5000 y tras recargar; segunda operación guardada con `sessionRef.estado = limite` | PASS |
 | T10 descanso y calendario propio | ventana lun–jue, viernes vacío | la racha no se rompe | `disciplina-modelo` (4 casos T10) | PASS |
-| T11 sesión nocturna y DST | sesión abierta al cambiar de fecha | identidad conservada | `sesion-flujo`: se cierra en SU fecha con SUS operaciones. `transicion-asia` cubre el rótulo de franja. **Sin prueba de cambio de hora ni de trade date del bróker** | PASS (parte) · UNKNOWN (DST) |
+| T11 sesión nocturna y DST | sesión abierta al cambiar de fecha; rollover 18:00; DST | identidad + trade date | `sesion-flujo` (cierre en SU fecha) · `transicion-asia` · `trade-date` (18:00, primavera/otoño, año) · barra civil≠CME | PASS (civil + CME) · days/ no migran a trade date |
 | T12 importación retrospectiva | importar un CSV | evidencia previa no inventada | `mapeador`: lo importado no se juzga como si hubiera tenido plan; y `sessionRef` no se pone en lo importado (por construcción, sin prueba propia) | PASS (CSV sintético) |
 | T13 reimportación | importar dos veces | duplicados detectados | `emparejado`: «no vuelve a consumir IDs ya importados» | PASS (CSV sintético) |
 | T14 envío repetido a Estudio | «Estudiar día» varias veces | sin duplicar | `estudiar-dia-cabina`: navegar no copia ni guarda trades | PASS |
@@ -199,8 +199,8 @@ Auditoría de sesión reconfirmó la máquina PREP→…→CERRADA en `main` tip
 `980cbdc`. Lienzo corrupt/`null` y paneles nuevos: VERIFICADO en esta rama.
 T22 y T07 editor: VERIFICADO (`adjunto-fallo`, `editor-cuenta`).
 
-1. Trade date del bróker vs fecha civil ET (B5 restante) y DST de sesión.
-2. Correr `supabase/pruebas/*.sql` contra el proyecto real (BLOQUEADO sin acceso
+1. Correr `supabase/pruebas/*.sql` contra el proyecto real (BLOQUEADO sin acceso
    del dueño desde este entorno).
-3. Causa de la intermitencia de `respaldo-estudio`.
-4. Piloto humano de diez sesiones (B10), sin simularlo.
+2. Causa de la intermitencia de `respaldo-estudio`.
+3. Piloto humano de diez sesiones (B10), sin simularlo.
+4. (Opcional) agrupar P&L diario por `brokerTradeDate` sin migrar `days/`.
