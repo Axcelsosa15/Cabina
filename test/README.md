@@ -23,6 +23,7 @@ npm run compuerta      # todas + la tabla de la cadena (CI)
 | `radiografia.mjs` | la Radiografía no repite Sharpe ni caída máxima, y mide sobre el capital real |
 | `prop.mjs` | el contrato de la firma por cuenta |
 | `versiones.mjs` | el contrato de la firma **versionado**: la vigencia por fecha, y que una cuenta anclada a la v1 no cambie cuando aparece la v2 |
+| `versiones-ui.mjs` | el panel del editor: crear versión sin mutar la que rige, anclar/soltar, cuenta plana y ancla perdida |
 | `signos.mjs` | la cantidad y la comisión son magnitudes: un menos en «Comisiones $» no suma dinero, y el journal y Métricas dan el mismo número |
 | `errores.mjs` | las cuatro categorías de error |
 | `tesis.mjs` · `inv2.mjs` | tesis por jugada · rendimiento de una inversión |

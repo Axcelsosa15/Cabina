@@ -5203,6 +5203,12 @@
        anclada a la v1 y ya existe una v2, lo que gobierna esta cuenta es la v1 y
        es lo que tiene que leerse aquí. Una versión invisible no sirve de nada. */
     const res = reglasDe(a);
+    /* Un ancla rota no se adivina: se dice, para que se ancle otra versión o se
+       suelte el ancla en el editor. Caer en silencio a «la que diga la fecha»
+       es justo el fallo que el ancla existe para impedir. */
+    if (res.origen === "ancla_perdida") {
+      return `<span class="kind cttr warn" title="Esta cuenta está anclada a una versión que ya no existe. Ancla otra o suelta el ancla en Editar cuenta.">contrato · ancla perdida</span>`;
+    }
     const v = res.version;
     const r = v || a.rules || {};
     const url = urlNavegable(r.url) ? `<a href="${esc(String(r.url).trim())}" target="_blank" rel="noopener">contrato</a>` : "contrato";
@@ -12283,9 +12289,112 @@
     RULE_CAMPOS.forEach(k => { crudo[k] = v["r_" + k]; });
     return normRules(crudo);
   }
+  /* Panel de versiones del contrato dentro del editor de cuenta.
+     La fachada (`FUT.addRuleset` / `FUT.pinRuleset` / `reglasDe`) ya existía;
+     esto es la interfaz que faltaba. No inventa una segunda resolución: lista
+     lo que `rulesetsDe` ordena y ancla con la misma puerta que el motor. */
+  function fillContractFields(rules) {
+    const flat = aplanaRules(rules || {});
+    RULE_CAMPOS.forEach(k => {
+      const el = $("ef_r_" + k);
+      if (!el) return;
+      const val = flat["r_" + k];
+      el.value = val == null ? "" : String(val);
+    });
+  }
+  function paintRulesetPanel(panel, accountId, mode) {
+    const live = acctById(accountId);
+    if (!panel || !live) return;
+    const vs = FUT.rulesets(accountId);
+    const hoy = FUT.rulesetFor(accountId, state.today);
+    const creando = !!(mode && mode.pendingNew);
+    const anclaRota = !!(live.rulesetId && !vs.some(v => v.id === live.rulesetId));
+    const rows = vs.length ? vs.map(v => {
+      const rigeHoy = hoy && hoy.version && hoy.version.id === v.id;
+      const anclada = !!(live.rulesetId && live.rulesetId === v.id);
+      const badges = [
+        rigeHoy ? `<span class="chip good">rige hoy</span>` : "",
+        anclada ? `<span class="chip warn">anclada</span>` : "",
+        v.from ? `<span class="chip">desde ${esc(dmy(v.from))}</span>` : `<span class="chip">sin fecha</span>`,
+      ].filter(Boolean).join(" ");
+      const pinBtn = anclada
+        ? `<button type="button" class="btn sm ghost" data-rs-unpin>Soltar ancla</button>`
+        : `<button type="button" class="btn sm ghost" data-rs-pin="${esc(v.id)}">Anclar</button>`;
+      return `<div class="rs-row" data-rs-id="${esc(v.id)}">
+        <div class="rs-meta"><strong>${esc(v.version || v.id)}</strong>${badges}</div>
+        <div class="rs-acts">${pinBtn}</div>
+      </div>`;
+    }).join("") : `<p class="rs-empty">Sin versiones todavía: el contrato plano de abajo es el que rige. Añade una versión cuando la firma cambie las reglas, para no juzgar el pasado con las de hoy.</p>`;
+    /* Con ancla rota ninguna fila pinta «Soltar ancla» (no hay versión que
+       coincida). El aviso trae esa acción: sin ella el usuario no podría
+       recuperar la cuenta si también se quedara sin versiones. */
+    const aviso = anclaRota || (hoy && hoy.origen === "ancla_perdida")
+      ? `<p class="rs-warn" role="status">Ancla perdida: esta cuenta apunta a una versión que ya no existe. Ancla otra o suéltala — no se adivina cuál rige.</p>
+         <div class="rs-tools"><button type="button" class="btn sm" data-rs-unpin>Soltar ancla</button></div>`
+      : "";
+    panel.innerHTML = `
+      <div class="rs-head">
+        <strong>Versiones del contrato</strong>
+        <span class="help">Por fecha se juzga el historial; el ancla congela el contrato que firmó esta cuenta.</span>
+      </div>
+      ${aviso}
+      <div class="rs-list">${rows}</div>
+      <div class="rs-tools">
+        <button type="button" class="btn sm ${creando ? "" : "primary"}" data-rs-new>${creando ? "Cancelar nueva versión" : "Nueva versión"}</button>
+      </div>
+      <div class="fld w3 rs-from"${creando ? "" : " hidden"}>
+        <label class="lab" for="ef_rs_from">Vigente desde</label>
+        <input type="date" id="ef_rs_from" value="${creando ? esc(String((mode && mode.fromDefault) || state.today || "")) : ""}">
+        <div class="help">fecha de vigencia de la versión nueva · sin fecha válida sólo se alcanza anclándola</div>
+      </div>
+      ${creando ? `<p class="rs-hint" role="status">Estás creando una versión nueva: rellena el nombre, la vigencia y las reglas, y pulsa Guardar. La versión que rige ahora no se modifica.</p>` : ""}`;
+    panel.querySelectorAll("[data-rs-pin]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        if (!FUT.pinRuleset(accountId, btn.getAttribute("data-rs-pin"))) return;
+        const acc = acctById(accountId);
+        fillContractFields(reglasDe(acc).rules);
+        if (mode) { mode.pendingNew = false; mode.fromDefault = ""; }
+        paintRulesetPanel(panel, accountId, mode);
+        renderAccounts(); renderFutAccounts(); renderCuentas();
+      });
+    });
+    panel.querySelectorAll("[data-rs-unpin]").forEach(unpin => {
+      unpin.addEventListener("click", () => {
+        FUT.pinRuleset(accountId, null);
+        const acc = acctById(accountId);
+        fillContractFields(reglasDe(acc).rules);
+        if (mode) { mode.pendingNew = false; mode.fromDefault = ""; }
+        paintRulesetPanel(panel, accountId, mode);
+        renderAccounts(); renderFutAccounts(); renderCuentas();
+      });
+    });
+    const neu = panel.querySelector("[data-rs-new]");
+    if (neu) neu.addEventListener("click", () => {
+      if (!mode) return;
+      mode.pendingNew = !mode.pendingNew;
+      if (mode.pendingNew) {
+        /* La fecha se guarda en el modo ANTES de repintar: el template monta
+           el input vacío si no, y el valor que se escribía aquí se perdía. */
+        mode.fromDefault = state.today || "";
+        const ver = $("ef_r_version");
+        if (ver && !String(ver.value || "").trim()) ver.value = "";
+      } else {
+        mode.fromDefault = "";
+        fillContractFields(reglasDe(acctById(accountId)).rules);
+      }
+      paintRulesetPanel(panel, accountId, mode);
+      if (mode.pendingNew) {
+        const ver = $("ef_r_version"); if (ver) ver.focus();
+      }
+    });
+  }
   function openAccountEditor(a) {
     const isNew = !a;
     const fields = ACCT_FIELDS.map(f => f.key === "ddKind" ? Object.assign({}, f, { options: DD_KINDS }) : f);
+    /* Modo «nueva versión»: Guardar llama a addRuleset en vez de mutar la que
+       rige. Vive en un objeto para que el panel lo lea y escriba sin cerrar
+       sobre una copia de booleano. */
+    const rsMode = { pendingNew: false, fromDefault: "" };
     openEditor({
       title: isNew ? "Registrar cuenta" : "Editar cuenta",
       /* Los campos del contrato viven aplanados como r_* mientras el editor está
@@ -12298,6 +12407,21 @@
            cuenta tiene versiones, `a.rules` ya no gobierna nada: enseñar aquí sus
            números dejaría al usuario cambiando cifras que no tienen efecto. */
         aplanaRules(reglasDe(a).rules)),
+      after: root => {
+        if (isNew || !a) return;
+        const secs = [...root.querySelectorAll(".edsec")];
+        const contratoSec = secs.find(s => /contrato de la firma/i.test(s.textContent || ""));
+        const panel = document.createElement("div");
+        panel.className = "rs-panel";
+        panel.id = "rsPanel";
+        if (contratoSec) contratoSec.insertAdjacentElement("afterend", panel);
+        else root.insertBefore(panel, root.firstChild);
+        paintRulesetPanel(panel, a.id, rsMode);
+      },
+      read: (out, root) => {
+        const fromEl = root.querySelector("#ef_rs_from");
+        if (fromEl) out.rs_from = fromEl.value.trim();
+      },
       validate: v => {
         if (!(v.name || v.firm)) return "Ponle al menos un nombre o una firma";
         /* La ganancia previa SÍ puede ir en rojo: es un resultado, no un tamaño.
@@ -12307,21 +12431,68 @@
         if (v.dd != null && v.dd < 0) return "El drawdown máximo no puede ser negativo: es una distancia, no un resultado";
         if (v.target != null && v.target < 0) return "El objetivo no puede ser negativo";
         if (v.best != null && v.best < 0) return "El mejor día previo no puede ser negativo: si nunca hubo un día verde, escribe 0";
+        if (rsMode.pendingNew && !String(v.r_version || "").trim())
+          return "Ponle un nombre a la versión (ej. v2 · sept 2026)";
         return null;
       },
       onSave: v => {
         const arr = state.settings.accounts;
         const contrato = pliegaRules(v);
+        /* Nueva versión: se actualiza la identidad de la cuenta y se AÑADE un
+           ruleset. La versión que rige no se toca —es la propiedad que el
+           formulario existía para garantizar. */
+        if (rsMode.pendingNew && a) {
+          const live = acctById(a.id);
+          if (!live) return;
+          /* `a` y `live` suelen ser el MISMO objeto. Si se escribe burnedOn/lesson
+             vacíos ANTES de mirar hasOwnProperty, la ausencia se convierte en
+             «campo en blanco» y ya no se puede borrar: protocolo 17. Se captura
+             la presencia original antes de mutar. */
+          const teniaOpcional = {
+            burnedOn: Object.prototype.hasOwnProperty.call(live, "burnedOn"),
+            lesson: Object.prototype.hasOwnProperty.call(live, "lesson"),
+          };
+          const idFields = ["firm", "name", "kind", "size", "dd", "ddKind", "trailBase",
+            "limit", "target", "status", "total", "best", "burnedOn", "lesson"];
+          for (const k of idFields) {
+            if (!Object.prototype.hasOwnProperty.call(v, k)) continue;
+            live[k] = v[k];
+          }
+          live.limit = Math.min(99, Math.max(1, Number(v.limit) || 50));
+          for (const k of ["burnedOn", "lesson"])
+            if (!teniaOpcional[k] && !String(live[k] || "").trim()) delete live[k];
+          FUT.addRuleset(live.id, {
+            version: v.r_version,
+            from: v.rs_from || "",
+            url: v.r_url,
+            notes: v.r_notes,
+            verifiedAt: v.r_verifiedAt,
+            rules: contrato,
+          });
+          rsMode.pendingNew = false;
+          renderAccounts(); renderFutAccounts(); renderFutures(); renderCuentas();
+          return;
+        }
         const rec = Object.assign({}, a || { id: uid("a"), ledger: [] }, v,
           { limit: Math.min(99, Math.max(1, Number(v.limit) || 50)) });
         /* Y SE GUARDA DONDE SE LEYÓ. Con versiones, lo editado vuelve a la versión
            que rige esta cuenta; sin versiones, a `a.rules`, como siempre. Guardar
            siempre en `a.rules` habría hecho que la edición no cambiara nada. */
-        const rige = reglasDe(a).version;
+        const liveNow = a ? acctById(a.id) || a : null;
+        const rige = reglasDe(liveNow || a).version;
         if (rige) {
-          rec.rulesets = (rec.rulesets || []).map(x => x && x.id === rige.id ? Object.assign({}, x, { rules: contrato }) : x);
-        } else rec.rules = contrato;
+          rec.rulesets = (liveNow && liveNow.rulesets || rec.rulesets || [])
+            .map(x => x && x.id === rige.id ? Object.assign({}, x, { rules: contrato }) : x);
+          rec.rulesetId = liveNow && liveNow.rulesetId != null ? liveNow.rulesetId : rec.rulesetId;
+        } else {
+          rec.rules = contrato;
+          if (liveNow) {
+            rec.rulesets = liveNow.rulesets || [];
+            rec.rulesetId = liveNow.rulesetId || "";
+          }
+        }
         RULE_CAMPOS.forEach(k => { delete rec["r_" + k]; });
+        delete rec.rs_from;
         /* ABRIR NO ES TOCAR (protocolo 17). El editor genérico escribe `""` en
            todo campo de texto vacío, así que entrar a una cuenta quemada de
            antes de estos campos para corregirle una errata al nombre le

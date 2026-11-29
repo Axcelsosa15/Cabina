@@ -167,8 +167,6 @@ Luego borra la cuenta de prueba desde Supabase → Authentication → Users.
 ## Lo que todavía no hay
 
 - Importar desde bróker o CSV: se meten a mano.
-- Formulario para crear versiones del contrato de una firma: la arquitectura está, la
-  interfaz no.
 - Sincronización en vivo: los cambios de otro dispositivo llegan al volver a la
   pestaña, no al instante.
 - Al borrar una operación, sus capturas se quedan en el bucket.
