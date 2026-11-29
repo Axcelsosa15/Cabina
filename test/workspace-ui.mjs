@@ -23,15 +23,17 @@ try {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     try {
-      /* Con cuentas, el fold queda cerrado (dashboard-first). Sin cuentas la
-         app lo abre para poder crear la primera — eso no es esta regresión. */
+      /* B4: en preparación la workstation se abre con rótulo contextual.
+         Antes quedaba plegada (dashboard-first); eso enterraba el flujo diario. */
       await conCuentas(page);
       await page.goto('http://127.0.0.1:' + server.address().port + '/');
       await page.waitForFunction(() => typeof window.FUT !== 'undefined', null, { timeout: 20000 });
       const opsFold = page.locator('#cabOpsFold');
-      check(await opsFold.count() === 1 && await opsFold.getAttribute('open') === null,
-        width + 'px · workstation de Inicio plegada debajo del dashboard');
-      await page.evaluate(() => { const d = document.getElementById('cabOpsFold'); if (d) d.open = true; });
+      const foldOpen = await opsFold.count() === 1 && await opsFold.getAttribute('open') !== null;
+      const foldLabel = await opsFold.locator(':scope > summary').innerText().catch(() => '');
+      check(foldOpen && /Preparación/.test(foldLabel),
+        width + 'px · workstation de preparación abierta bajo la barra', foldLabel);
+
       const cabina = await page.evaluate(() => {
         const tab = document.querySelector('.tab[data-tab="cabina"]');
         const accts = document.getElementById('panelAccts');

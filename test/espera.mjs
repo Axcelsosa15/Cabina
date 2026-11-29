@@ -90,7 +90,8 @@ export const arrancada = async (pg, sel = '.acct') => {
      una fragilidad por otra — me pasó, y falló 2 de cada 6 veces. */
   await pg.waitForFunction(() => typeof window.FUT !== 'undefined', null, { timeout: 15000, polling: 100 });
   /* La workstation (cuentas, pre-sesión, historial, disciplina, ventana) vive
-     dentro de #cabOpsFold, cerrado por defecto en el rediseño. Abrir siempre
+     dentro de #cabOpsFold. En preparación/activa syncCabOpsFold la abre; aquí
+     se abre siempre por si un test llega con el fold cerrado a mano. Abrir
      aquí: los tests de UX que exigen el fold cerrado no pasan por arrancada. */
   await abreCabOps(pg);
   if (sel) await pg.waitForSelector(sel, { timeout: 15000 }).catch(() => {});
