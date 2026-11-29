@@ -46,11 +46,30 @@
     return date;
   }
 
+  /* Escribe o quita `brokerTradeDate` según date/time actuales.
+     No inventa el campo en importadas que nunca lo tuvieron. */
+  function seal(rec, opts) {
+    if (!rec || rec.type !== 'futuros') return rec;
+    const prev = opts && opts.prev;
+    const nowEt = opts && opts.nowEt;
+    const importada = /^import:/.test(String(rec.source || ''));
+    const habia = !!(prev && Object.prototype.hasOwnProperty.call(prev, 'brokerTradeDate'));
+    if (importada && prev && !habia) {
+      delete rec.brokerTradeDate;
+      return rec;
+    }
+    const td = ofTrade(rec, nowEt);
+    if (td && td !== rec.date) rec.brokerTradeDate = td;
+    else delete rec.brokerTradeDate;
+    return rec;
+  }
+
   const API = Object.freeze({
     ROLL_MIN,
     addIsoDays,
     cmeTradeDate,
     ofTrade,
+    seal,
   });
 
   root.CabinaTradeDate = API;

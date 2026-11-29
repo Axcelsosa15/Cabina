@@ -50,5 +50,23 @@ ok(TD.cmeTradeDate(null) === null && TD.cmeTradeDate({ date: 'no' }) === null,
 ok(TD.ROLL_MIN === 18 * 60, 'rollover documentado a las 18:00');
 ok(TD.addIsoDays('2026-02-28', 1) === '2026-03-01', 'addIsoDays cruza mes');
 
+console.log('\n═══ seal al editar fecha/hora ═══');
+{
+  const alta = TD.seal({ type: 'futuros', date: '2026-09-14', time: '19:00', source: 'quick_add' }, { prev: null });
+  ok(alta.brokerTradeDate === '2026-09-15', 'alta nocturna sella +1', alta.brokerTradeDate);
+  const edit = TD.seal({ type: 'futuros', date: '2026-09-14', time: '10:00', source: 'quick_add', brokerTradeDate: '2026-09-15' },
+    { prev: { brokerTradeDate: '2026-09-15' } });
+  ok(!Object.prototype.hasOwnProperty.call(edit, 'brokerTradeDate'),
+    'editar a hora de mañana quita el brokerTradeDate obsoleto', JSON.stringify(edit));
+  const adelante = TD.seal({ type: 'futuros', date: '2026-09-16', time: '10:00', source: 'manual', brokerTradeDate: '2026-09-15' },
+    { prev: { brokerTradeDate: '2026-09-15' } });
+  ok(!Object.prototype.hasOwnProperty.call(adelante, 'brokerTradeDate'),
+    'mover date adelante no deja un brokerTradeDate anterior a date');
+  const imp = { type: 'futuros', date: '2026-09-14', time: '19:00', source: 'import:csv' };
+  TD.seal(imp, { prev: { date: '2026-09-14', source: 'import:csv' } });
+  ok(!Object.prototype.hasOwnProperty.call(imp, 'brokerTradeDate'),
+    'importada sin el campo: editar no lo inventa');
+}
+
 console.log(`\n  fallos: ${fallos.length}${fallos.length ? ' → ' + fallos.join(' · ') : ''}`);
 process.exit(fallos.length ? 1 : 0);

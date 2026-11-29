@@ -9709,13 +9709,10 @@
            porque `values` la arrastra tal cual. */
         if (isNew && !rec.source) rec.source = "manual";
         if (isNew) { const ref = sesionRefPara(rec); if (ref) rec.sessionRef = ref; }
-        /* Trade date CME: metadato aparte de `date` (día civil / Cabina).
-           No reescribe la fecha del documento ni adivina historial importado. */
-        if (isNew && type === "futuros") {
-          const td = brokerTradeDateOf(rec);
-          if (td && td !== rec.date) rec.brokerTradeDate = td;
-          else delete rec.brokerTradeDate;
-        }
+        /* Trade date CME: metadato aparte de `date`. Se resella en alta y en
+           edición de fecha/hora para no dejar un valor viejo (p. ej. rápido
+           tras 18:00 y luego hora de la mañana). No inventa en importadas. */
+        if (type === "futuros" && TD) TD.seal(rec, { prev: isNew ? null : t, nowEt: etNow() });
         // Freeze configured entry limits only for a new manual record today.
         // This is a registration-time inference, never proof of broker compliance.
         if (isNew && type === "futuros" && rec.date === state.today && state.cfgConocida) {
@@ -10157,7 +10154,7 @@
         id: uid("t"), createdAt: Date.now(), updatedAt: Date.now(),
       });
       { const ref = sesionRefPara(rec); if (ref) rec.sessionRef = ref; }
-      { const td = brokerTradeDateOf(rec); if (td && td !== rec.date) rec.brokerTradeDate = td; }
+      if (TD) TD.seal(rec, { prev: null, nowEt: etNow() });
       if (qk.cal) rec.quality = qk.cal;
       if (qk.tags.length) rec.tags = qk.tags.join(", ");
       coll("trades").set(rec.id, rec);
