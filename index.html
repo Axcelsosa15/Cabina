@@ -5487,23 +5487,21 @@ html[data-cabina-visual-theme] .view-prefs-item input{accent-color:var(--accent)
 .sesbar[data-estado="pausa"] .sesbar-estado{border-left-color:var(--warn)}
 .sesbar[data-estado="limite"] .sesbar-estado{border-left-color:var(--bad);background:var(--bad-soft)}
 .sesbar[data-estado="cerrada"] .sesbar-estado{border-left-color:var(--muted)}
-/* Área D · una fase primaria según el estado; el resto sigue accesible. */
-#panelJournal .cab-fase{margin:12px 0 0;padding:12px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface-2)}
+/* Área D · una fase primaria según el estado; el resto sigue accesible.
+   Sin opacity sobre el bloque: no se puede bajar el contraste de labels.
+   Sin box-shadow en #panelCheck: el tema claro fuerza box-shadow !important. */
+#panelJournal .cab-fase{margin:12px 0 0;padding:12px 12px 12px 14px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface-2);border-left:3px solid var(--line)}
 #panelJournal .cab-fase-t{margin:0 0 8px;font-size:13px;font-weight:600;letter-spacing:.02em;color:var(--muted)}
 #panelJournal .cab-fase-hint{margin:8px 0 0}
-#panelJournal[data-fase] .cab-fase{opacity:.78}
 #panelJournal[data-fase="prep"] .cab-fase[data-cab-fase="prep"],
 #panelJournal[data-fase="ops"] .cab-fase[data-cab-fase="ops"],
 #panelJournal[data-fase="review"] .cab-fase[data-cab-fase="review"]{
-  opacity:1;border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)
+  border-color:var(--accent);border-left-color:var(--accent);background:var(--surface)
 }
 #panelJournal[data-fase="prep"] .cab-fase[data-cab-fase="prep"] .cab-fase-t,
 #panelJournal[data-fase="ops"] .cab-fase[data-cab-fase="ops"] .cab-fase-t,
 #panelJournal[data-fase="review"] .cab-fase[data-cab-fase="review"] .cab-fase-t{color:var(--text)}
-#panelCheck[data-fase-on="true"]{box-shadow:inset 3px 0 0 var(--accent)}
-@media(prefers-reduced-motion:reduce){
-  #panelJournal .cab-fase{transition:none}
-}
+#panelCheck[data-fase-on="true"]{border-left:3px solid var(--accent) !important}
 .sesbar-chip{margin:0;font-size:18px;font-weight:700;letter-spacing:-.01em}
 .sesbar-motivo{margin:0;max-width:78ch;font-size:14px;line-height:1.5;color:var(--text)}
 .sesbar-acc{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
