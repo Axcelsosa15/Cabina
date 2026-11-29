@@ -11800,6 +11800,7 @@
     const vs = FUT.rulesets(accountId);
     const hoy = FUT.rulesetFor(accountId, state.today);
     const creando = !!(mode && mode.pendingNew);
+    const anclaRota = !!(live.rulesetId && !vs.some(v => v.id === live.rulesetId));
     const rows = vs.length ? vs.map(v => {
       const rigeHoy = hoy && hoy.version && hoy.version.id === v.id;
       const anclada = !!(live.rulesetId && live.rulesetId === v.id);
@@ -11816,8 +11817,12 @@
         <div class="rs-acts">${pinBtn}</div>
       </div>`;
     }).join("") : `<p class="rs-empty">Sin versiones todavía: el contrato plano de abajo es el que rige. Añade una versión cuando la firma cambie las reglas, para no juzgar el pasado con las de hoy.</p>`;
-    const aviso = hoy && hoy.origen === "ancla_perdida"
-      ? `<p class="rs-warn" role="status">Ancla perdida: esta cuenta apunta a una versión que ya no existe. Ancla otra o suéltala — no se adivina cuál rige.</p>`
+    /* Con ancla rota ninguna fila pinta «Soltar ancla» (no hay versión que
+       coincida). El aviso trae esa acción: sin ella el usuario no podría
+       recuperar la cuenta si también se quedara sin versiones. */
+    const aviso = anclaRota || (hoy && hoy.origen === "ancla_perdida")
+      ? `<p class="rs-warn" role="status">Ancla perdida: esta cuenta apunta a una versión que ya no existe. Ancla otra o suéltala — no se adivina cuál rige.</p>
+         <div class="rs-tools"><button type="button" class="btn sm" data-rs-unpin>Soltar ancla</button></div>`
       : "";
     panel.innerHTML = `
       <div class="rs-head">
@@ -11845,14 +11850,15 @@
         renderAccounts(); renderFutAccounts(); renderCuentas();
       });
     });
-    const unpin = panel.querySelector("[data-rs-unpin]");
-    if (unpin) unpin.addEventListener("click", () => {
-      FUT.pinRuleset(accountId, null);
-      const acc = acctById(accountId);
-      fillContractFields(reglasDe(acc).rules);
-      if (mode) mode.pendingNew = false;
-      paintRulesetPanel(panel, accountId, mode);
-      renderAccounts(); renderFutAccounts(); renderCuentas();
+    panel.querySelectorAll("[data-rs-unpin]").forEach(unpin => {
+      unpin.addEventListener("click", () => {
+        FUT.pinRuleset(accountId, null);
+        const acc = acctById(accountId);
+        fillContractFields(reglasDe(acc).rules);
+        if (mode) mode.pendingNew = false;
+        paintRulesetPanel(panel, accountId, mode);
+        renderAccounts(); renderFutAccounts(); renderCuentas();
+      });
     });
     const neu = panel.querySelector("[data-rs-new]");
     if (neu) neu.addEventListener("click", () => {
@@ -11928,6 +11934,14 @@
         if (rsMode.pendingNew && a) {
           const live = acctById(a.id);
           if (!live) return;
+          /* `a` y `live` suelen ser el MISMO objeto. Si se escribe burnedOn/lesson
+             vacíos ANTES de mirar hasOwnProperty, la ausencia se convierte en
+             «campo en blanco» y ya no se puede borrar: protocolo 17. Se captura
+             la presencia original antes de mutar. */
+          const teniaOpcional = {
+            burnedOn: Object.prototype.hasOwnProperty.call(live, "burnedOn"),
+            lesson: Object.prototype.hasOwnProperty.call(live, "lesson"),
+          };
           const idFields = ["firm", "name", "kind", "size", "dd", "ddKind", "trailBase",
             "limit", "target", "status", "total", "best", "burnedOn", "lesson"];
           for (const k of idFields) {
@@ -11936,7 +11950,7 @@
           }
           live.limit = Math.min(99, Math.max(1, Number(v.limit) || 50));
           for (const k of ["burnedOn", "lesson"])
-            if (!(Object.prototype.hasOwnProperty.call(a, k)) && !String(live[k] || "").trim()) delete live[k];
+            if (!teniaOpcional[k] && !String(live[k] || "").trim()) delete live[k];
           FUT.addRuleset(live.id, {
             version: v.r_version,
             from: v.rs_from || "",

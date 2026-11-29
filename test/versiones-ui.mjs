@@ -43,6 +43,9 @@ const SEMILLA = {
         rules: { maxContracts: 5, maxLoss: 500, instruments: 'MES', version: 'plano' } }),
       CUENTA('anclaRota', { name: 'Ancla rota', rulesets: [V1], rulesetId: 'noExiste',
         rules: { maxContracts: 7, maxLoss: 700 } }),
+      /* Sin burnedOn/lesson: crear una versión no debe inventarlos en blanco. */
+      CUENTA('sinOpcionales', { name: 'Sin opcionales', status: 'quemada',
+        rulesets: [V1], rules: { maxContracts: 3, maxLoss: 300 } }),
     ],
   },
 };
@@ -160,7 +163,7 @@ const plana = await p.evaluate(() => {
 ok(plana.maxC === 4 && plana.maxL === 450, 'guardar sin versiones escribe a.rules', JSON.stringify(plana));
 ok(plana.n === 0 && plana.origen === 'contrato_plano', 'sigue siendo contrato plano', JSON.stringify(plana));
 
-console.log('\n═══ 5 · ancla perdida se dice en la tarjeta y en el panel ═══');
+console.log('\n═══ 5 · ancla perdida se dice y se puede soltar ═══');
 const chip = await p.evaluate(() => {
   const card = document.querySelector('.acct[data-id="anclaRota"]');
   const c = card && card.querySelector('.cttr');
@@ -169,9 +172,49 @@ const chip = await p.evaluate(() => {
 ok(/ancla perdida/i.test(chip), 'el chip de la tarjeta dice ancla perdida', chip);
 await abrirEditor('anclaRota');
 ok(await p.locator('#rsPanel .rs-warn').count() > 0, 'el panel advierte del ancla perdida');
+ok(await p.locator('#rsPanel [data-rs-unpin]').count() > 0,
+  'y ofrece Soltar ancla aunque ninguna versión coincida');
+await p.click('#rsPanel [data-rs-unpin]');
+await quieto(p, 40, 1500);
+const trasUnpin = await rs('anclaRota');
+ok(trasUnpin.origen !== 'ancla_perdida', 'soltar limpia el ancla roto', trasUnpin.origen);
+ok((await p.evaluate(() => FUT.account('anclaRota').rulesetId || '')) === '',
+  'y rulesetId queda vacío');
 await p.click('#edCancel');
+await quieto(p, 40, 1200);
 
-console.log('\n═══ 6 · ningún error de página ═══');
+console.log('\n═══ 6 · nueva versión no inventa burnedOn/lesson ausentes ═══');
+const antesOp = await p.evaluate(() => {
+  const a = FUT.account('sinOpcionales');
+  return {
+    burned: Object.prototype.hasOwnProperty.call(a, 'burnedOn'),
+    lesson: Object.prototype.hasOwnProperty.call(a, 'lesson'),
+  };
+});
+ok(!antesOp.burned && !antesOp.lesson, 'la cuenta arranca sin esos campos', JSON.stringify(antesOp));
+await abrirEditor('sinOpcionales');
+await p.click('#rsPanel [data-rs-new]');
+await p.fill('#ef_r_version', 'v2 · sin opcionales');
+await p.fill('#ef_rs_from', '2026-09-10');
+await p.fill('#ef_r_maxContracts', '2');
+await p.click('#edSave');
+await quieto(p, 60, 2500);
+await p.waitForTimeout(600);
+const trasOp = await p.evaluate(() => {
+  const a = FUT.account('sinOpcionales');
+  return {
+    n: (a.rulesets || []).length,
+    burned: Object.prototype.hasOwnProperty.call(a, 'burnedOn'),
+    lesson: Object.prototype.hasOwnProperty.call(a, 'lesson'),
+    burnedVal: a.burnedOn,
+    lessonVal: a.lesson,
+  };
+});
+ok(trasOp.n === 2, 'se añadió la versión', trasOp.n);
+ok(!trasOp.burned && !trasOp.lesson,
+  'siguen ausentes burnedOn y lesson (no «en blanco»)', JSON.stringify(trasOp));
+
+console.log('\n═══ 7 · ningún error de página ═══');
 ok(errs.length === 0, 'sin errores de JavaScript', errs.join(' | ') || 'ninguno');
 
 await nav.close(); srv.close();
