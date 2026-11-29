@@ -69,7 +69,7 @@ Lo que la inspección encontró roto o ausente, con reproducción:
 | Actualización que no recarga con cambios en peligro | EXISTE Y VERIFICADO | `actualizacion` |
 | Diagnóstico con exportación sin datos del diario | FALTABA → VERIFICADO | `diagnostico` |
 | Trade date del bróker distinto de la fecha civil | **FALTA** | la app fecha por día civil de Nueva York; la sesión de las 18:00 ET no pasa al día siguiente como en CME |
-| Vista inicial ordenada A–E | **PARCIAL** | la barra de sesión cubre A, B, C y E arriba; el resto de Cabina sigue «dashboard primero» con la operativa plegada |
+| Vista inicial ordenada A–E | **PARCIAL** | A/B/C/E en la barra; D (`#cabOpsFold`) se abre según estado (prep/activa/pausa/límite) con rótulo contextual. KPIs/curva/recientes siguen arriba del fold |
 | Piloto de diez sesiones planificadas | PENDIENTE | lo hace una persona; no se simula |
 
 ## 4 · Decisiones
@@ -105,7 +105,7 @@ Lo que la inspección encontró roto o ausente, con reproducción:
 | B1 contratos de identidad, datos y guardado | B0 | VERIFICADO lo existente; sin cambios | — |
 | B2 recuperación, idempotencia, conflictos | B0 | VERIFICADO contra el doble, incluido el timeout tras éxito (F10) | `app.js` (`reconcilia`, `enviados`), `test/nube-doble.mjs`, `test/cola-timeout.mjs` |
 | B3 sesión y versiones del plan | B0 | VERIFICADO | `session-state.js`, `app.js`, `test/sesion-modelo.mjs` |
-| B4 flujo vertical de Cabina | B3 | PARCIAL · barra VERIFICADA, reordenación del resto PENDIENTE | `index.html`, `app.js`, `test/sesion-flujo.mjs` |
+| B4 flujo vertical de Cabina | B3 | PARCIAL · barra VERIFICADA; fold operativo se abre por estado (VERIFICADO en `sesion-flujo`); reorden KPIs/curva pendiente | `index.html`, `app.js` (`syncCabOpsFold`), `test/sesion-flujo.mjs` |
 | B5 calendario y disciplina | B3 | PARCIAL · descansos VERIFICADO; trade date del bróker y DST de sesión PENDIENTE | `discipline.js`, `test/disciplina-modelo.mjs` |
 | B6 componentes y accesibilidad | B4 | PARCIAL · la barra: teclado, foco, Escape, 390 px VERIFICADO; auditoría del resto PENDIENTE | — |
 | B7 paneles y columnas | — | PARCIAL · T16/T17/T16b VERIFICADO (panel nuevo conserva guardada); columnas SIN VERIFICAR | `app.js` (`validCanvas`, `normalizeCanvas`), `test/layout-datos.mjs` |

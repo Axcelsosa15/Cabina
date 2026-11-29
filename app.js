@@ -5828,7 +5828,7 @@
     transicion_no_permitida: "Esa acción no está disponible en este estado.", cargando: "Los datos todavía están cargando.",
     falta_ventana: "Falta la ventana operativa.", sin_sesion_abierta: "No hay una sesión abierta.",
   };
-  const sesUi = { form: "", borr: {}, error: "", aviso: "", sig: "" };
+  const sesUi = { form: "", borr: {}, error: "", aviso: "", sig: "", opsFoldEstado: "" };
   const fmtFechaOp = new Intl.DateTimeFormat("es-ES", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short", year: "numeric" });
   function sesFecha(iso) { const d = new Date(String(iso) + "T12:00:00Z"); return Number.isFinite(d.getTime()) ? fmtFechaOp.format(d) : String(iso || "—"); }
   function sesHora(at) { const n = Number(at); return n > 0 && Number.isFinite(n) ? fmtHM.format(new Date(n)) + " ET" : "hora desconocida"; }
@@ -6102,10 +6102,41 @@
     /* Diseño estable con la sesión abierta: el editor de distribución espera. */
     const abierta = CS.ABIERTAS.includes(s.estado);
     ["cabCanvasEdit", "cabLayoutAdd", "cabLayoutReset"].forEach(id => { const b = $(id); if (b) { b.disabled = abierta; b.title = abierta ? "La distribución se edita con la sesión cerrada o en preparación" : ""; } });
+    syncCabOpsFold(s.estado);
     if (foco && $(foco)) { try { $(foco).focus(); } catch (e) { } }
     else if (sesUi.enfocar && $(sesUi.enfocar)) { try { $(sesUi.enfocar).focus(); } catch (e) { } }
     sesUi.enfocar = "";
   }
+  /* D · área principal. Los paneles de preparación/registro viven dentro de
+     #cabOpsFold (cerrado por defecto en el HTML «dashboard primero»). Al entrar
+     en un estado que exige trabajar ahí, se abre; si el usuario lo cierra a
+     mano en ese estado, no se vuelve a forzar hasta el siguiente cambio. */
+  function syncCabOpsFold(estado) {
+    const fold = $("cabOpsFold"); if (!fold) return;
+    const sum = fold.querySelector(":scope > summary");
+    const labels = {
+      preparacion: "Preparación · checklist, plan y cuentas",
+      activa: "Registro de la sesión",
+      pausa: "Sesión en pausa · registro y corrección",
+      limite: "Límite alcanzado · registro y cierre",
+      cerrada: "Revisión · cuentas, historial y pre-sesión",
+    };
+    if (sum) sum.textContent = labels[estado] || labels.cerrada;
+    const necesita = estado === "preparacion" || CS.ABIERTAS.includes(estado);
+    if (necesita && sesUi.opsFoldEstado !== estado) {
+      fold.open = true;
+      sesUi.opsFoldEstado = estado;
+    } else if (!necesita) sesUi.opsFoldEstado = estado;
+  }
+  (() => {
+    const fold = $("cabOpsFold");
+    if (!fold) return;
+    fold.addEventListener("toggle", () => {
+      if (!fold.open && CS) {
+        try { sesUi.opsFoldEstado = CS.leer(state.day).estado; } catch (e) { }
+      }
+    });
+  })();
   function sesAbreForm(f) { sesUi.form = f; sesUi.borr = {}; sesUi.error = ""; sesUi.aviso = ""; sesUi.enfocar = { pausar: "sesPausaMotivo", reabrir: "sesReabrirMotivo", levantar: "sesLevantarMotivo", cerrar: "sesFormOk", ajustar: "sesAjCampo" }[f] || ""; renderSesion(); }
   function sesCierraForm(aviso, foco) { sesUi.form = ""; sesUi.borr = {}; sesUi.error = ""; sesUi.aviso = aviso || ""; sesUi.enfocar = foco || ""; renderSesion(); const a = $("sesAcciones"); if (!foco && a) { const b = a.querySelector("button:not([disabled])"); if (b) b.focus(); } }
   function sesIrA(id, focoId) {

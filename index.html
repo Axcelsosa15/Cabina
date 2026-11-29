@@ -5851,9 +5851,10 @@ html[data-cabina-visual-theme] .view-prefs-item input{accent-color:var(--accent)
   <p class="synced" id="cabLayoutStatus" role="status"></p>
   <div class="cab-layout-zones" id="cabLayoutZones"></div>
 </details>
-<!-- Workstation operativa debajo del dashboard: KPIs, curva y recientes mandan. -->
+<!-- Workstation operativa: se abre según el estado de sesión (syncCabOpsFold).
+     KPIs/curva/recientes siguen arriba; el reorden A–E completo queda parcial. -->
 <details class="ui-disclosure cab-ops-fold" id="cabOpsFold">
-  <summary>Cuentas, pre-sesión e historial</summary>
+  <summary>Preparación · checklist, plan y cuentas</summary>
 <div class="cab-workspace">
 <div class="cab-layout-band" id="cabLayoutTop">
 <section class="panel" id="panelJournal">
