@@ -69,7 +69,7 @@ Lo que la inspección encontró roto o ausente, con reproducción:
 | Actualización que no recarga con cambios en peligro | EXISTE Y VERIFICADO | `actualizacion` |
 | Diagnóstico con exportación sin datos del diario | FALTABA → VERIFICADO | `diagnostico` |
 | Trade date del bróker distinto de la fecha civil | **FALTA** | la app fecha por día civil de Nueva York; la sesión de las 18:00 ET no pasa al día siguiente como en CME |
-| Vista inicial ordenada A–E | **PARCIAL → EN CURSO (B4)** | barra A–C–E; área operativa abierta bajo la barra antes de KPIs/curva (`workspace-ui`, `bitacora-labs`). Revisión contextual por estado de sesión aún no especializa el área D |
+| Vista inicial ordenada A–E | **PARCIAL → VERIFICADO (B4 orden + fase)** | barra A–C–E; operativa abierta bajo la barra; `#panelJournal` con `data-fase` prep/ops/review (`sesion-flujo`, `workspace-ui`). No oculta bloques: resalta el de la fase |
 | Piloto de diez sesiones planificadas | PENDIENTE | lo hace una persona; no se simula |
 
 ## 4 · Decisiones
@@ -199,10 +199,8 @@ Auditoría de sesión reconfirmó la máquina PREP→…→CERRADA en `main` tip
 `980cbdc`. Lienzo corrupt/`null` y paneles nuevos: VERIFICADO en esta rama.
 T22 y T07 editor: VERIFICADO (`adjunto-fallo`, `editor-cuenta`).
 
-1. Completar B4: especializar el área principal según estado (prep / ops /
-   revisión) sin solo reordenar el DOM.
+1. Trade date del bróker vs fecha civil ET (B5 restante) y DST de sesión.
 2. Correr `supabase/pruebas/*.sql` contra el proyecto real (BLOQUEADO sin acceso
    del dueño desde este entorno).
-3. Trade date del bróker vs fecha civil ET (B5 restante) y DST de sesión.
-4. Causa de la intermitencia de `respaldo-estudio`.
-5. Piloto humano de diez sesiones (B10), sin simularlo.
+3. Causa de la intermitencia de `respaldo-estudio`.
+4. Piloto humano de diez sesiones (B10), sin simularlo.

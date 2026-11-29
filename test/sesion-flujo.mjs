@@ -85,6 +85,13 @@ try {
     ok(await p.locator('#sesMargen').count() === 0, 'en preparación no se enseña ningún margen de riesgo');
     ok(await p.evaluate(() => !document.getElementById('sesBar').classList.contains('panel')),
       'la barra no es un módulo ocultable de Vista');
+    ok(await p.evaluate(() => document.getElementById('panelJournal')?.dataset.fase === 'prep'
+      && document.getElementById('cabOpsFold')?.dataset.fase === 'prep'
+      && document.getElementById('panelCheck')?.dataset.faseOn === 'true'
+      && document.getElementById('cabFasePrep')
+      && document.getElementById('cabFaseOps')
+      && document.getElementById('cabFaseReview')),
+      'área D en preparación: fase prep, checklist marcada, tres bloques presentes');
 
     await p.locator('#sesAcct').selectOption('prop25');
     await enDisco(p, d => d?.settings?.meta?.acct === 'prop25');
@@ -103,6 +110,11 @@ try {
     ok(d.sesion.eventos.length === 1, 'un inicio, un evento');
     ok(/\$300/.test(await p.locator('#sesMargen').innerText()), 'con tope en el plan, el margen se puede enseñar', await p.locator('#sesMargen').innerText());
     ok(await p.locator('#cabCanvasEdit').isDisabled(), 'con la sesión abierta el editor de distribución queda quieto');
+    ok(await p.evaluate(() => document.getElementById('panelJournal')?.dataset.fase === 'ops'
+      && document.getElementById('cabFaseMeta')?.textContent === 'Registro'
+      && document.getElementById('panelCheck')?.dataset.faseOn === 'false'
+      && /Registro/.test(document.querySelector('#cabOpsFold > summary')?.textContent || '')),
+      'área D en activa: fase ops (registro), pre-sesión ya no es la primaria');
 
     console.log('\n═══ T07 · la cuenta de la sesión no sigue al filtro ═══');
     await p.evaluate(() => window.FUT.setSelectedAccount('prop50'));
@@ -209,6 +221,10 @@ try {
     ok(/Cerrada/.test(await estado(p)) && /Revisión pendiente/.test(await p.locator('#sesMotivo').innerText()),
       'cerrada sin nota: la revisión pendiente se ve');
     ok(await p.locator('#cabCanvasEdit').isEnabled(), 'con la sesión cerrada el editor de distribución vuelve');
+    ok(await p.evaluate(() => document.getElementById('panelJournal')?.dataset.fase === 'review'
+      && document.getElementById('cabFaseMeta')?.textContent === 'Revisión'
+      && document.getElementById('jNote')?.closest('[data-cab-fase]')?.dataset.cabFase === 'review'),
+      'área D en cerrada: fase review con la nota como bloque primario');
 
     await p.locator('[data-ses-act="form-reabrir"]').click();
     await p.locator('#sesFormOk').click();

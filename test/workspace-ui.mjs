@@ -58,11 +58,12 @@ try {
       check(cabina.radius >= 8 && cabina.radius <= 12,
         width + 'px · superficies de Resumen usan radio sobrio', String(cabina.radius));
       const cabOrder = await page.evaluate(() => {
-        const ids=['cabAcct','jStrip','qtGo','jNote','panelAccts','panelCheck','panelHist','panelRules','panelLevels','panelCabCal'];
+        /* Resumen del día → preparación → registro → revisión → cuentas/prep/hist. */
+        const ids=['jStrip','cabAcct','qtGo','jNote','panelAccts','panelCheck','panelHist','panelRules','panelLevels','panelCabCal'];
         return ids.map(id => document.getElementById(id)).every(Boolean)
           && ids.every((id,i) => i === 0 || !!(document.getElementById(ids[i-1]).compareDocumentPosition(document.getElementById(id)) & Node.DOCUMENT_POSITION_FOLLOWING));
       });
-      check(cabOrder, width + 'px · estado y registro anteceden a notas, cuentas y preparación');
+      check(cabOrder, width + 'px · resumen, prep, registro y revisión en ese orden');
       const statusFits = await page.locator('#jStrip > div').nth(2).locator('.v').evaluate(value => {
         const status = value.textContent;
         value.textContent = '▲ RESTRINGIDA';

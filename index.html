@@ -5487,6 +5487,23 @@ html[data-cabina-visual-theme] .view-prefs-item input{accent-color:var(--accent)
 .sesbar[data-estado="pausa"] .sesbar-estado{border-left-color:var(--warn)}
 .sesbar[data-estado="limite"] .sesbar-estado{border-left-color:var(--bad);background:var(--bad-soft)}
 .sesbar[data-estado="cerrada"] .sesbar-estado{border-left-color:var(--muted)}
+/* Área D · una fase primaria según el estado; el resto sigue accesible. */
+#panelJournal .cab-fase{margin:12px 0 0;padding:12px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface-2)}
+#panelJournal .cab-fase-t{margin:0 0 8px;font-size:13px;font-weight:600;letter-spacing:.02em;color:var(--muted)}
+#panelJournal .cab-fase-hint{margin:8px 0 0}
+#panelJournal[data-fase] .cab-fase{opacity:.78}
+#panelJournal[data-fase="prep"] .cab-fase[data-cab-fase="prep"],
+#panelJournal[data-fase="ops"] .cab-fase[data-cab-fase="ops"],
+#panelJournal[data-fase="review"] .cab-fase[data-cab-fase="review"]{
+  opacity:1;border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)
+}
+#panelJournal[data-fase="prep"] .cab-fase[data-cab-fase="prep"] .cab-fase-t,
+#panelJournal[data-fase="ops"] .cab-fase[data-cab-fase="ops"] .cab-fase-t,
+#panelJournal[data-fase="review"] .cab-fase[data-cab-fase="review"] .cab-fase-t{color:var(--text)}
+#panelCheck[data-fase-on="true"]{box-shadow:inset 3px 0 0 var(--accent)}
+@media(prefers-reduced-motion:reduce){
+  #panelJournal .cab-fase{transition:none}
+}
 .sesbar-chip{margin:0;font-size:18px;font-weight:700;letter-spacing:-.01em}
 .sesbar-motivo{margin:0;max-width:78ch;font-size:14px;line-height:1.5;color:var(--text)}
 .sesbar-acc{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -5817,38 +5834,45 @@ html[data-cabina-visual-theme] .view-prefs-item input{accent-color:var(--accent)
   <summary>Sesión de hoy · preparación, registro y cuentas</summary>
 <div class="cab-workspace">
 <div class="cab-layout-band" id="cabLayoutTop">
-<section class="panel" id="panelJournal">
-      <header><h2>Sesión de hoy</h2><div class="hgroup"><div class="sesnow off" id="sesNow" aria-live="polite"></div><span class="meta" id="todayLabel">—</span></div></header>
+<section class="panel" id="panelJournal" data-fase="prep">
+      <header><h2>Sesión de hoy</h2><div class="hgroup"><div class="sesnow off" id="sesNow" aria-live="polite"></div><span class="meta" id="todayLabel">—</span><span class="meta" id="cabFaseMeta">Preparación</span></div></header>
       <div class="body">
         <div id="closedBanner" hidden class="closed-banner"></div>
-        <!-- Lo primero de la sesión no es un formulario: es en qué punto estás.
-             Antes lo más grande del panel eran dos campos de texto para cifras
-             que ya vienen calculadas del journal. -->
-        <div class="cab-session-account"><label class="lab" for="cabAcct">Cuenta de trabajo</label><select id="cabAcct"><option value="">todas las cuentas</option></select></div>
         <div class="jstrip" id="jStrip"></div>
-        <div class="qt">
-          <div class="qgrid">
-            <div><label class="lab" for="qtSym">Instrumento</label><input type="text" id="qtSym" placeholder="MNQ, VTI, BTC, O…" aria-label="Instrumento"></div>
-            <div><label class="lab" for="qtDest">Mercado</label><select id="qtDest" aria-label="Destino"></select></div>
-            <div><label class="lab" for="qtAccount">Cuenta de la operación</label><select id="qtAccount" aria-label="Cuenta de esta operación" title="La cuenta se asigna a esta operación, no a toda la sesión"></select></div>
-            <div><button type="button" class="btn primary" id="qtGo">Registrar operación</button></div>
+        <section class="cab-fase" data-cab-fase="prep" id="cabFasePrep" aria-labelledby="cabFasePrepT">
+          <h3 class="cab-fase-t" id="cabFasePrepT">Preparación</h3>
+          <div class="cab-session-account"><label class="lab" for="cabAcct">Cuenta de trabajo</label><select id="cabAcct"><option value="">todas las cuentas</option></select></div>
+          <p class="hint cab-fase-hint">Checklist, ventana y reglas: panel Pre-sesión. Confirma el plan en la barra de arriba.</p>
+        </section>
+        <section class="cab-fase" data-cab-fase="ops" id="cabFaseOps" aria-labelledby="cabFaseOpsT">
+          <h3 class="cab-fase-t" id="cabFaseOpsT">Registro</h3>
+          <div class="qt">
+            <div class="qgrid">
+              <div><label class="lab" for="qtSym">Instrumento</label><input type="text" id="qtSym" placeholder="MNQ, VTI, BTC, O…" aria-label="Instrumento"></div>
+              <div><label class="lab" for="qtDest">Mercado</label><select id="qtDest" aria-label="Destino"></select></div>
+              <div><label class="lab" for="qtAccount">Cuenta de la operación</label><select id="qtAccount" aria-label="Cuenta de esta operación" title="La cuenta se asigna a esta operación, no a toda la sesión"></select></div>
+              <div><button type="button" class="btn primary" id="qtGo">Registrar operación</button></div>
+            </div>
+            <p class="synced" id="qtNote"></p>
           </div>
-          <p class="synced" id="qtNote"></p>
-        </div>
-        <div class="jgrid manual">
-          <div class="jf"><label class="lab" for="jResult">Resultado ($)</label><input type="number" id="jResult" step="1" placeholder="+120 / -80"></div>
-          <div class="jf"><label class="lab" for="jTrades">Operaciones</label><input type="number" id="jTrades" min="0" step="1" placeholder="0"></div>
-          <div class="jf"><span class="lab">Regla rota</span><button type="button" class="toggle" id="jBroke" aria-pressed="false"><span id="jBrokeIcon">○</span><span id="jBrokeText">no</span></button></div>
-        </div>
-        <p class="synced" id="jSync"></p>
-        <div class="jseswrap" id="jSesBreak" hidden></div>
-        <label class="lab" for="jNote">Nota de sesión</label>
-        <textarea id="jNote" placeholder="Qué repetirás o cambiarás en la próxima sesión."></textarea>
-        <div class="jactions">
-          <button type="button" class="btn" id="jClose">Cerrar sesión de hoy</button>
-          <button type="button" class="btn ghost" id="jReopen" hidden>Reabrir</button>
-          <span class="note" id="jSaved"></span>
-        </div>
+          <div class="jgrid manual">
+            <div class="jf"><label class="lab" for="jResult">Resultado ($)</label><input type="number" id="jResult" step="1" placeholder="+120 / -80"></div>
+            <div class="jf"><label class="lab" for="jTrades">Operaciones</label><input type="number" id="jTrades" min="0" step="1" placeholder="0"></div>
+            <div class="jf"><span class="lab">Regla rota</span><button type="button" class="toggle" id="jBroke" aria-pressed="false"><span id="jBrokeIcon">○</span><span id="jBrokeText">no</span></button></div>
+          </div>
+          <p class="synced" id="jSync"></p>
+          <div class="jseswrap" id="jSesBreak" hidden></div>
+        </section>
+        <section class="cab-fase" data-cab-fase="review" id="cabFaseReview" aria-labelledby="cabFaseReviewT">
+          <h3 class="cab-fase-t" id="cabFaseReviewT">Revisión</h3>
+          <label class="lab" for="jNote">Nota de sesión</label>
+          <textarea id="jNote" placeholder="Qué repetirás o cambiarás en la próxima sesión."></textarea>
+          <div class="jactions">
+            <button type="button" class="btn" id="jClose">Cerrar sesión de hoy</button>
+            <button type="button" class="btn ghost" id="jReopen" hidden>Reabrir</button>
+            <span class="note" id="jSaved"></span>
+          </div>
+        </section>
       </div>
     </section>
 <section class="panel" id="panelAccts">

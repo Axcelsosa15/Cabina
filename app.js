@@ -6099,6 +6099,23 @@
       <div class="sesbar-acc"><button type="button" class="btn sm ghost" data-ses-act="ver-prep">Checklist y reglas</button><button type="button" class="btn sm ghost" data-ses-act="ver-diario">Nota y capturas</button><button type="button" class="btn sm ghost" data-ses-act="estudio">Abrir en Estudio</button></div></details>`;
 
     caja.innerHTML = cab + estado + form + resumen + prep + plan;
+    /* D · área principal alineada al estado: prep / ops / review.
+       No oculta bloques: resalta el que toca y deja el resto usable. */
+    const fase = s.estado === "preparacion" ? "prep"
+      : s.estado === "cerrada" ? "review" : "ops";
+    const faseTxt = { prep: "Preparación", ops: "Registro", review: "Revisión" }[fase];
+    const foldSum = { prep: "Preparación · checklist, plan y cuentas",
+      ops: "Registro · operaciones de la sesión",
+      review: "Revisión · nota, cierre y Estudio" }[fase];
+    const pj = $("panelJournal"); if (pj) pj.dataset.fase = fase;
+    const meta = $("cabFaseMeta"); if (meta) meta.textContent = faseTxt;
+    const fold = $("cabOpsFold");
+    if (fold) {
+      fold.dataset.fase = fase;
+      const sum = fold.querySelector(":scope > summary");
+      if (sum) sum.textContent = foldSum;
+    }
+    const chk = $("panelCheck"); if (chk) chk.dataset.faseOn = fase === "prep" ? "true" : "false";
     /* Diseño estable con la sesión abierta: el editor de distribución espera. */
     const abierta = CS.ABIERTAS.includes(s.estado);
     ["cabCanvasEdit", "cabLayoutAdd", "cabLayoutReset"].forEach(id => { const b = $(id); if (b) { b.disabled = abierta; b.title = abierta ? "La distribución se edita con la sesión cerrada o en preparación" : ""; } });
