@@ -120,7 +120,9 @@ entonces esa versión sólo se alcanza anclándola a mano.
 Una cuenta sin `rulesets` se comporta exactamente como antes: no hay nada que migrar.
 El editor de cuenta lee y escribe **el contrato que rige**, no `a.rules`, porque con
 versiones `a.rules` ya no gobierna nada. Fachada: `FUT.rulesets`, `FUT.rulesetFor`,
-`FUT.addRuleset`, `FUT.pinRuleset`. Probado en `test/versiones.mjs`.
+`FUT.addRuleset`, `FUT.pinRuleset`. En **Editar cuenta → El contrato de la firma** el
+panel de versiones lista, ancla/suelta y crea una versión nueva sin mutar la que
+rige; probado en `test/versiones.mjs` y `test/versiones-ui.mjs`.
 
 ### `trades/<id>` (futuros)
 

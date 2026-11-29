@@ -126,8 +126,6 @@ queda es configuración en GitHub y en Supabase, y sólo el dueño puede hacerla
   una **cola dedicada de operaciones incompletas**. También falta un `.csv` real
   anonimizado del bróker en `test/fixtures/`: sin él, la conciliación al céntimo
   contra tu plataforma es UNKNOWN en la compuerta, no un PASS
-- interfaz para crear y anclar versiones del contrato de una firma: la arquitectura
-  y la fachada están ([docs/DATA_MODEL.md](docs/DATA_MODEL.md)), el formulario no
 - medición de rendimiento con cifras (hoy sólo hay el tope de 1005 operaciones que
   corre `test/cuentas.mjs`, sin perfilar)
 
