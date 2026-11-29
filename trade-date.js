@@ -46,8 +46,11 @@
     return date;
   }
 
-  /* Escribe o quita `brokerTradeDate` según date/time actuales.
-     No inventa el campo en importadas que nunca lo tuvieron. */
+  /* Escribe o quita `brokerTradeDate` según date/time.
+     - Alta o cambio de date/time → recalcula (con reloj sólo si no hay hora).
+     - Edición de otro campo → conserva el valor previo (un trade sin hora
+       no debe «saltar» de día porque guardas una nota tras las 18:00).
+     - No inventa el campo en importadas que nunca lo tuvieron. */
   function seal(rec, opts) {
     if (!rec || rec.type !== 'futuros') return rec;
     const prev = opts && opts.prev;
@@ -56,6 +59,16 @@
     const habia = !!(prev && Object.prototype.hasOwnProperty.call(prev, 'brokerTradeDate'));
     if (importada && prev && !habia) {
       delete rec.brokerTradeDate;
+      return rec;
+    }
+    const mismoDia = prev && String(prev.date || '') === String(rec.date || '');
+    const mismaHora = prev && String(prev.time || '') === String(rec.time || '');
+    if (prev && mismoDia && mismaHora) {
+      if (habia && prev.brokerTradeDate && prev.brokerTradeDate !== rec.date) {
+        rec.brokerTradeDate = prev.brokerTradeDate;
+      } else {
+        delete rec.brokerTradeDate;
+      }
       return rec;
     }
     const td = ofTrade(rec, nowEt);

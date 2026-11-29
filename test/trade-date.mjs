@@ -66,6 +66,19 @@ console.log('\n═══ seal al editar fecha/hora ═══');
   TD.seal(imp, { prev: { date: '2026-09-14', source: 'import:csv' } });
   ok(!Object.prototype.hasOwnProperty.call(imp, 'brokerTradeDate'),
     'importada sin el campo: editar no lo inventa');
+  const sinHora = TD.seal(
+    { type: 'futuros', date: '2026-09-14', source: 'manual', note: 'x', brokerTradeDate: '2026-09-15' },
+    { prev: { type: 'futuros', date: '2026-09-14', source: 'manual', brokerTradeDate: '2026-09-15' },
+      nowEt: { date: '2026-09-15', min: 10 * 60 } });
+  ok(sinHora.brokerTradeDate === '2026-09-15',
+    'editar nota al día siguiente sin tocar date/time conserva brokerTradeDate',
+    sinHora.brokerTradeDate);
+  const noche = TD.seal(
+    { type: 'futuros', date: '2026-09-14', source: 'manual', note: 'y' },
+    { prev: { type: 'futuros', date: '2026-09-14', source: 'manual' },
+      nowEt: { date: '2026-09-14', min: 19 * 60 } });
+  ok(!Object.prototype.hasOwnProperty.call(noche, 'brokerTradeDate'),
+    'editar nota tras 18:00 sin hora no inventa un trade date nocturno');
 }
 
 console.log(`\n  fallos: ${fallos.length}${fallos.length ? ' → ' + fallos.join(' · ') : ''}`);
