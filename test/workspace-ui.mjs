@@ -23,15 +23,20 @@ try {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     try {
-      /* Con cuentas, el fold queda cerrado (dashboard-first). Sin cuentas la
-         app lo abre para poder crear la primera — eso no es esta regresión. */
+      /* Flujo diario: la workstation operativa va abierta bajo la barra.
+         KPIs/curva quedan después como contexto. */
       await conCuentas(page);
       await page.goto('http://127.0.0.1:' + server.address().port + '/');
       await page.waitForFunction(() => typeof window.FUT !== 'undefined', null, { timeout: 20000 });
       const opsFold = page.locator('#cabOpsFold');
-      check(await opsFold.count() === 1 && await opsFold.getAttribute('open') === null,
-        width + 'px · workstation de Inicio plegada debajo del dashboard');
-      await page.evaluate(() => { const d = document.getElementById('cabOpsFold'); if (d) d.open = true; });
+      check(await opsFold.count() === 1 && await opsFold.getAttribute('open') !== null,
+        width + 'px · workstation de Inicio abierta bajo la barra de sesión');
+      const orderOk = await page.evaluate(() => {
+        const ids = ['sesBar', 'cabOpsFold', 'panelJournal', 'cabEquityPanel'];
+        return ids.every(id => document.getElementById(id))
+          && ids.every((id, i) => i === 0 || !!(document.getElementById(ids[i - 1]).compareDocumentPosition(document.getElementById(id)) & Node.DOCUMENT_POSITION_FOLLOWING));
+      });
+      check(orderOk, width + 'px · barra → operativa → journal → curva');
       const cabina = await page.evaluate(() => {
         const tab = document.querySelector('.tab[data-tab="cabina"]');
         const accts = document.getElementById('panelAccts');

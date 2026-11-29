@@ -69,11 +69,15 @@ Lo que la inspección encontró roto o ausente, con reproducción:
 | Actualización que no recarga con cambios en peligro | EXISTE Y VERIFICADO | `actualizacion` |
 | Diagnóstico con exportación sin datos del diario | FALTABA → VERIFICADO | `diagnostico` |
 | Trade date del bróker distinto de la fecha civil | **FALTA** | la app fecha por día civil de Nueva York; la sesión de las 18:00 ET no pasa al día siguiente como en CME |
-| Vista inicial ordenada A–E | **PARCIAL** | la barra de sesión cubre A, B, C y E arriba; el resto de Cabina sigue «dashboard primero» con la operativa plegada |
+| Vista inicial ordenada A–E | **PARCIAL → EN CURSO (B4)** | barra A–C–E; área operativa abierta bajo la barra antes de KPIs/curva (`workspace-ui`, `bitacora-labs`). Revisión contextual por estado de sesión aún no especializa el área D |
 | Piloto de diez sesiones planificadas | PENDIENTE | lo hace una persona; no se simula |
 
 ## 4 · Decisiones
 
+0. **Flujo diario antes que dashboard.** La workstation (`#cabOpsFold`) queda
+   abierta bajo la barra de sesión; KPIs/curva/recientes van después. Sustituye
+   el «dashboard primero» de Bitácora/labs; las pruebas que lo exigían se
+   actualizan (`workspace-ui`, `bitacora-labs`).
 1. **Aditivo sobre `days/<fecha>`**, sin colección nueva ni migración. Un día sin
    `sesion` se lee derivado de `closed` y leerlo no escribe.
 2. **`closed` se sigue escribiendo.** Un cliente anterior a esta versión sigue
@@ -195,8 +199,8 @@ Auditoría de sesión reconfirmó la máquina PREP→…→CERRADA en `main` tip
 `980cbdc`. Lienzo corrupt/`null` y paneles nuevos: VERIFICADO en esta rama.
 T22 y T07 editor: VERIFICADO (`adjunto-fallo`, `editor-cuenta`).
 
-1. Reordenar el resto de Cabina alrededor de la barra (B4 restante): preparación
-   / operaciones / revisión como área principal, no sólo la barra A–C–E.
+1. Completar B4: especializar el área principal según estado (prep / ops /
+   revisión) sin solo reordenar el DOM.
 2. Correr `supabase/pruebas/*.sql` contra el proyecto real (BLOQUEADO sin acceso
    del dueño desde este entorno).
 3. Trade date del bróker vs fecha civil ET (B5 restante) y DST de sesión.

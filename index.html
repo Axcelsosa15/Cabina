@@ -5811,49 +5811,10 @@ html[data-cabina-visual-theme] .view-prefs-item input{accent-color:var(--accent)
   <h2 class="sesbar-t" id="sesBarT">Sesión operativa</h2>
   <div id="sesBarBody"></div>
 </section>
-<div class="lab-kpis" id="cabKpis" aria-label="Indicadores de sesión"></div>
-<section class="panel" id="cabEquityPanel">
-  <header><h2>Curva de equity</h2><span class="meta" id="cabEquityMeta">mismas operaciones que Analítica</span></header>
-  <div class="body" id="cabEquity"></div>
-</section>
-<section class="panel" id="cabRecentPanel">
-  <header><h2>Operaciones recientes</h2><span class="meta">mismas filas que Operaciones</span></header>
-  <div class="body" id="cabRecent"></div>
-</section>
-<div class="cab-canvas-editor">
-<button type="button" class="btn" id="cabCanvasEdit">Editar posición y tamaño</button>
-<div id="cabCanvasTools" hidden>
-<div class="cab-layout-tools">
-<label>Panel <select id="cabCanvasPanel"></select></label>
-<label>Visible <input id="cabCanvasVisible" type="checkbox" checked></label>
-<label>Columna <input id="cabCanvas-x" type="number" min="1" max="12"></label>
-<label>Fila <input id="cabCanvas-y" type="number" min="1" max="501"></label>
-<label>Ancho <input id="cabCanvas-w" type="number" min="3" max="12"></label>
-<label>Alto <input id="cabCanvas-h" type="number" min="4" max="200"></label>
-<button type="button" class="btn" id="cabCanvasApply">Aplicar al panel</button>
-</div>
-<div class="cab-layout-tools">
-<button type="button" class="btn primary" id="cabCanvasSave">Guardar distribución</button>
-<button type="button" class="btn ghost" id="cabCanvasCancel">Cancelar</button>
-<button type="button" class="btn ghost" id="cabCanvasReset">Restablecer distribución</button>
-</div>
-<p class="hint">Ancho en columnas · alto en filas. Móvil y escritorio guardan distribuciones independientes.</p>
-</div>
-<p id="cabCanvasStatus" class="synced" role="status"></p>
-</div>
-<details class="cab-layout-editor" id="cabLayoutEditor">
-  <summary class="btn ghost">Personalizar Resumen</summary>
-  <p class="hint">Arrastra los paneles o usa los controles. En móvil, las columnas se apilan en el mismo orden.</p>
-  <div class="cab-layout-tools">
-    <button type="button" class="btn sm" id="cabLayoutAdd">+ Columna</button>
-    <button type="button" class="btn sm ghost" id="cabLayoutReset">Restablecer distribución</button>
-  </div>
-  <p class="synced" id="cabLayoutStatus" role="status"></p>
-  <div class="cab-layout-zones" id="cabLayoutZones"></div>
-</details>
-<!-- Workstation operativa debajo del dashboard: KPIs, curva y recientes mandan. -->
-<details class="ui-disclosure cab-ops-fold" id="cabOpsFold">
-  <summary>Cuentas, pre-sesión e historial</summary>
+<!-- Flujo diario primero: preparación / registro / revisión bajo la barra.
+     KPIs, curva y recientes van después como contexto, no como portada. -->
+<details class="ui-disclosure cab-ops-fold" id="cabOpsFold" open>
+  <summary>Sesión de hoy · preparación, registro y cuentas</summary>
 <div class="cab-workspace">
 <div class="cab-layout-band" id="cabLayoutTop">
 <section class="panel" id="panelJournal">
@@ -5966,7 +5927,48 @@ html[data-cabina-visual-theme] .view-prefs-item input{accent-color:var(--accent)
   </div>
 </section>
 </div>
+</div>
 </details>
+<div class="cab-canvas-editor">
+<button type="button" class="btn" id="cabCanvasEdit">Editar posición y tamaño</button>
+<div id="cabCanvasTools" hidden>
+<div class="cab-layout-tools">
+<label>Panel <select id="cabCanvasPanel"></select></label>
+<label>Visible <input id="cabCanvasVisible" type="checkbox" checked></label>
+<label>Columna <input id="cabCanvas-x" type="number" min="1" max="12"></label>
+<label>Fila <input id="cabCanvas-y" type="number" min="1" max="501"></label>
+<label>Ancho <input id="cabCanvas-w" type="number" min="3" max="12"></label>
+<label>Alto <input id="cabCanvas-h" type="number" min="4" max="200"></label>
+<button type="button" class="btn" id="cabCanvasApply">Aplicar al panel</button>
+</div>
+<div class="cab-layout-tools">
+<button type="button" class="btn primary" id="cabCanvasSave">Guardar distribución</button>
+<button type="button" class="btn ghost" id="cabCanvasCancel">Cancelar</button>
+<button type="button" class="btn ghost" id="cabCanvasReset">Restablecer distribución</button>
+</div>
+<p class="hint">Ancho en columnas · alto en filas. Móvil y escritorio guardan distribuciones independientes.</p>
+</div>
+<p id="cabCanvasStatus" class="synced" role="status"></p>
+</div>
+<details class="cab-layout-editor" id="cabLayoutEditor">
+  <summary class="btn ghost">Personalizar Resumen</summary>
+  <p class="hint">Arrastra los paneles o usa los controles. En móvil, las columnas se apilan en el mismo orden.</p>
+  <div class="cab-layout-tools">
+    <button type="button" class="btn sm" id="cabLayoutAdd">+ Columna</button>
+    <button type="button" class="btn sm ghost" id="cabLayoutReset">Restablecer distribución</button>
+  </div>
+  <p class="synced" id="cabLayoutStatus" role="status"></p>
+  <div class="cab-layout-zones" id="cabLayoutZones"></div>
+</details>
+<div class="lab-kpis" id="cabKpis" aria-label="Indicadores de sesión"></div>
+<section class="panel" id="cabEquityPanel">
+  <header><h2>Curva de equity</h2><span class="meta" id="cabEquityMeta">mismas operaciones que Analítica</span></header>
+  <div class="body" id="cabEquity"></div>
+</section>
+<section class="panel" id="cabRecentPanel">
+  <header><h2>Operaciones recientes</h2><span class="meta">mismas filas que Operaciones</span></header>
+  <div class="body" id="cabRecent"></div>
+</section>
 
 </div>
 

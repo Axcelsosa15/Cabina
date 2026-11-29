@@ -2961,6 +2961,8 @@
     $("editToggle").hidden = name !== "cabina";
     if (name !== "cabina" && state.editing) setEditing(false);
     if (name === "cabina") {
+      /* El área operativa (preparación / registro) va abierta por defecto.
+         Sólo se fuerza si no hay cuentas: hay que poder crear la primera. */
       const fold = $("cabOpsFold");
       const n = (state.settings && state.settings.accounts || []).length;
       if (fold && !n) fold.open = true;
@@ -3128,8 +3130,9 @@
   let cabLayoutSignature = "";
   let cabLayoutEditorSignature = "";
   function openCabOpsFold() {
-    /* Los paneles del lienzo viven dentro de #cabOpsFold (cerrado por defecto).
-       Sin abrirlo, getBoundingClientRect/offsetParent miden 0 y los asas no se ven. */
+    /* Los paneles del lienzo viven dentro de #cabOpsFold (abierto por defecto).
+       Si el usuario lo pliega, hay que abrirlo: si no, getBoundingClientRect
+       mide 0 y las asas del editor no se ven. */
     const fold = $("cabOpsFold");
     if (fold && !fold.open) fold.open = true;
   }
