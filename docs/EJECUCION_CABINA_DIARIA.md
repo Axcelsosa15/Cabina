@@ -59,7 +59,7 @@ Lo que la inspección encontró roto o ausente, con reproducción:
 | Distribución de paneles: mover, redimensionar, guardar, cancelar, restablecer | EXISTE Y VERIFICADO | `resumen-cuadricula`, `resumen-distribucion`, `layout-datos` |
 | La distribución no toca datos; rota no tumba el arranque | EXISTE Y VERIFICADO (prueba nueva) | `layout-datos` |
 | Distribución estable con la sesión abierta | FALTABA → VERIFICADO | `sesion-flujo` |
-| Un panel nuevo en una actualización conserva la distribución guardada | **FALLA, sin corregir** | `validCanvas` exige el mismo número de paneles: la guardada no se borra pero deja de aplicarse |
+| Un panel nuevo en una actualización conserva la distribución guardada | FALLABA → VERIFICADO | `normalizeCanvas` conserva cajas conocidas y coloca las nuevas debajo · `layout-datos` |
 | Columnas: orden, anchos, fijar | EXISTE SIN VERIFICAR | `vista-personalizable` cubre visibilidad y densidad; no audité orden ni fijado |
 | Capturas: propiedad, bucket privado, referencias compartidas | EXISTE Y VERIFICADO **contra el doble** | `capturas`, `flujo-capturas-estudio`, `visor-capturas` |
 | Fallo de subida de un adjunto conserva la operación | EXISTE SIN VERIFICAR | no localicé la aserción |
@@ -108,7 +108,7 @@ Lo que la inspección encontró roto o ausente, con reproducción:
 | B4 flujo vertical de Cabina | B3 | PARCIAL · barra VERIFICADA, reordenación del resto PENDIENTE | `index.html`, `app.js`, `test/sesion-flujo.mjs` |
 | B5 calendario y disciplina | B3 | PARCIAL · descansos VERIFICADO; trade date del bróker y DST de sesión PENDIENTE | `discipline.js`, `test/disciplina-modelo.mjs` |
 | B6 componentes y accesibilidad | B4 | PARCIAL · la barra: teclado, foco, Escape, 390 px VERIFICADO; auditoría del resto PENDIENTE | — |
-| B7 paneles y columnas | — | PARCIAL · T16/T17 VERIFICADO; panel nuevo vs. guardada FALLA; columnas SIN VERIFICAR | `test/layout-datos.mjs` |
+| B7 paneles y columnas | — | PARCIAL · T16/T17 VERIFICADO; panel nuevo vs. guardada VERIFICADO (2026-11-29); columnas SIN VERIFICAR | `app.js` (`normalizeCanvas`), `test/layout-datos.mjs` |
 | B8 backups, actualización, diagnóstico | — | VERIFICADO en local · diagnóstico y respaldo de ida y vuelta; restauración con cuenta (nube) sin prueba propia | `app.js`, `index.html`, `test/diagnostico.mjs`, `test/respaldo-sesion.mjs` |
 | B9 pruebas integrales | todo | EN CURSO · tabla §6 | — |
 | B10 piloto de diez sesiones | B9 | PENDIENTE (humano) | — |
@@ -190,9 +190,17 @@ una intermitencia **anterior a este trabajo**: el propio archivo la documenta co
 
 ## 9 · Siguiente paso concreto
 
-1. Correr `supabase/pruebas/*.sql` contra el proyecto real y probar la cola con
-   una cuenta de verdad (necesita al dueño: el conector no conectó desde aquí).
-2. Hacer que una distribución guardada sobreviva a un panel nuevo.
-3. T22 (fallo de adjunto) y T07 en el editor completo.
-4. Reordenar el resto de Cabina alrededor de la barra, y empezar el piloto.
-5. Encontrar la causa de la intermitencia de `respaldo-estudio`.
+Continuación 2026-11-29 · rama `cursor/cabina-flujo-diario-cac5` (base `main`
+`980cbdc`). Línea base reconfirmada: `sesion-modelo` 35 · `sesion-flujo` PASS ·
+`diagnostico` PASS · `resumen-lienzo-fantasma` sin fallos · `layout-datos` PASS
+tras el arreglo de paneles nuevos.
+
+1. T22 (fallo de adjunto conserva la operación) y T07 en el editor completo con
+   cambio de cuenta.
+2. Reordenar el resto de Cabina alrededor de la barra (B4 restante): preparación
+   / operaciones / revisión como área principal, no sólo la barra A–C–E.
+3. Correr `supabase/pruebas/*.sql` contra el proyecto real (BLOQUEADO sin acceso
+   del dueño desde este entorno).
+4. Trade date del bróker vs fecha civil ET (B5 restante) y DST de sesión.
+5. Causa de la intermitencia de `respaldo-estudio`.
+6. Piloto humano de diez sesiones (B10), sin simularlo.

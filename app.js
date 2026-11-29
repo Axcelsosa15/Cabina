@@ -3338,18 +3338,37 @@
   const canvasDevice = () => cabCanvasMedia.matches ? "mobile" : "desktop";
   const canvasCols = () => cabCanvasMedia.matches ? 4 : 12;
   const canvasOverlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
-  function validCanvas(items) {
-    if (!Array.isArray(items) || items.length !== cabLayoutPanels.size) return false;
-    const ids = new Set();
-    for (const item of items) {
-      if (!item || typeof item !== "object" || !cabLayoutPanels.has(item.id) || ids.has(item.id) ||
-          !["x", "y", "w", "h"].every(k => Number.isInteger(item[k])) ||
-          item.x < 0 || item.y < 0 || item.y > 500 || item.w < (cabCanvasMedia.matches ? 4 : 3) ||
-          item.x + item.w > canvasCols() || item.h < 4 || item.h > 200) return false;
-      ids.add(item.id);
+  /* Una distribución guardada puede nacer con MENOS paneles que los que la
+     app conoce hoy (actualización que añade uno). Exigir igualdad de tamaño
+     hacía que `applyCabCanvas` tirara toda la geometría elegida. Se conservan
+     las cajas conocidas y las nuevas se colocan debajo, sin pisar. Un panel
+     retirado se ignora. Si no queda ninguna caja usable, es inválida. */
+  function normalizeCanvas(items) {
+    if (!Array.isArray(items)) return null;
+    const minW = cabCanvasMedia.matches ? 4 : 3, cols = canvasCols();
+    const kept = [];
+    const seen = new Set();
+    for (const raw of items) {
+      if (!raw || typeof raw !== "object" || !cabLayoutPanels.has(raw.id) || seen.has(raw.id)) continue;
+      if (!["x", "y", "w", "h"].every(k => Number.isInteger(raw[k]))) continue;
+      if (raw.x < 0 || raw.y < 0 || raw.y > 500 || raw.w < minW || raw.x + raw.w > cols || raw.h < 4 || raw.h > 200) continue;
+      seen.add(raw.id);
+      kept.push({ id: raw.id, x: raw.x, y: raw.y, w: raw.w, h: raw.h, hidden: !!raw.hidden });
     }
-    return items.every((item, i) => items.slice(i + 1).every(other => !canvasOverlap(item, other)));
+    if (!kept.length) return null;
+    if (kept.some((item, i) => kept.slice(i + 1).some(other => canvasOverlap(item, other)))) return null;
+    let fondo = kept.reduce((max, item) => Math.max(max, item.y + item.h), 0);
+    for (const id of cabLayoutPanels.keys()) {
+      if (seen.has(id)) continue;
+      const neu = { id, x: 0, y: fondo, w: cols, h: 8, hidden: false };
+      while (kept.some(other => canvasOverlap(neu, other))) neu.y++;
+      kept.push(neu);
+      seen.add(id);
+      fondo = neu.y + neu.h;
+    }
+    return kept.length === cabLayoutPanels.size ? kept : null;
   }
+  function validCanvas(items) { return !!normalizeCanvas(items); }
   function captureCanvas() {
     const bounds = cabCanvas.getBoundingClientRect(), step = (bounds.width + 12) / canvasCols();
     const items = [...cabLayoutPanels].map(([id, panel]) => {
@@ -3414,10 +3433,15 @@
   }
   function applyCabCanvas(prefs) {
     const saved = prefs.pages.cabina?.canvas?.[canvasDevice()];
-    const items = cabCanvasDraft || saved;
-    const valid = validCanvas(items);
+    const items = cabCanvasDraft || normalizeCanvas(saved);
+    const valid = !!items && validCanvas(items);
     if (cabLayoutEditor) cabLayoutEditor.hidden = valid;
-    if (valid) { paintCanvas(items); return true; }
+    if (valid) {
+      /* Si venimos de preferencias antiguas, `items` ya trae los paneles nuevos
+         colocados debajo; el borrador del editor, si existe, manda tal cual. */
+      paintCanvas(cabCanvasDraft || items);
+      return true;
+    }
     if (cabCanvasApplied) clearCanvas();
     return false;
   }
@@ -3433,7 +3457,8 @@
     if (!$("cabCanvasTools")) return;
     openCabOpsFold();
     const saved = readViewPrefs().pages.cabina?.canvas?.[canvasDevice()];
-    cabCanvasDraft = validCanvas(saved) ? structuredClone(saved) : captureCanvas();
+    const normalized = normalizeCanvas(saved);
+    cabCanvasDraft = normalized ? structuredClone(normalized) : captureCanvas();
     /* Lo guardado NO lleva visibilidad: la lleva prefs.hidden.cabina. Se siembra
        el borrador desde ahí para que la casilla arranque diciendo la verdad. */
     const yaOcultos = panelOcultos();
