@@ -125,6 +125,38 @@ try {
     ok(aplicado.datos === 1, 'y los datos financieros no se tocan');
     await ctx.close();
   }
+
+  console.log('\n═══ el editor rechaza una geometría fuera de la rejilla ═══');
+  {
+    /* Codex P2: validCanvas no debe «arreglar» un arrastre inválido descartando
+       el panel y aceptando el resto. Una propuesta x=1,w=12 en escritorio (13
+       columnas) debe rechazarse y conservar la geometría PINTADA previa. */
+    const { ctx, p } = await abrir();
+    await p.locator('#cabCanvasEdit').click();
+    await p.locator('#cabCanvasPanel').selectOption('panelRules');
+    const antes = await p.evaluate(() => {
+      const rules = document.getElementById('panelRules');
+      return { col: rules.style.gridColumn || '', row: rules.style.gridRow || '' };
+    });
+    await p.locator('#cabCanvas-x').fill('2');
+    await p.locator('#cabCanvas-w').fill('12');
+    await p.locator('#cabCanvasApply').click();
+    const tras = await p.evaluate(() => {
+      const rules = document.getElementById('panelRules');
+      return {
+        col: rules.style.gridColumn || '',
+        row: rules.style.gridRow || '',
+        msg: (document.getElementById('cabCanvasStatus')?.textContent || '')
+      };
+    });
+    ok(tras.col === antes.col && tras.row === antes.row,
+      'una propuesta fuera de límites no cambia la geometría pintada',
+      JSON.stringify({ antes, tras }));
+    ok(/ocupada|límites|limites/i.test(tras.msg),
+      'y el estado del editor lo dice', tras.msg.slice(0, 80));
+    await p.locator('#cabCanvasCancel').click();
+    await ctx.close();
+  }
 } catch (e) { fallos.push('excepción: ' + e.message); console.error(e); }
 finally { await nav.close(); srv.close(); }
 console.log(fallos.length ? `\nFAIL layout-datos: ${fallos.length}` : '\nPASS layout-datos');
