@@ -3339,16 +3339,42 @@
   const canvasCols = () => cabCanvasMedia.matches ? 4 : 12;
   const canvasOverlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
   function validCanvas(items) {
-    if (!Array.isArray(items) || items.length !== cabLayoutPanels.size) return false;
+    /* Un panel NUEVO en una actualización no puede tumbar lo guardado: basta
+       con que cada ítem sea un panel conocido, sin solapes. Los paneles
+       retirados se filtran; los que faltan se colocan debajo al aplicar. */
+    if (!Array.isArray(items) || !items.length) return false;
     const ids = new Set();
+    const known = [];
     for (const item of items) {
-      if (!item || typeof item !== "object" || !cabLayoutPanels.has(item.id) || ids.has(item.id) ||
+      if (!item || typeof item !== "object" || !cabLayoutPanels.has(item.id)) continue;
+      if (ids.has(item.id) ||
           !["x", "y", "w", "h"].every(k => Number.isInteger(item[k])) ||
           item.x < 0 || item.y < 0 || item.y > 500 || item.w < (cabCanvasMedia.matches ? 4 : 3) ||
           item.x + item.w > canvasCols() || item.h < 4 || item.h > 200) return false;
       ids.add(item.id);
+      known.push(item);
     }
-    return items.every((item, i) => items.slice(i + 1).every(other => !canvasOverlap(item, other)));
+    if (!known.length) return false;
+    return known.every((item, i) => known.slice(i + 1).every(other => !canvasOverlap(item, other)));
+  }
+  function normalizeCanvas(items) {
+    const kept = [];
+    const seen = new Set();
+    for (const item of items || []) {
+      if (!item || !cabLayoutPanels.has(item.id) || seen.has(item.id)) continue;
+      seen.add(item.id);
+      kept.push({ id: item.id, hidden: !!item.hidden, x: item.x, y: item.y, w: item.w, h: item.h });
+    }
+    let fondo = kept.reduce((max, item) => Math.max(max, item.y + item.h), 0);
+    const minW = cabCanvasMedia.matches ? 4 : 3;
+    for (const [id] of cabLayoutPanels) {
+      if (seen.has(id)) continue;
+      const neu = { id, hidden: false, x: 0, y: fondo, w: Math.max(minW, canvasCols()), h: 8 };
+      while (kept.some(other => canvasOverlap(neu, other))) neu.y++;
+      kept.push(neu);
+      fondo = Math.max(fondo, neu.y + neu.h);
+    }
+    return kept;
   }
   function captureCanvas() {
     const bounds = cabCanvas.getBoundingClientRect(), step = (bounds.width + 12) / canvasCols();
@@ -3417,7 +3443,7 @@
     const items = cabCanvasDraft || saved;
     const valid = validCanvas(items);
     if (cabLayoutEditor) cabLayoutEditor.hidden = valid;
-    if (valid) { paintCanvas(items); return true; }
+    if (valid) { paintCanvas(normalizeCanvas(items)); return true; }
     if (cabCanvasApplied) clearCanvas();
     return false;
   }
@@ -3433,7 +3459,7 @@
     if (!$("cabCanvasTools")) return;
     openCabOpsFold();
     const saved = readViewPrefs().pages.cabina?.canvas?.[canvasDevice()];
-    cabCanvasDraft = validCanvas(saved) ? structuredClone(saved) : captureCanvas();
+    cabCanvasDraft = validCanvas(saved) ? normalizeCanvas(saved) : captureCanvas();
     /* Lo guardado NO lleva visibilidad: la lleva prefs.hidden.cabina. Se siembra
        el borrador desde ahí para que la casilla arranque diciendo la verdad. */
     const yaOcultos = panelOcultos();

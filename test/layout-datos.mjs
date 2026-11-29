@@ -64,6 +64,50 @@ try {
     await ctx.close();
   }
 
+  console.log('\n═══ T16b · un panel nuevo no tumba la distribución guardada ═══');
+  {
+    /* Simula una actualización que añade un panel al catálogo: la guardada
+       tiene N−1 paneles. Antes validCanvas exigía length === size y el lienzo
+       dejaba de aplicarse. */
+    const { ctx, p } = await abrir();
+    await quieto(p, 400, 2500);
+    /* Siembra una distribución a mano (sin pelear con el empaquetado UI): todos
+       los paneles actuales menos panelCabCal, con panelRules a ancho 6. */
+    const sembrada = await p.evaluate(k => {
+      const ids = ['panelJournal','panelAccts','panelCheck','panelRules','panelDiscipline','panelLevels','panelHist'];
+      let y = 0;
+      const desk = ids.map(id => {
+        const h = id === 'panelRules' ? 10 : 6;
+        const item = { id, x: 0, y, w: id === 'panelRules' ? 6 : 12, h };
+        y += h;
+        return item;
+      });
+      const prefs = JSON.parse(localStorage.getItem(k) || '{}');
+      prefs.pages = prefs.pages || {};
+      prefs.pages.cabina = prefs.pages.cabina || {};
+      prefs.pages.cabina.canvas = { desktop: desk, mobile: desk };
+      localStorage.setItem(k, JSON.stringify(prefs));
+      return desk.find(i => i.id === 'panelRules');
+    }, VISTA);
+    ok(sembrada?.w === 6, 'hay una distribución guardada con panelRules w=6', JSON.stringify(sembrada));
+    await p.reload(); await arrancada(p, null);
+    const tras = await p.evaluate(() => {
+      const rules = document.getElementById('panelRules');
+      const cal = document.getElementById('panelCabCal');
+      return {
+        rulesW: rules?.style.gridColumn || '',
+        calRow: cal?.style.gridRow || '',
+        canvas: document.querySelector('.cab-workspace')?.classList.contains('cab-canvas'),
+        nSaved: JSON.parse(localStorage.getItem('cabina-view-prefs:v1')).pages.cabina.canvas.desktop.length,
+      };
+    });
+    ok(tras.canvas, 'el lienzo guardado sigue aplicándose tras «ganar» un panel');
+    ok(/span 6/.test(tras.rulesW), 'panelRules conserva el ancho guardado', tras.rulesW);
+    ok(!!tras.calRow, 'el panel nuevo (calendario) recibe hueco debajo', tras.calRow);
+    ok(tras.nSaved === 7, 'lo guardado no se reescribe solo al arrancar', String(tras.nSaved));
+    await ctx.close();
+  }
+
   console.log('\n═══ T17 · preferencias de vista rotas ═══');
   const rotas = {
     'JSON truncado': '{"pages":{"cabina":{"canvas":{"desktop":[',

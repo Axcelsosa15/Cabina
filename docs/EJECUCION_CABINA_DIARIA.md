@@ -59,7 +59,7 @@ Lo que la inspección encontró roto o ausente, con reproducción:
 | Distribución de paneles: mover, redimensionar, guardar, cancelar, restablecer | EXISTE Y VERIFICADO | `resumen-cuadricula`, `resumen-distribucion`, `layout-datos` |
 | La distribución no toca datos; rota no tumba el arranque | EXISTE Y VERIFICADO (prueba nueva) | `layout-datos` |
 | Distribución estable con la sesión abierta | FALTABA → VERIFICADO | `sesion-flujo` |
-| Un panel nuevo en una actualización conserva la distribución guardada | **FALLA, sin corregir** | `validCanvas` exige el mismo número de paneles: la guardada no se borra pero deja de aplicarse |
+| Un panel nuevo en una actualización conserva la distribución guardada | FALLABA → VERIFICADO | `validCanvas` acepta subconjunto conocido; `normalizeCanvas` coloca los paneles nuevos debajo sin reescribir prefs. `layout-datos` T16b |
 | Columnas: orden, anchos, fijar | EXISTE SIN VERIFICAR | `vista-personalizable` cubre visibilidad y densidad; no audité orden ni fijado |
 | Capturas: propiedad, bucket privado, referencias compartidas | EXISTE Y VERIFICADO **contra el doble** | `capturas`, `flujo-capturas-estudio`, `visor-capturas` |
 | Fallo de subida de un adjunto conserva la operación | EXISTE SIN VERIFICAR | no localicé la aserción |
@@ -108,7 +108,7 @@ Lo que la inspección encontró roto o ausente, con reproducción:
 | B4 flujo vertical de Cabina | B3 | PARCIAL · barra VERIFICADA, reordenación del resto PENDIENTE | `index.html`, `app.js`, `test/sesion-flujo.mjs` |
 | B5 calendario y disciplina | B3 | PARCIAL · descansos VERIFICADO; trade date del bróker y DST de sesión PENDIENTE | `discipline.js`, `test/disciplina-modelo.mjs` |
 | B6 componentes y accesibilidad | B4 | PARCIAL · la barra: teclado, foco, Escape, 390 px VERIFICADO; auditoría del resto PENDIENTE | — |
-| B7 paneles y columnas | — | PARCIAL · T16/T17 VERIFICADO; panel nuevo vs. guardada FALLA; columnas SIN VERIFICAR | `test/layout-datos.mjs` |
+| B7 paneles y columnas | — | PARCIAL · T16/T17/T16b VERIFICADO (panel nuevo conserva guardada); columnas SIN VERIFICAR | `app.js` (`validCanvas`, `normalizeCanvas`), `test/layout-datos.mjs` |
 | B8 backups, actualización, diagnóstico | — | VERIFICADO en local · diagnóstico y respaldo de ida y vuelta; restauración con cuenta (nube) sin prueba propia | `app.js`, `index.html`, `test/diagnostico.mjs`, `test/respaldo-sesion.mjs` |
 | B9 pruebas integrales | todo | EN CURSO · tabla §6 | — |
 | B10 piloto de diez sesiones | B9 | PENDIENTE (humano) | — |
@@ -137,6 +137,7 @@ no el proyecto real.
 | T14 envío repetido a Estudio | «Estudiar día» varias veces | sin duplicar | `estudiar-dia-cabina`: navegar no copia ni guarda trades | PASS |
 | T15 captura compartida | reclasificar y borrar | propiedad y borrado correctos | `flujo-capturas-estudio`, `capturas` | PASS (doble) |
 | T16 guardar/cancelar/restablecer layout | editar la distribución | sólo cambia presentación | `layout-datos`: `cabina-mnq:v1` byte a byte igual en los tres | PASS |
+| T16b panel nuevo vs. guardada | prefs con 7 paneles; el catálogo tiene 8 | se aplica lo guardado; el nuevo queda debajo; prefs no se reescriben | `layout-datos` T16b: panelRules w=6; calendario y=47; nSaved=7 | PASS |
 | T17 layout corrupto | seis variantes de preferencias rotas | arranque recuperable | `layout-datos` | PASS |
 | T18 cuota agotada / auth expirada | `QuotaExceededError`; 401 | error claro, borrador protegido | `guardado` (caso A), `cuentas` («sesión caducada») | PASS |
 | T19 backup en entorno limpio | sesión con plan v1 y v2 y una operación; exportar con el botón; navegador vacío; teclear IMPORTAR | integridad comprobada | `respaldo-sesion`: sesión, operaciones con `sessionRef`, reglas y cuentas idénticas; la barra pinta lo mismo. Sin cuenta | PASS (local) |
@@ -192,7 +193,15 @@ una intermitencia **anterior a este trabajo**: el propio archivo la documenta co
 
 1. Correr `supabase/pruebas/*.sql` contra el proyecto real y probar la cola con
    una cuenta de verdad (necesita al dueño: el conector no conectó desde aquí).
-2. Hacer que una distribución guardada sobreviva a un panel nuevo.
+2. ~~Distribución guardada vs. panel nuevo~~ → VERIFICADO (T16b).
 3. T22 (fallo de adjunto) y T07 en el editor completo.
-4. Reordenar el resto de Cabina alrededor de la barra, y empezar el piloto.
+4. Reordenar el resto de Cabina alrededor de la barra (B4), y empezar el piloto.
 5. Encontrar la causa de la intermitencia de `respaldo-estudio`.
+
+## 10 · Incremento en curso (`cursor/cabina-sesion-calidad-df2e`)
+
+- **Qué**: `validCanvas` ya no exige `items.length === cabLayoutPanels.size`.
+  `normalizeCanvas` filtra paneles retirados y coloca los nuevos debajo al aplicar
+  o al abrir el editor; no reescribe preferencias solo por arrancar.
+- **Prueba**: `cd test && node layout-datos.mjs` → PASS (T16, T16b, T17).
+- **Base**: tip `980cbdc` (`main` tras #164).
