@@ -11836,7 +11836,7 @@
       </div>
       <div class="fld w3 rs-from"${creando ? "" : " hidden"}>
         <label class="lab" for="ef_rs_from">Vigente desde</label>
-        <input type="date" id="ef_rs_from" value="">
+        <input type="date" id="ef_rs_from" value="${creando ? esc(String((mode && mode.fromDefault) || state.today || "")) : ""}">
         <div class="help">fecha de vigencia de la versión nueva · sin fecha válida sólo se alcanza anclándola</div>
       </div>
       ${creando ? `<p class="rs-hint" role="status">Estás creando una versión nueva: rellena el nombre, la vigencia y las reglas, y pulsa Guardar. La versión que rige ahora no se modifica.</p>` : ""}`;
@@ -11845,7 +11845,7 @@
         if (!FUT.pinRuleset(accountId, btn.getAttribute("data-rs-pin"))) return;
         const acc = acctById(accountId);
         fillContractFields(reglasDe(acc).rules);
-        if (mode) mode.pendingNew = false;
+        if (mode) { mode.pendingNew = false; mode.fromDefault = ""; }
         paintRulesetPanel(panel, accountId, mode);
         renderAccounts(); renderFutAccounts(); renderCuentas();
       });
@@ -11855,7 +11855,7 @@
         FUT.pinRuleset(accountId, null);
         const acc = acctById(accountId);
         fillContractFields(reglasDe(acc).rules);
-        if (mode) mode.pendingNew = false;
+        if (mode) { mode.pendingNew = false; mode.fromDefault = ""; }
         paintRulesetPanel(panel, accountId, mode);
         renderAccounts(); renderFutAccounts(); renderCuentas();
       });
@@ -11865,11 +11865,13 @@
       if (!mode) return;
       mode.pendingNew = !mode.pendingNew;
       if (mode.pendingNew) {
+        /* La fecha se guarda en el modo ANTES de repintar: el template monta
+           el input vacío si no, y el valor que se escribía aquí se perdía. */
+        mode.fromDefault = state.today || "";
         const ver = $("ef_r_version");
         if (ver && !String(ver.value || "").trim()) ver.value = "";
-        const from = panel.querySelector("#ef_rs_from");
-        if (from) from.value = state.today || "";
       } else {
+        mode.fromDefault = "";
         fillContractFields(reglasDe(acctById(accountId)).rules);
       }
       paintRulesetPanel(panel, accountId, mode);
@@ -11884,7 +11886,7 @@
     /* Modo «nueva versión»: Guardar llama a addRuleset en vez de mutar la que
        rige. Vive en un objeto para que el panel lo lea y escriba sin cerrar
        sobre una copia de booleano. */
-    const rsMode = { pendingNew: false };
+    const rsMode = { pendingNew: false, fromDefault: "" };
     openEditor({
       title: isNew ? "Registrar cuenta" : "Editar cuenta",
       /* Los campos del contrato viven aplanados como r_* mientras el editor está

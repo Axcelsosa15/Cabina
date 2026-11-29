@@ -95,6 +95,8 @@ const antesV2 = await p.evaluate(() => {
 await abrirEditor('conVersiones');
 await p.click('#rsPanel [data-rs-new]');
 ok(await p.isVisible('#ef_rs_from'), 'aparece la fecha de vigencia');
+ok((await p.inputValue('#ef_rs_from')) === HOY,
+  'Nueva versión prellena hoy (no se pierde al repintar)', await p.inputValue('#ef_rs_from'));
 await p.fill('#ef_r_version', 'v3 · oct 2026');
 await p.fill('#ef_rs_from', '2026-09-10');
 await p.fill('#ef_r_maxContracts', '1');
