@@ -61,6 +61,12 @@ try {
     ok(await p.locator('#bkRemindBar').isVisible(), 'con datos y sin respaldo aparece el aviso');
     ok((await p.locator('#bkRemindText').textContent()).includes('navegador'),
       'el texto local avisa de perder datos del navegador');
+    await p.locator('#tabnav [data-tab="futuros"]').click();
+    await quieto(p, 60, 1200);
+    ok(await p.locator('#bkRemindBar').isHidden(), 'en Operaciones el aviso no empuja la tabla');
+    await p.locator('#tabnav [data-tab="cabina"]').click();
+    await quieto(p, 60, 1200);
+    ok(await p.locator('#bkRemindBar').isVisible(), 'vuelve a Inicio y el aviso reaparece');
     await p.locator('#bkRemindExport').click();
     ok(await p.locator('#settingsExport').isVisible(), 'Exportar copia abre el diálogo de respaldo');
     await p.keyboard.press('Escape');

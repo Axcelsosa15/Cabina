@@ -2972,6 +2972,7 @@
     } catch {}
     consumeRoute();
     redrawCharts();
+    if (typeof renderBackupRemind === "function") { try { renderBackupRemind(); } catch (e) { } }
     /* El idioma, después de que la pestaña entrante haya pintado: su cromo
        estático acaba de entrar en el layout y aún está en español. */
     if (typeof traduce === "function") traduce(idioma());
@@ -19148,7 +19149,11 @@
   function renderBackupRemind() {
     const bar = $("bkRemindBar");
     if (!bar) return;
-    const need = bkNeedsRemind();
+    /* Sólo en Inicio y Ajustes: en Operaciones el aviso empujaba la tabla fuera
+       del fold en teléfono (bitacora-labs: tableTop ≥ 560). */
+    const tab = state.tab || "cabina";
+    const enSitio = tab === "cabina" || tab === "ajustes";
+    const need = enSitio && bkNeedsRemind();
     bar.hidden = !need;
     if (!need) return;
     const enNube = !!(state.nube && nube.ses);
