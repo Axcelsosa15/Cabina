@@ -19129,8 +19129,14 @@
     return "cabina:backup-remind-dismiss:v1:" + (state.nube && nube.ses ? nube.ses.uid : "local");
   }
   function bkHasData() {
+    /* `days` vive en state.dias (subscribe de la colección), no en COLLS:
+       coll("days") crea un almacén vacío y dejaría sin aviso a quien sólo
+       tenga sesiones guardadas. */
+    if ((state.dias || []).some(d => d && d.date)) return true;
     for (let i = 0; i < BK_PARTS.length; i++) {
-      if (coll(BK_PARTS[i][0]).items.length) return true;
+      const k = BK_PARTS[i][0];
+      if (k === "days") continue;
+      if (coll(k).items.length) return true;
     }
     const accts = state.settings && state.settings.accounts;
     return Array.isArray(accts) && accts.length > 0;

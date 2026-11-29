@@ -54,6 +54,25 @@ try {
     await ctx.close();
   }
 
+  console.log('\n═══ sólo sesiones guardadas: aviso ═══');
+  {
+    const { ctx, p } = await nuevo();
+    await siembra(p, origen + '/', {
+      settings: { accounts: [], meta: {}, rules: [], checks: [] },
+      trades: {},
+      days: {
+        '2026-01-02': {
+          date: '2026-01-02', closed: true, result: 40,
+          note: 'sesión sin operaciones ni cuentas',
+        },
+      },
+    });
+    await arrancada(p, null);
+    ok(await p.locator('#bkRemindBar').isVisible(),
+      'con días en state.dias y sin colecciones, el aviso aparece');
+    await ctx.close();
+  }
+
   console.log('\n═══ con datos y sin sello: aviso ═══');
   {
     const { ctx, p } = await nuevo();
