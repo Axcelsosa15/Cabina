@@ -62,7 +62,7 @@ Lo que la inspección encontró roto o ausente, con reproducción:
 | Un panel nuevo en una actualización conserva la distribución guardada | FALLABA → VERIFICADO | `normalizeCanvas` conserva cajas conocidas y coloca las nuevas debajo · `layout-datos` |
 | Columnas: orden, anchos, fijar | EXISTE SIN VERIFICAR | `vista-personalizable` cubre visibilidad y densidad; no audité orden ni fijado |
 | Capturas: propiedad, bucket privado, referencias compartidas | EXISTE Y VERIFICADO **contra el doble** | `capturas`, `flujo-capturas-estudio`, `visor-capturas` |
-| Fallo de subida de un adjunto conserva la operación | EXISTE SIN VERIFICAR | no localicé la aserción |
+| Fallo de subida de un adjunto conserva la operación | EXISTE Y VERIFICADO **contra el doble** | `adjunto-fallo` (T22) |
 | Importación con vista previa, procedencia y deshacer | EXISTE Y VERIFICADO con CSV sintéticos | `mapeador`, `emparejado`, `cola-importadas` |
 | Un CSV real de bróker | **UNKNOWN** | la compuerta ya lo declara así |
 | Respaldo con recuento y huella, restauración con vista previa | EXISTE Y VERIFICADO | `integridad`, `importar`, `respaldo-estudio`, `respaldo-sesion` (ida y vuelta entera, prueba nueva) |
@@ -127,7 +127,7 @@ no el proyecto real.
 | T04 edición concurrente | otro dispositivo escribe antes | conflicto con las dos versiones | `conflicto`, `conflicto-decision`, `cola-recarga-conflicto` | PASS (doble) |
 | T05 lectura fallida o JSON incompatible | 503 / JSON local roto | el historial no se vacía | `outage-recovery`, `local-corrupto`, `recarga-recuperacion` | PASS |
 | T06 cambio de usuario con cola | A deja pendiente, entra B | sin fuga ni escritura cruzada | `cola`: «B NO tiene la operación de A… lo de A sigue guardado» | PASS (doble) |
-| T07 cambio de cuenta con algo abierto | sesión iniciada en una cuenta, cambiar el filtro | el destino no cambia | `sesion-flujo`: la cuenta de la sesión sigue siendo la del plan; `orden` para el registro rápido. El editor completo con el formulario abierto no lo audité | PASS (sesión) · UNKNOWN (editor) |
+| T07 cambio de cuenta con algo abierto | sesión iniciada en una cuenta, cambiar el filtro; editor completo abierto | el destino no cambia | `sesion-flujo` (barra/sesión) · `editor-cuenta`: con `#ef_accountId` = prop25, filtro → prop50, guardar → trade en prop25 + `sessionRef`; otra cuenta sin `sessionRef` inventado | PASS |
 | T08 cambio de reglas | ampliar y reducir el tope con la sesión abierta | plan original conservado | `sesion-flujo`, `sesion-modelo`: v1 intacta, v2 con motivo, ampliar queda en propuesta | PASS |
 | T09 límite alcanzado | pérdida ≥ tope; subir la regla; registrar otra | sigue en límite; se registra | `sesion-flujo`: límite tras subir la regla a 5000 y tras recargar; segunda operación guardada con `sessionRef.estado = limite` | PASS |
 | T10 descanso y calendario propio | ventana lun–jue, viernes vacío | la racha no se rompe | `disciplina-modelo` (4 casos T10) | PASS |
@@ -142,7 +142,7 @@ no el proyecto real.
 | T19 backup en entorno limpio | sesión con plan v1 y v2 y una operación; exportar con el botón; navegador vacío; teclear IMPORTAR | integridad comprobada | `respaldo-sesion`: sesión, operaciones con `sessionRef`, reglas y cuentas idénticas; la barra pinta lo mismo. Sin cuenta | PASS (local) |
 | T20 actualización con edición activa | cambios en peligro, «Actualizar» | sin pérdida | `actualizacion`: «el primer clic NO recarga» | PASS |
 | T21 filtros iguales | mismo filtro en vistas y CSV | cifras equivalentes | `filtros`, `unificado`, `capa` | PASS |
-| T22 fallo de adjunto | la subida falla | trade conservado, reintento seguro | no localicé la aserción | UNKNOWN |
+| T22 fallo de adjunto | la subida falla; cancelar; reintentar | trade conservado, reintento seguro | `adjunto-fallo`: aviso persistente «sin conexión…»; operación intacta; reintento liga la captura al mismo id | PASS (doble) |
 | T23 teclado y móvil | 390 px, sólo teclado: iniciar, pausar, reanudar, cerrar | flujo completo | `sesion-flujo`. Registrar una operación por teclado a 390 px lo cubre `rapido`, no esta prueba | PASS (sesión) |
 | T24 cierre y reapertura | cerrar, reabrir con motivo, cerrar | historial conservado | `sesion-flujo`: dos cierres, dos versiones del plan, tras recargar | PASS |
 
@@ -151,7 +151,7 @@ versionado aplicada, y el comportamiento de la cola contra PostgREST de verdad).
 Todo lo de nube de esta tabla dice «doble». Según la definición de terminado del
 encargo, eso impide declarar la aplicación lista para uso diario **con cuenta**.
 Sin cuenta —datos en ese navegador— los casos de esta tabla que aplican están en
-PASS, con dos huecos menores: T07 en el editor completo y T22.
+PASS para uso local. T07 editor y T22 quedan VERIFICADOS en esta continuación.
 
 ## 7 · Riesgos y límites reales
 
@@ -190,17 +190,15 @@ una intermitencia **anterior a este trabajo**: el propio archivo la documenta co
 
 ## 9 · Siguiente paso concreto
 
-Continuación 2026-11-29 · rama `cursor/cabina-flujo-diario-cac5` (base `main`
-`980cbdc`). Línea base reconfirmada: `sesion-modelo` 35 · `sesion-flujo` PASS ·
-`diagnostico` PASS · `resumen-lienzo-fantasma` sin fallos · `layout-datos` PASS
-tras el arreglo de paneles nuevos.
+Continuación 2026-11-29 · rama `cursor/cabina-flujo-diario-cac5`.
+Auditoría de sesión reconfirmó la máquina PREP→…→CERRADA en `main` tip
+`980cbdc`. Lienzo corrupt/`null` y paneles nuevos: VERIFICADO en esta rama.
+T22 y T07 editor: VERIFICADO (`adjunto-fallo`, `editor-cuenta`).
 
-1. T22 (fallo de adjunto conserva la operación) y T07 en el editor completo con
-   cambio de cuenta.
-2. Reordenar el resto de Cabina alrededor de la barra (B4 restante): preparación
+1. Reordenar el resto de Cabina alrededor de la barra (B4 restante): preparación
    / operaciones / revisión como área principal, no sólo la barra A–C–E.
-3. Correr `supabase/pruebas/*.sql` contra el proyecto real (BLOQUEADO sin acceso
+2. Correr `supabase/pruebas/*.sql` contra el proyecto real (BLOQUEADO sin acceso
    del dueño desde este entorno).
-4. Trade date del bróker vs fecha civil ET (B5 restante) y DST de sesión.
-5. Causa de la intermitencia de `respaldo-estudio`.
-6. Piloto humano de diez sesiones (B10), sin simularlo.
+3. Trade date del bróker vs fecha civil ET (B5 restante) y DST de sesión.
+4. Causa de la intermitencia de `respaldo-estudio`.
+5. Piloto humano de diez sesiones (B10), sin simularlo.
