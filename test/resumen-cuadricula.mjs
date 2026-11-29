@@ -90,7 +90,9 @@ try {
     localStorage.setItem('cabina-view-prefs:v1', JSON.stringify(prefs));
   });
   await page.reload(); await arrancada(page,null);
-  assert.equal(await page.locator('.cab-canvas').count(),0);
+  /* Un ítem null en lo guardado ya no tumba el lienzo: se ignora y el resto
+     (más paneles nuevos debajo) sigue aplicándose. Antes exigía count 0. */
+  assert.equal(await page.locator('.cab-canvas').count(),1);
   assert.equal(await page.locator('#panelJournal').isVisible(),true);
   assert.deepEqual(errors,[]);
   console.log('PASS posiciones, tamaños, colisiones, cancelar, recarga, resize real y perfiles móvil/escritorio');

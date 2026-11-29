@@ -85,6 +85,10 @@ try {
     ok(await p.locator('#sesMargen').count() === 0, 'en preparación no se enseña ningún margen de riesgo');
     ok(await p.evaluate(() => !document.getElementById('sesBar').classList.contains('panel')),
       'la barra no es un módulo ocultable de Vista');
+    ok(await p.evaluate(() => !!document.getElementById('cabOpsFold')?.open),
+      'B4 · en preparación el área operativa (checklist/cuentas) está abierta');
+    ok(/Preparación/.test(await p.locator('#cabOpsFold > summary').innerText()),
+      'B4 · el rótulo del área refleja preparación', await p.locator('#cabOpsFold > summary').innerText());
 
     await p.locator('#sesAcct').selectOption('prop25');
     await enDisco(p, d => d?.settings?.meta?.acct === 'prop25');
@@ -103,6 +107,10 @@ try {
     ok(d.sesion.eventos.length === 1, 'un inicio, un evento');
     ok(/\$300/.test(await p.locator('#sesMargen').innerText()), 'con tope en el plan, el margen se puede enseñar', await p.locator('#sesMargen').innerText());
     ok(await p.locator('#cabCanvasEdit').isDisabled(), 'con la sesión abierta el editor de distribución queda quieto');
+    ok(await p.evaluate(() => !!document.getElementById('cabOpsFold')?.open),
+      'B4 · con sesión activa el área de registro sigue abierta');
+    ok(/Registro/.test(await p.locator('#cabOpsFold > summary').innerText()),
+      'B4 · el rótulo pasa a registro', await p.locator('#cabOpsFold > summary').innerText());
 
     console.log('\n═══ T07 · la cuenta de la sesión no sigue al filtro ═══');
     await p.evaluate(() => window.FUT.setSelectedAccount('prop50'));

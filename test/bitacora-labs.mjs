@@ -94,14 +94,19 @@ ok(inicio.bandHidden && inicio.traceVisible && inicio.kpis > 0,
 
 const curva = await page.evaluate(() => {
   const svg = document.querySelector('#cabEquity svg.lab-equity, #cabEquity svg.chart');
+  const fold = document.getElementById('cabOpsFold');
+  const sum = fold?.querySelector(':scope > summary')?.textContent || '';
   return {
     svg: !!svg,
     empty: !!(document.querySelector('#cabEquity .lab-empty')),
-    opsFoldClosed: document.getElementById('cabOpsFold')?.open !== true
+    opsFoldOpen: !!fold?.open,
+    opsLabel: sum,
   };
 });
 ok(curva.svg || curva.empty, 'Inicio pinta la curva de equity o el vacío honesto', JSON.stringify(curva));
-ok(curva.opsFoldClosed, 'Inicio pliega cuentas y pre-sesión bajo el dashboard');
+/* B4: en preparación el área operativa se abre (ya no va plegada bajo el dashboard). */
+ok(curva.opsFoldOpen && /Preparación/.test(curva.opsLabel),
+  'Inicio abre la workstation de preparación bajo la barra de sesión', curva.opsLabel);
 
 await page.click('#tabnav .tabbtn[data-tab="diario"]');
 await page.click('#jrNew');
