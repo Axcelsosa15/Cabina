@@ -3361,9 +3361,14 @@
     const kept = [];
     const seen = new Set();
     for (const raw of items) {
-      if (!raw || typeof raw !== "object" || !cabLayoutPanels.has(raw.id) || seen.has(raw.id)) continue;
-      if (!["x", "y", "w", "h"].every(k => Number.isInteger(raw[k]))) continue;
-      if (raw.x < 0 || raw.y < 0 || raw.y > 500 || raw.w < minW || raw.x + raw.w > cols || raw.h < 4 || raw.h > 200) continue;
+      /* null / basura / geometría ilegal = preferencia CORRUPTA: no se repara.
+         Sólo se completa un subconjunto de paneles conocidos y válidos (update
+         que añade uno). Un id retirado se ignora. */
+      if (raw == null || typeof raw !== "object") return null;
+      if (!cabLayoutPanels.has(raw.id)) continue;
+      if (seen.has(raw.id)) return null;
+      if (!["x", "y", "w", "h"].every(k => Number.isInteger(raw[k]))) return null;
+      if (raw.x < 0 || raw.y < 0 || raw.y > 500 || raw.w < minW || raw.x + raw.w > cols || raw.h < 4 || raw.h > 200) return null;
       seen.add(raw.id);
       kept.push({ id: raw.id, x: raw.x, y: raw.y, w: raw.w, h: raw.h, hidden: !!raw.hidden });
     }

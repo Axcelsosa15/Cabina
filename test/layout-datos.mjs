@@ -126,6 +126,24 @@ try {
     await ctx.close();
   }
 
+  console.log('\n═══ entrada corrupta (null) no se repara en silencio ═══');
+  {
+    const { ctx, p } = await abrir();
+    await p.locator('#cabCanvasEdit').click();
+    await p.locator('#cabCanvasSave').click();
+    await quieto(p, 600, 3000);
+    await p.evaluate(k => {
+      const prefs = JSON.parse(localStorage.getItem(k) || '{}');
+      prefs.pages.cabina.canvas.desktop[0] = null;
+      localStorage.setItem(k, JSON.stringify(prefs));
+    }, VISTA);
+    await p.reload(); await arrancada(p, null);
+    const n = await p.locator('.cab-canvas').count();
+    ok(n === 0, 'un null en el lienzo guardado invalida toda la distribución', 'cab-canvas=' + n);
+    ok(await p.locator('#panelJournal').isVisible(), 'y los paneles siguen visibles en flujo normal');
+    await ctx.close();
+  }
+
   console.log('\n═══ el editor rechaza una geometría fuera de la rejilla ═══');
   {
     /* Codex P2: validCanvas no debe «arreglar» un arrastre inválido descartando
