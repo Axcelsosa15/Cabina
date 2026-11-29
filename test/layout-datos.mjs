@@ -108,6 +108,61 @@ try {
     await ctx.close();
   }
 
+  {
+    console.log('\n═══ T16c · normalizar no saca paneles del tope y=500 ═══');
+    const { ctx, p } = await abrir();
+    await quieto(p, 400, 2500);
+    await p.evaluate(k => {
+      const desk = [
+        { id: 'panelJournal', x: 0, y: 0, w: 12, h: 6 },
+        { id: 'panelAccts', x: 0, y: 6, w: 12, h: 6 },
+        { id: 'panelCheck', x: 0, y: 12, w: 12, h: 6 },
+        { id: 'panelRules', x: 0, y: 18, w: 12, h: 6 },
+        { id: 'panelDiscipline', x: 0, y: 24, w: 12, h: 6 },
+        { id: 'panelLevels', x: 0, y: 30, w: 12, h: 6 },
+        { id: 'panelHist', x: 0, y: 499, w: 12, h: 8 },
+      ];
+      const prefs = JSON.parse(localStorage.getItem(k) || '{}');
+      prefs.pages = prefs.pages || {};
+      prefs.pages.cabina = prefs.pages.cabina || {};
+      prefs.pages.cabina.canvas = { desktop: desk, mobile: desk };
+      localStorage.setItem(k, JSON.stringify(prefs));
+    }, VISTA);
+    await p.reload(); await arrancada(p, null);
+    ok(await p.evaluate(() => document.querySelector('.cab-workspace')?.classList.contains('cab-canvas')),
+      'lienzo cerca del tope sigue aplicándose');
+    await p.evaluate(() => {
+      const fold = document.getElementById('cabOpsFold');
+      if (fold) fold.open = true;
+    });
+    await p.click('#cabCanvasEdit');
+    await p.waitForSelector('#cabCanvasTools', { state: 'visible', timeout: 5000 });
+    const draft = await p.evaluate(() => {
+      /* El borrador no está expuesto: miramos fila del calendario y que Guardar
+         no quede inutilizable por un layout inválido. */
+      const cal = document.getElementById('panelCabCal');
+      const row = cal?.style.gridRow || '';
+      const m = /(\d+)\s*\/\s*span/.exec(row);
+      const y = m ? Number(m[1]) - 1 : null;
+      const tools = document.getElementById('cabCanvasTools');
+      return { y, toolsOpen: tools && !tools.hidden, row };
+    });
+    ok(draft.toolsOpen, 'el editor de lienzo abre con el layout cerca del tope');
+    ok(draft.y != null && draft.y <= 500, 'el panel nuevo queda con y ≤ 500', draft.row);
+    await p.click('#cabCanvasSave');
+    await quieto(p, 200, 1500);
+    const trasSave = await p.evaluate(() => {
+      const items = JSON.parse(localStorage.getItem('cabina-view-prefs:v1')).pages.cabina.canvas.desktop;
+      return {
+        n: items.length,
+        maxY: Math.max(...items.map(i => i.y)),
+      };
+    });
+    ok(trasSave.maxY <= 500, 'lo guardado no supera y=500', String(trasSave.maxY));
+    ok(trasSave.n >= 7, 'el guardado conserva paneles conocidos', String(trasSave.n));
+    await ctx.close();
+  }
+
   console.log('\n═══ T17 · preferencias de vista rotas ═══');
   const rotas = {
     'JSON truncado': '{"pages":{"cabina":{"canvas":{"desktop":[',

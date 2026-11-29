@@ -3358,6 +3358,10 @@
     return known.every((item, i) => known.slice(i + 1).every(other => !canvasOverlap(item, other)));
   }
   function normalizeCanvas(items) {
+    /* Máximo de `y` que acepta validCanvas. Un panel guardado cerca del tope
+       no puede hacer que el panel nuevo salga a y>500 y deje el borrador
+       inválido (el editor entonces rechazaría cualquier cambio). */
+    const MAX_Y = 500;
     const kept = [];
     const seen = new Set();
     for (const item of items || []) {
@@ -3367,10 +3371,22 @@
     }
     let fondo = kept.reduce((max, item) => Math.max(max, item.y + item.h), 0);
     const minW = cabCanvasMedia.matches ? 4 : 3;
+    const cols = canvasCols();
+    const libre = cand => !kept.some(other => canvasOverlap(cand, other));
     for (const [id] of cabLayoutPanels) {
       if (seen.has(id)) continue;
-      const neu = { id, hidden: false, x: 0, y: fondo, w: Math.max(minW, canvasCols()), h: 8 };
-      while (kept.some(other => canvasOverlap(neu, other))) neu.y++;
+      const neu = { id, hidden: false, x: 0, y: Math.min(fondo, MAX_Y), w: Math.max(minW, cols), h: 8 };
+      let ok = false;
+      for (let y = neu.y; y <= MAX_Y; y++) { neu.y = y; if (libre(neu)) { ok = true; break; } }
+      if (!ok) for (let y = 0; y <= MAX_Y; y++) { neu.y = y; if (libre(neu)) { ok = true; break; } }
+      if (!ok) {
+        /* Lienzo saturado dentro del tope: lo recuperamos oculto en la última
+           fila válida, reduciendo alto hasta que no solape. Si aún solapa, se
+           omite — mejor que devolver un layout que validCanvas rechace. */
+        neu.y = MAX_Y; neu.hidden = true;
+        while (neu.h >= 4 && !libre(neu)) neu.h--;
+        if (!libre(neu)) continue;
+      }
       kept.push(neu);
       fondo = Math.max(fondo, neu.y + neu.h);
     }
