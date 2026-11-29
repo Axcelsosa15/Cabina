@@ -43,10 +43,19 @@ async function open(width, seed) {
   await arrancada(page, null);
   return { ctx, page };
 }
+/* Dock Bitácora: Insights/Estudio viven en Más en móvil; en escritorio siguen en #tabnav. */
+async function irTab(page, tab) {
+  const btn = page.locator('#tabnav [data-tab="' + tab + '"]');
+  if (await btn.isVisible()) await btn.click();
+  else {
+    await page.locator('#mobileMoreBtn').click();
+    await page.locator('#mobileMoreOv [data-mobile-more-tab="' + tab + '"]').click();
+  }
+  await page.waitForFunction(t => document.querySelector('.tab.active')?.dataset.tab === t, tab);
+}
 try {
   const { ctx, page } = await open(1280, dataset());
-  await page.locator('#tabnav [data-tab="insights"]').click();
-  await page.waitForFunction(() => document.querySelector('.tab.active')?.dataset.tab === 'insights');
+  await irTab(page, 'insights');
   const panel = page.locator('#coachList');
   await panel.locator('.insight-card').first().waitFor({ timeout: 15000 });
   const shown = await panel.locator('.insight-card').count();
@@ -68,7 +77,7 @@ try {
   ok(/#futuros\?/.test(await page.evaluate(() => location.hash)) &&
     /ids=/.test(await page.evaluate(() => location.hash)),
     'botón Ver operaciones navega con IDs de evidencia');
-  await page.locator('#tabnav [data-tab="insights"]').click();
+  await irTab(page, 'insights');
   await page.locator('#coachList [data-coach="est"]').first().click();
   await page.waitForFunction(() => document.querySelector('.tab.active')?.dataset.tab === 'estudio');
   ok(/#estudio\?date=/.test(await page.evaluate(() => location.hash)),
@@ -79,8 +88,7 @@ try {
   await ctx.close();
 
   const empty = await open(390, { settings: structuredClone(CONFIG_PRUEBA), trades: {}, days: {} });
-  await empty.page.locator('#tabnav [data-tab="insights"]').click();
-  await empty.page.waitForFunction(() => document.querySelector('.tab.active')?.dataset.tab === 'insights');
+  await irTab(empty.page, 'insights');
   const noEvidence = await empty.page.locator('#coachList').innerText();
   ok(/No hay patrones accionables/.test(noEvidence),
     'sin operaciones explica evidencia insuficiente, no inventa problemas');
