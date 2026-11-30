@@ -60,7 +60,7 @@ Lo que la inspección encontró roto o ausente, con reproducción:
 | La distribución no toca datos; rota no tumba el arranque | EXISTE Y VERIFICADO (prueba nueva) | `layout-datos` |
 | Distribución estable con la sesión abierta | FALTABA → VERIFICADO | `sesion-flujo` |
 | Un panel nuevo en una actualización conserva la distribución guardada | FALLABA → VERIFICADO | `normalizeCanvas` conserva cajas conocidas y coloca las nuevas debajo · `layout-datos` |
-| Columnas: orden, anchos, fijar | EXISTE SIN VERIFICAR | `vista-personalizable` cubre visibilidad y densidad; no audité orden ni fijado |
+| Columnas: orden, anchos, fijar | FALTA (sólo visibilidad EXISTE Y VERIFICADO) | `vista-personalizable` / `vista-heredada`: ocultar sí; orden/ancho/fijar no están en prefs |
 | Capturas: propiedad, bucket privado, referencias compartidas | EXISTE Y VERIFICADO **contra el doble** | `capturas`, `flujo-capturas-estudio`, `visor-capturas` |
 | Fallo de subida de un adjunto conserva la operación | EXISTE Y VERIFICADO **contra el doble** | `adjunto-fallo` (T22) |
 | Importación con vista previa, procedencia y deshacer | EXISTE Y VERIFICADO con CSV sintéticos | `mapeador`, `emparejado`, `cola-importadas` |
@@ -109,7 +109,7 @@ Lo que la inspección encontró roto o ausente, con reproducción:
 | B1 contratos de identidad, datos y guardado | B0 | VERIFICADO lo existente; sin cambios | — |
 | B2 recuperación, idempotencia, conflictos | B0 | VERIFICADO contra el doble, incluido el timeout tras éxito (F10) | `app.js` (`reconcilia`, `enviados`), `test/nube-doble.mjs`, `test/cola-timeout.mjs` |
 | B3 sesión y versiones del plan | B0 | VERIFICADO | `session-state.js`, `app.js`, `test/sesion-modelo.mjs` |
-| B4 flujo vertical de Cabina | B3 | PARCIAL · barra VERIFICADA, reordenación del resto PENDIENTE | `index.html`, `app.js`, `test/sesion-flujo.mjs` |
+| B4 flujo vertical de Cabina | B3 | VERIFICADO · barra + operativa bajo barra + `data-fase` prep/ops/review | `index.html`, `app.js`, `test/sesion-flujo.mjs` |
 | B5 calendario y disciplina | B3 | PARCIAL · descansos VERIFICADO; trade date CME VERIFICADO en modelo/barra; days/ siguen civil | `discipline.js`, `trade-date.js`, `test/trade-date.mjs` |
 | B6 componentes y accesibilidad | B4 | PARCIAL · la barra: teclado, foco, Escape, 390 px VERIFICADO; auditoría del resto PENDIENTE | — |
 | B7 paneles y columnas | — | PARCIAL · T16/T17 VERIFICADO; panel nuevo vs. guardada VERIFICADO (2026-11-29); columnas SIN VERIFICAR | `app.js` (`normalizeCanvas`), `test/layout-datos.mjs` |
@@ -187,10 +187,11 @@ PASS para uso local. T07 editor y T22 quedan VERIFICADOS en esta continuación.
 | 22 suites de sincronización, conflicto y respaldo tras F10 | 21 en verde; `respaldo-estudio` falló 1 aserción en 2 de 5 corridas |
 | `npm run compuerta` final (`6722323`) | 134/134 suites · 4.023 aserciones · **50 PASS · 0 FAIL · 5 UNKNOWN** de 55 filas · 1.510 s |
 
-`respaldo-estudio` («la copia parcial no actualiza el último respaldo completo») es
-una intermitencia **anterior a este trabajo**: el propio archivo la documenta como
-«la causa sigue SIN establecer». Pasó en la línea base y en la compuerta de
-`bd6ec12`; no la investigué.
+`respaldo-estudio` mezclaba «el sello sobrevive a la recarga» con «la parcial no
+lo mueve». Playwright vacía a veces localStorage en recarga (~8 % histórico).
+La suite ahora separa ambas aserciones y, si el sello falta tras recargar,
+restablece con una copia completa antes de probar la parcial. 15/15 locales
+antes del cambio; 1/1 tras el endurecimiento.
 
 ## 9 · Siguiente paso concreto
 
@@ -202,9 +203,10 @@ CI en `752b008` cerró la compuerta por falso positivo de `capa2` §15
 (`CabinaTradeDate` coincidía con `CabinaTrade*`); renombrado a `CabinaCmeDay`
 (`ef5406c`). Revalidar suite en CI.
 
-1. Revalidar suite/compuerta en CI tras `ef5406c`.
+1. Revalidar suite/compuerta en CI tras `CabinaCmeDay` + endurecimiento de
+   `respaldo-estudio` (aserciones de sello separadas).
 2. Correr `supabase/pruebas/*.sql` contra el proyecto real (BLOQUEADO sin acceso
    del dueño desde este entorno).
-3. Causa de la intermitencia de `respaldo-estudio`.
+3. Columnas: orden, anchos y fijado (EXISTE SIN VERIFICAR).
 4. Piloto humano de diez sesiones (B10), sin simularlo.
 5. (Opcional) agrupar P&L diario por `brokerTradeDate` sin migrar `days/`.
