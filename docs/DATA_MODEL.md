@@ -206,9 +206,9 @@ En el documento sólo va `{ id, caption, name }`. Con cuenta, la imagen está en
 bucket privado `capturas`, en `<user_id>/<id>`. Sin cuenta, los bytes viven en
 IndexedDB (`cabina-capturas`) de este navegador bajo el mismo `id`. Un respaldo con
 «meter las capturas dentro» las convierte en `{ data: "data:image/…;base64,…" }`,
-que se enseña tal cual. Entrar en una cuenta más tarde no migra las capturas
-locales al bucket: siguen resolviéndose sólo en este navegador hasta que se
-exporten e importen, o se vuelvan a adjuntar.
+que se enseña tal cual. Entrar en una cuenta no migra sola; el botón «Subir lo de este navegador» sí
+preserva las capturas locales (sube al bucket con el mismo `id` o las embebe
+como `data:` si el bucket falla).
 
 ## Supabase
 

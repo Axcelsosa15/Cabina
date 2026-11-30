@@ -2743,6 +2743,63 @@
   /* Subir lo de antes de tener cuenta. Nunca solo: el mismo navegador puede ser
      de otra persona. Por id, sin borrar nada de la cuenta, y la configuración
      sólo si la cuenta aún no tiene una — jamás encima de la tuya. */
+  /* Antes de subir registros locales a la cuenta, las capturas con { id } que
+     viven en IndexedDB tienen que llegar al bucket (mismo id) o ir embebidas
+     como data URI. Si no, la cuenta guarda referencias rotas. */
+  function imgsLocalesEnBundle(b) {
+    const out = [];
+    const walk = list => (list || []).forEach(im => { if (im && im.id && !im.data) out.push(im); });
+    Object.values(b.trades || {}).forEach(t => walk(t && t.images));
+    Object.values(b.playbooks || {}).forEach(p => walk(p && p.images));
+    Object.values(b.research || {}).forEach(d => {
+      walk(d && d.images);
+      if (d && d.scenes && typeof d.scenes === "object" && !Array.isArray(d.scenes)) {
+        Object.values(d.scenes).forEach(scene => { if (Array.isArray(scene)) walk(scene); });
+      }
+    });
+    return out;
+  }
+  async function blobADataUri(blob) {
+    return new Promise((res, rej) => {
+      const fr = new FileReader();
+      fr.onload = () => res(String(fr.result));
+      fr.onerror = () => rej(fr.error || new Error("read"));
+      fr.readAsDataURL(blob);
+    });
+  }
+  async function preservarCapturasLocales(b) {
+    const imgs = imgsLocalesEnBundle(b);
+    if (!imgs.length) return { migradas: 0, embebidas: 0 };
+    const local = capturasLocal();
+    const O = "/storage/v1/object";
+    const uid = nube.ses && nube.ses.uid;
+    let migradas = 0, embebidas = 0, fallidas = 0;
+    for (const im of imgs) {
+      const id = String(im.id);
+      let blob;
+      try { blob = await local.blob(id); }
+      catch (e) { fallidas++; continue; }
+      let subida = false;
+      if (uid) {
+        try {
+          const ruta = "capturas/" + encodeURIComponent(uid) + "/" + encodeURIComponent(id);
+          await nubeFetch(O + "/" + ruta, {
+            method: "POST", crudo: true, body: blob,
+            headers: { "content-type": blob.type || "application/octet-stream", "x-upsert": "true" },
+          });
+          subida = true; migradas++;
+        } catch (e) { subida = false; }
+      }
+      if (!subida) {
+        try { im.data = await blobADataUri(blob); embebidas++; }
+        catch (e) { fallidas++; }
+      }
+    }
+    if (fallidas) {
+      throw new Error("No se pudieron preservar " + fallidas + " captura(s) local(es). Exporta una copia con imágenes o vuelve a adjuntarlas antes de subir.");
+    }
+    return { migradas, embebidas };
+  }
   /* RESCATE SEGURO: este botón NO es una importación que reemplaza datos.
      Un error de lectura aborta TODA la operación antes de comenzar a escribir.
      Los IDs que existen en la nube quedan intactos y nunca se sobrescriben. */
@@ -2787,8 +2844,12 @@
       const l = lsRead(), b = { settings: state.cfgRemota ? null : (l.settings || null), days: l.days || {} };
       COLLS.forEach(n => { b[n] = l[n] || {}; });
       auDi("Subiendo…");
+      const shots = await preservarCapturasLocales(b);
       const r = await uploadOnlyMissing(b);
-      auDi(`Subido: ${plu(r.escritos, "registro", "registros")}; ${r.omitidos} coincidencias conservadas${r.fallos ? `, ${r.fallos} con error` : ""}. Los datos locales siguen guardados. Recargando…`, r.fallos ? "bad" : "good");
+      const shotNota = shots.migradas || shots.embebidas
+        ? ` · ${plu(shots.migradas + shots.embebidas, "captura preservada", "capturas preservadas")}`
+        : "";
+      auDi(`Subido: ${plu(r.escritos, "registro", "registros")}; ${r.omitidos} coincidencias conservadas${r.fallos ? `, ${r.fallos} con error` : ""}${shotNota}. Los datos locales siguen guardados. Recargando…`, r.fallos ? "bad" : "good");
       setTimeout(() => location.reload(), 1500);
     });
   });
@@ -9208,8 +9269,9 @@
     };
   }
   /* Capturas en este navegador, sin cuenta. Misma interfaz que capturasNube:
-     el documento guarda { id }; los bytes viven en IndexedDB (o en memoria si
-     IndexedDB no abre). No migra al bucket al iniciar sesión: eso es otra fase. */
+     el documento guarda { id }; los bytes viven en IndexedDB. Si no se puede
+     persistir, upload falla (no se miente con un id efímero). «Subir lo de este
+     navegador» migra o embebe esas capturas vía preservarCapturasLocales. */
   function capturasLocal() {
     const DB = "cabina-capturas", TIENDA = "blobs";
     const urls = new Map(), blobs = new Map(), pedidas = new Map(), mem = new Map();
@@ -9271,18 +9333,17 @@
       },
       async upload(file) {
         if (state.demo) throw { code: "demo" };
+        if (!/^image\/(png|jpeg|webp|gif)$/i.test(file.type || "")) throw { code: "type" };
         const id = nuevoId();
+        /* Persistir ANTES de devolver el id: si IndexedDB falla, el editor no
+           debe creer que la captura sobrevivirá a una recarga. */
+        const ok = await conTienda("readwrite", store => store.put({
+          id, blob: file, type: file.type, size: file.size, at: Date.now(),
+        }));
+        if (!ok) throw { code: "persist" };
         mem.set(id, file);
         blobs.set(id, file);
         urls.set(id, URL.createObjectURL(file));
-        const ok = await conTienda("readwrite", store => store.put({
-          id, blob: file, type: file.type || "application/octet-stream", size: file.size, at: Date.now(),
-        }));
-        if (!ok) {
-          /* IndexedDB no abrió o rechazó: la captura vive en memoria esta sesión.
-             Mejor eso que un botón que miente. */
-          if (!roto) roto = true;
-        }
         return { id };
       },
       async delete(id) {
@@ -9298,7 +9359,7 @@
   async function uploadShot(file) {
     if (state.demo) throw { code: "demo" };
     if (!assetsReady()) throw { code: "no_assets" };
-    if (!/^image\//.test(file.type)) throw { code: "type" };
+    if (!/^image\/(png|jpeg|webp|gif)$/i.test(file.type || "")) throw { code: "type" };
     if (file.size > ASSET_MAX) throw { code: "size" };
     const r = await pb.assets.upload(file);
     return { id: r.id, caption: "", name: file.name };
@@ -9308,6 +9369,7 @@
     const st = err && err.status;
     if (c === "demo") return "sal de la demo para adjuntar capturas";
     if (c === "no_assets") return "no hay dónde guardar capturas en este dispositivo";
+    if (c === "persist") return "no se pudo guardar la captura en este navegador (almacenamiento lleno o bloqueado)";
     if (c === "sin_conexion") return "sin conexión: la captura no se subió";
     if (c === "type" || st === 415 || /mime/i.test(c || "")) return "solo imágenes (png, jpg, webp, gif)";
     if (c === "size" || st === 413) return "imagen demasiado grande (máx. 20 MB)";

@@ -52,6 +52,21 @@ try {
     'y dice que se guarda en este navegador',
     (await A.p.textContent('#edShots')).trim().slice(0, 120));
 
+  console.log('\n═══ tipo no admitido ═══');
+  const [fcBad] = await Promise.all([
+    A.p.waitForEvent('filechooser'),
+    A.p.click('#edShots button[data-act="add"]'),
+  ]);
+  await fcBad.setFiles({
+    name: 'dibujo.svg',
+    mimeType: 'image/svg+xml',
+    buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'),
+  });
+  await quieto(A.p, 150, 3000);
+  ok(await A.p.locator('#edShots figure.pbimg').count() === 0, 'un SVG no se adjunta');
+  ok(/solo imágenes/.test(await A.p.evaluate(() => document.body.textContent)),
+    'y la app dice el tipo admitido');
+
   console.log('\n═══ subir, guardar y ver tras recargar ═══');
   const [fc] = await Promise.all([
     A.p.waitForEvent('filechooser'),
