@@ -36,7 +36,7 @@ Postgres local; el estado actual del proyecto Supabase real queda explícitament
 | **Playbook, tesis, ideas** | setups con condiciones y capturas, una tesis por jugada |
 | **Registro rápido** | `NQ L +185` y guardar; lo que no se sabe se queda vacío, no se inventa |
 | **Importar un CSV** | del bróker, con **tú** diciendo qué columna es qué: no se adivina la cabecera de nadie. Lo ambiguo se pregunta, lo ilegible no entra y se dice por qué, nada se escribe antes de la vista previa, y se deshace entero |
-| **Respaldo** | JSON descargable con recuento y huella, con las capturas dentro si se quiere; importación con vista previa que dice si la copia llegó entera |
+| **Respaldo** | JSON descargable con recuento y huella, con las capturas dentro si se quiere; importación con vista previa que dice si la copia llegó entera. Y **algo que la recuerda**: cuando hay trabajo que no está en ninguna copia, Inicio lo dice con la cifra —cuántos registros llegaron después de la última— y lleva a hacerla. Sin fecha guardada dice «no consta», no una antigüedad inventada; lo que no se puede medir sale con su razón y nunca como un cero; y «Ahora no» se puede vaciar y vuelve cuando el trabajo crece |
 | **Idioma** | botón **EN/ES**: el español es la fuente y vive en el markup, el inglés es una capa de 246 cadenas del cromo. Un nodo sólo se traduce si su texto está literalmente en el diccionario, así que ningún dato tuyo puede reescribirse; la ausencia de preferencia significa «no elegido», no «español» |
 | **Sin conexión** | se instala en el teléfono y en el escritorio, y **abre sin red**: el casco —la página, el manifiesto y los iconos— se guarda en la primera visita. Con cuenta, lo que escribas sin red entra en una cola por usuario guardada en ese dispositivo (IndexedDB) y se envía al volver, condicionado a la versión que leíste: si el documento cambió entretanto se levanta un conflicto, no se pisa. La barra dice cuántos cambios esperan; en modo privado la cola vive sólo en memoria y también lo dice (`test/cola.mjs`). El código va primero a la red siempre: una copia en caché que ganara dejaría operando con reglas viejas |
 | **Dos dispositivos** | cada documento lleva versión: el que escribe tarde ve un conflicto con las dos versiones delante, y elige. Nunca se pisa en silencio |
@@ -76,8 +76,8 @@ npm run compuerta    # todas las pruebas + la tabla de la cadena (lo que corre C
 
 | | |
 |---|---|
-| suites | **61**, 1.866 aserciones de navegador y guardianes en 58 archivos + 383 del motor |
-| compuerta | **35 PASS · 0 FAIL · 5 UNKNOWN** de 40 filas (4 fronteras de plataforma —una, que un teléfono real instale la app— y 1 que depende de un CSV real del bróker) |
+| suites | **138**, 4.153 aserciones de navegador y guardianes en 130 archivos + 383 del motor |
+| compuerta | **51 PASS · 0 FAIL · 5 UNKNOWN** de 56 filas (4 fronteras de plataforma —una, que un teléfono real instale la app— y 1 que depende de un CSV real del bróker) |
 | despliegue | GitHub Pages, sólo tras `pruebas` en verde, con comparación byte a byte |
 
 ## Darle Cabina a otra persona
