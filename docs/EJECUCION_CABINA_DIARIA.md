@@ -60,7 +60,7 @@ Lo que la inspección encontró roto o ausente, con reproducción:
 | La distribución no toca datos; rota no tumba el arranque | EXISTE Y VERIFICADO (prueba nueva) | `layout-datos` |
 | Distribución estable con la sesión abierta | FALTABA → VERIFICADO | `sesion-flujo` |
 | Un panel nuevo en una actualización conserva la distribución guardada | FALLABA → VERIFICADO | `normalizeCanvas` conserva cajas conocidas y coloca las nuevas debajo · `layout-datos` |
-| Columnas: orden, anchos, fijar | FALTA (sólo visibilidad EXISTE Y VERIFICADO) | `vista-personalizable` / `vista-heredada`: ocultar sí; orden/ancho/fijar no están en prefs |
+| Columnas: orden, anchos, fijar | FALTABA → VERIFICADO | prefs v2 `{hidden,order,widths,pinned}` compatible con array v1; UI en Personalizar vista; `test/columnas-tabla.mjs` |
 | Capturas: propiedad, bucket privado, referencias compartidas | EXISTE Y VERIFICADO **contra el doble** | `capturas`, `flujo-capturas-estudio`, `visor-capturas` |
 | Fallo de subida de un adjunto conserva la operación | EXISTE Y VERIFICADO **contra el doble** | `adjunto-fallo` (T22) |
 | Importación con vista previa, procedencia y deshacer | EXISTE Y VERIFICADO con CSV sintéticos | `mapeador`, `emparejado`, `cola-importadas` |
@@ -112,7 +112,7 @@ Lo que la inspección encontró roto o ausente, con reproducción:
 | B4 flujo vertical de Cabina | B3 | VERIFICADO · barra + operativa bajo barra + `data-fase` prep/ops/review | `index.html`, `app.js`, `test/sesion-flujo.mjs` |
 | B5 calendario y disciplina | B3 | PARCIAL · descansos VERIFICADO; trade date CME VERIFICADO en modelo/barra; days/ siguen civil | `discipline.js`, `trade-date.js`, `test/trade-date.mjs` |
 | B6 componentes y accesibilidad | B4 | PARCIAL · la barra: teclado, foco, Escape, 390 px VERIFICADO; auditoría del resto PENDIENTE | — |
-| B7 paneles y columnas | — | PARCIAL · T16/T17 VERIFICADO; panel nuevo vs. guardada VERIFICADO (2026-11-29); columnas SIN VERIFICAR | `app.js` (`normalizeCanvas`), `test/layout-datos.mjs` |
+| B7 paneles y columnas | — | VERIFICADO · T16/T17 + panel nuevo; columnas orden/ancho/fijar + compat v1 | `app.js` (`normalizeCanvas`, `columnPrefOf`), `test/layout-datos.mjs`, `test/columnas-tabla.mjs` |
 | B8 backups, actualización, diagnóstico | — | VERIFICADO en local · diagnóstico y respaldo de ida y vuelta; restauración con cuenta (nube) sin prueba propia | `app.js`, `index.html`, `test/diagnostico.mjs`, `test/respaldo-sesion.mjs` |
 | B9 pruebas integrales | todo | EN CURSO · tabla §6 | — |
 | B10 piloto de diez sesiones | B9 | PENDIENTE (humano) | — |
@@ -207,6 +207,6 @@ CI en `752b008` cerró la compuerta por falso positivo de `capa2` §15
    `respaldo-estudio` (aserciones de sello separadas).
 2. Correr `supabase/pruebas/*.sql` contra el proyecto real (BLOQUEADO sin acceso
    del dueño desde este entorno).
-3. Columnas: orden, anchos y fijado (EXISTE SIN VERIFICAR).
-4. Piloto humano de diez sesiones (B10), sin simularlo.
-5. (Opcional) agrupar P&L diario por `brokerTradeDate` sin migrar `days/`.
+3. Piloto humano de diez sesiones (B10), sin simularlo.
+4. (Opcional) agrupar P&L diario por `brokerTradeDate` sin migrar `days/`.
+5. Supabase real (BLOQUEADO) y revalidar CI en tip con columnas.

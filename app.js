@@ -3083,21 +3083,91 @@
     const slug = String(label || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
     return (slug || "columna") + ":" + index;
   }
+  /* Preferencias de columna: v1 era un array de ocultas; v2 es un objeto
+     { hidden, order, widths, pinned }. Leer ambas. No migrar al leer: escribir
+     objeto sólo cuando el usuario usa orden/ancho/fijar. */
+  function columnPrefOf(raw) {
+    if (Array.isArray(raw)) return { hidden: raw.slice(), order: null, widths: {}, pinned: [] };
+    if (raw && typeof raw === "object") {
+      return {
+        hidden: Array.isArray(raw.hidden) ? raw.hidden.slice() : [],
+        order: Array.isArray(raw.order) && raw.order.length ? raw.order.slice() : null,
+        widths: raw.widths && typeof raw.widths === "object" ? { ...raw.widths } : {},
+        pinned: Array.isArray(raw.pinned) ? raw.pinned.slice() : []
+      };
+    }
+    return { hidden: [], order: null, widths: {}, pinned: [] };
+  }
+  function writeColumnPref(prefs, tabName, tableKey, conf) {
+    prefs.columns[tabName] = prefs.columns[tabName] && typeof prefs.columns[tabName] === "object" ? prefs.columns[tabName] : {};
+    const advanced = (conf.order && conf.order.length) || Object.keys(conf.widths || {}).length || (conf.pinned && conf.pinned.length);
+    prefs.columns[tabName][tableKey] = advanced
+      ? { hidden: conf.hidden || [], order: conf.order || null, widths: conf.widths || {}, pinned: conf.pinned || [] }
+      : (conf.hidden || []);
+  }
+  function stampColumnKeys(table) {
+    const headerRow = table.tHead?.rows?.[0] || table.querySelector("tr");
+    if (!headerRow) return [];
+    const headers = Array.from(headerRow.cells).filter(cell => cell.tagName === "TH");
+    if (headers.length < 2) return [];
+    const already = headers.every(th => th.dataset.colKey);
+    if (!already) {
+      headers.forEach((th, i) => {
+        const key = columnSlug(th.textContent.replace(/\s+/g, " ").trim(), i);
+        th.dataset.colKey = key;
+        Array.from(table.rows || []).forEach(row => { if (row.cells[i]) row.cells[i].dataset.colKey = key; });
+      });
+    }
+    return headers.map(th => th.dataset.colKey);
+  }
   function applyColumnPrefs() {
     const prefs = readViewPrefs();
     for (const tab of document.querySelectorAll(".tab")) {
       const tabName = tab.dataset.tab || "cabina";
       Array.from(tab.querySelectorAll("table")).forEach((table, tableIndex) => {
         const tableKey = viewTableKey(table, tabName, tableIndex);
-        const headerRow = table.tHead?.rows?.[0] || table.querySelector("tr");
-        if (!headerRow) return;
-        const headers = Array.from(headerRow.cells).filter(cell => cell.tagName === "TH");
-        if (headers.length < 2) return;
-        const hidden = new Set(Array.isArray(prefs.columns?.[tabName]?.[tableKey]) ? prefs.columns[tabName][tableKey] : []);
-        Array.from(table.rows || []).forEach(row => headers.forEach((th, columnIndex) => {
-          const cell = row.cells[columnIndex];
-          if (cell) cell.classList.toggle("user-column-hidden", hidden.has(columnSlug(th.textContent.trim(), columnIndex)));
-        }));
+        const keys = stampColumnKeys(table);
+        if (keys.length < 2) return;
+        const conf = columnPrefOf(prefs.columns?.[tabName]?.[tableKey]);
+        const hidden = new Set(conf.hidden);
+        let order = keys.slice();
+        if (conf.order && conf.order.length) {
+          const seen = new Set();
+          order = [];
+          conf.order.forEach(k => { if (keys.includes(k) && !seen.has(k)) { order.push(k); seen.add(k); } });
+          keys.forEach(k => { if (!seen.has(k)) order.push(k); });
+        }
+        const pinned = conf.pinned.filter(k => order.includes(k) && !hidden.has(k));
+        const pinSet = new Set(pinned);
+        const visual = [...order.filter(k => pinSet.has(k)), ...order.filter(k => !pinSet.has(k))];
+        const headerNow = Array.from((table.tHead?.rows?.[0] || table.querySelector("tr"))?.cells || [])
+          .filter(cell => cell.tagName === "TH").map(th => th.dataset.colKey);
+        const needsReorder = headerNow.length === visual.length && headerNow.join("\0") !== visual.join("\0");
+        if (needsReorder) {
+          Array.from(table.rows || []).forEach(row => {
+            const byKey = {};
+            Array.from(row.cells || []).forEach(cell => { if (cell.dataset.colKey) byKey[cell.dataset.colKey] = cell; });
+            const frag = document.createDocumentFragment();
+            visual.forEach(k => { if (byKey[k]) frag.appendChild(byKey[k]); });
+            Object.keys(byKey).forEach(k => { if (!visual.includes(k) && byKey[k]) frag.appendChild(byKey[k]); });
+            if (frag.childNodes.length) row.appendChild(frag);
+          });
+        }
+        let left = 0;
+        visual.forEach(k => {
+          const cells = table.querySelectorAll('[data-col-key="' + CSS.escape(k) + '"]');
+          const w = Number(conf.widths[k]);
+          const isPinned = pinSet.has(k) && !hidden.has(k);
+          cells.forEach(cell => {
+            cell.classList.toggle("user-column-hidden", hidden.has(k));
+            cell.classList.toggle("user-column-pinned", isPinned);
+            if (Number.isFinite(w) && w > 0) { cell.style.width = w + "px"; cell.style.minWidth = w + "px"; }
+            else { cell.style.width = ""; cell.style.minWidth = ""; }
+            if (isPinned) { cell.style.position = "sticky"; cell.style.left = left + "px"; cell.style.zIndex = cell.tagName === "TH" ? "3" : "2"; }
+            else { cell.style.position = ""; cell.style.left = ""; cell.style.zIndex = ""; }
+          });
+          if (isPinned) left += (Number.isFinite(w) && w > 0 ? w : (cells[0]?.getBoundingClientRect().width || 80));
+        });
       });
     }
   }
@@ -3602,7 +3672,15 @@
   });
   }
 
+  let applyingViewPrefs = false;
   function applyViewPrefs() {
+    /* applyColumnPrefs reordena celdas (childList). El observer de pestañas
+       vuelve a llamar aquí; sin este candado el arranque no termina. */
+    if (applyingViewPrefs) return;
+    applyingViewPrefs = true;
+    try { applyViewPrefsBody(); } finally { applyingViewPrefs = false; }
+  }
+  function applyViewPrefsBody() {
     const prefs = readViewPrefs();
     if (!applyCabCanvas(prefs)) applyCabLayout(prefs);
     document.body.dataset.density = window.CabinaAppearance.get().density;
@@ -3705,7 +3783,7 @@
     });
     const columnGroup = document.createElement("section"); columnGroup.className = "view-prefs-columns";
     const columnTitle = document.createElement("h3"); columnTitle.textContent = "Columnas de tablas"; columnGroup.append(columnTitle);
-    const columnNote = document.createElement("p"); columnNote.className = "view-prefs-note"; columnNote.textContent = "Oculta columnas que no necesitas. Los datos se conservan y las preferencias se guardan por pestaña."; columnGroup.append(columnNote);
+    const columnNote = document.createElement("p"); columnNote.className = "view-prefs-note"; columnNote.textContent = "Oculta, reordena, fija o ajusta el ancho. Los datos se conservan; las preferencias se guardan por pestaña."; columnGroup.append(columnNote);
     // Escanea todas las pestañas, no solo la activa: así puedes configurar columnas
     // de tablas de otras secciones sin que una pestaña vacía o sin datos bloquee el panel.
     const tabsWithTables = Array.from(document.querySelectorAll(".tab")).map(tab => ({
@@ -3729,7 +3807,9 @@
         const headers = Array.from(headerRow.cells).filter(cell => cell.tagName === "TH");
         if (headers.length < 2) return;
         const tableKey = viewTableKey(table, tableTabName, tableIndex);
-        const hiddenColumns = new Set(Array.isArray(prefs.columns?.[tableTabName]?.[tableKey]) ? prefs.columns[tableTabName][tableKey] : []);
+        stampColumnKeys(table);
+        const conf0 = columnPrefOf(prefs.columns?.[tableTabName]?.[tableKey]);
+        const hiddenColumns = new Set(conf0.hidden);
         const group = document.createElement("div"); group.className = "view-prefs-table-group";
         group.dataset.viewTab = tableTabName;
         group.dataset.viewTableKey = tableKey;
@@ -3737,23 +3817,69 @@
         const heading = document.createElement("strong");
         heading.textContent = panel ? viewLabel(panel, tableIndex) : "Tabla " + (tableIndex + 1);
         group.append(heading);
-        headers.forEach((th, columnIndex) => {
-          const labelText = th.textContent.replace(/\s+/g, " ").trim() || ("Columna " + (columnIndex + 1));
-          const key = columnSlug(labelText, columnIndex);
-          const label = document.createElement("label"); label.className = "view-prefs-item view-prefs-column-item";
+        const naturalKeys = headers.map((th, columnIndex) => th.dataset.colKey || columnSlug(th.textContent.replace(/\s+/g, " ").trim(), columnIndex));
+        let displayOrder = naturalKeys.slice();
+        if (conf0.order && conf0.order.length) {
+          const seen = new Set();
+          displayOrder = [];
+          conf0.order.forEach(k => { if (naturalKeys.includes(k) && !seen.has(k)) { displayOrder.push(k); seen.add(k); } });
+          naturalKeys.forEach(k => { if (!seen.has(k)) displayOrder.push(k); });
+        }
+        const pinned0 = new Set(conf0.pinned);
+        displayOrder.forEach((key, ordIdx) => {
+          const columnIndex = naturalKeys.indexOf(key);
+          const th = headers[columnIndex];
+          const labelText = (th?.textContent || "").replace(/\s+/g, " ").trim() || ("Columna " + (columnIndex + 1));
+          const row = document.createElement("div"); row.className = "view-prefs-item view-prefs-column-item";
           const input = document.createElement("input"); input.type = "checkbox"; input.checked = !hiddenColumns.has(key);
           input.setAttribute("aria-label", "Mostrar columna " + labelText);
           const text = document.createElement("span"); text.textContent = labelText;
           const stateLabel = document.createElement("small"); stateLabel.textContent = input.checked ? "Visible" : "Oculta"; stateLabel.style.color = "var(--muted,#a5adbb)";
-          input.addEventListener("change", () => {
+          const mut = (fn, { needOrder = false, rerender = true } = {}) => {
             const current = readViewPrefs();
-            current.columns[tableTabName] = current.columns[tableTabName] && typeof current.columns[tableTabName] === "object" ? current.columns[tableTabName] : {};
-            const list = new Set(Array.isArray(current.columns[tableTabName][tableKey]) ? current.columns[tableTabName][tableKey] : []);
-            if (input.checked) list.delete(key); else list.add(key);
-            current.columns[tableTabName][tableKey] = Array.from(list);
-            writeViewPrefs(current); applyColumnPrefs(); stateLabel.textContent = input.checked ? "Visible" : "Oculta";
+            const conf = columnPrefOf(current.columns?.[tableTabName]?.[tableKey]);
+            if (needOrder && (!conf.order || !conf.order.length)) conf.order = naturalKeys.slice();
+            fn(conf);
+            writeColumnPref(current, tableTabName, tableKey, conf);
+            writeViewPrefs(current); applyColumnPrefs();
+            if (rerender) renderViewPrefs();
+          };
+          input.addEventListener("change", () => {
+            mut(conf => { if (input.checked) conf.hidden = conf.hidden.filter(k => k !== key); else if (!conf.hidden.includes(key)) conf.hidden.push(key); }, { rerender: false });
+            stateLabel.textContent = input.checked ? "Visible" : "Oculta";
           });
-          label.append(input, text, stateLabel); group.append(label); columnCount++;
+          const up = document.createElement("button"); up.type = "button"; up.className = "ghost"; up.textContent = "↑";
+          up.setAttribute("aria-label", "Subir columna " + labelText);
+          up.disabled = ordIdx === 0;
+          up.addEventListener("click", () => mut(conf => {
+            const i = conf.order.indexOf(key); if (i > 0) { const t = conf.order[i - 1]; conf.order[i - 1] = key; conf.order[i] = t; }
+          }, { needOrder: true }));
+          const down = document.createElement("button"); down.type = "button"; down.className = "ghost"; down.textContent = "↓";
+          down.setAttribute("aria-label", "Bajar columna " + labelText);
+          down.disabled = ordIdx === displayOrder.length - 1;
+          down.addEventListener("click", () => mut(conf => {
+            const i = conf.order.indexOf(key); if (i >= 0 && i < conf.order.length - 1) { const t = conf.order[i + 1]; conf.order[i + 1] = key; conf.order[i] = t; }
+          }, { needOrder: true }));
+          const pin = document.createElement("input"); pin.type = "checkbox"; pin.checked = pinned0.has(key);
+          pin.setAttribute("aria-label", "Fijar columna " + labelText);
+          pin.addEventListener("change", () => mut(conf => {
+            conf.pinned = pin.checked
+              ? [...new Set([...conf.pinned, key])]
+              : conf.pinned.filter(k => k !== key);
+          }, { rerender: false }));
+          const pinLab = document.createElement("span"); pinLab.textContent = "Fijar"; pinLab.style.fontSize = "11px"; pinLab.style.color = "var(--muted,#a5adbb)";
+          const width = document.createElement("input"); width.type = "number"; width.min = "40"; width.max = "640"; width.step = "10";
+          width.className = "view-prefs-col-width";
+          width.setAttribute("aria-label", "Ancho de columna " + labelText);
+          width.placeholder = "auto";
+          if (Number(conf0.widths[key]) > 0) width.value = String(conf0.widths[key]);
+          width.addEventListener("change", () => mut(conf => {
+            const n = Number(width.value);
+            if (Number.isFinite(n) && n >= 40) conf.widths[key] = Math.min(640, Math.round(n));
+            else delete conf.widths[key];
+          }, { rerender: false }));
+          row.append(input, text, stateLabel, up, down, pin, pinLab, width);
+          group.append(row); columnCount++;
         });
         columnGroup.append(group);
       });

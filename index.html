@@ -67,11 +67,13 @@
   /* Densidad compacta transversal: menos altura sin esconder información ni reducir el área táctil. */
   .user-view-hidden { display: none !important; }
   .user-column-hidden { display: none !important; }
+  .user-column-pinned { background: var(--surface-2, #181D26); box-shadow: 1px 0 0 var(--line, rgba(255,255,255,.12)); }
   .view-prefs-columns { border-top: 1px solid var(--line,rgba(255,255,255,.12)); margin-top: 12px; padding-top: 10px; }
   .view-prefs-columns h3 { font-size: 12px; margin: 0 0 6px; }
   .view-prefs-table-group { border: 1px solid var(--line,rgba(255,255,255,.12)); border-radius: 8px; padding: 8px; margin: 8px 0; }
   .view-prefs-table-group > strong { display:block; font-size: 11px; margin-bottom: 5px; }
-  .view-prefs-column-item { padding: 4px 2px; }
+  .view-prefs-column-item { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 4px 2px; }
+  .view-prefs-col-width { width: 4.5rem; min-width: 0; }
   /* Filtros activos más densos: conservan la lectura del estado y ocupan menos alto. */
   .view-prefs[hidden] { display: none !important; }
   .view-prefs { position: fixed; inset: 0; z-index: 10050; display: grid; place-items: center; padding: 16px; }

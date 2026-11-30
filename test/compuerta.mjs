@@ -332,6 +332,7 @@ dice('humo', 'suite', 'Smoke test de producción: el payload de Pages sobre HTTP
   dice('historial', 'suite', 'El historial sigue al journal sin pisar lo escrito a mano', 'index.html');
   dice('revisiones', 'suite', 'Lo que falta revisar se enseña, no se recuerda', 'index.html');
   dice('vista-personalizable', 'suite', 'La densidad y los módulos visibles se personalizan por pestaña', 'index.html');
+  dice('columnas-tabla', 'suite', 'Orden, ancho y fijado de columnas no tocan datos y respetan prefs v1', 'index.html');
   dice('estudio-investigacion', 'suite', 'Estudio conserva metadatos de fuentes, vínculos y backlinks', 'persistencia');
   dice('diseno-sistema', 'suite', 'La ergonomía sigue escrita y la paleta descartada no vuelve', 'index.html');
   /* EL COLOR, MEDIDO EN PANTALLA Y EN LOS DOS TEMAS. La fila global de más
