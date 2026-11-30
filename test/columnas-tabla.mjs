@@ -75,6 +75,7 @@ try {
   });
   ok(widthPx >= 150 && widthPx <= 180, 'el ancho pedido se aplica en la tabla', String(widthPx));
 
+  const naturalAfterReorder = headerOrder; // ["Aportado","Año",...]
   const tradesBefore = await page.evaluate(() => FUT.trades().length);
   await page.click('#viewPrefsOpen');
   await page.click('#viewPrefsReset');
@@ -83,7 +84,42 @@ try {
   const prefsAfter = await page.evaluate(() => JSON.parse(localStorage.getItem('cabina-view-prefs:v1') || '{}'));
   ok(!prefsAfter.columns?.calc || !Object.values(prefsAfter.columns.calc || {}).some(v => v && v.order),
     'restaurar limpia orden de columnas de la pestaña');
+  const restoredHeaders = await page.evaluate(() => {
+    const table = document.querySelector('.tab[data-tab="calc"] table');
+    const row = table?.tHead?.rows?.[0] || table?.querySelector('tr');
+    return Array.from(row?.cells || []).filter(c => c.tagName === 'TH').map(th => th.textContent.replace(/\s+/g, ' ').trim());
+  });
+  ok(restoredHeaders[0] === firstName,
+    'restaurar recupera el orden natural de columnas', JSON.stringify({ firstName, restored: restoredHeaders.slice(0, 3), was: naturalAfterReorder.slice(0, 3) }));
 
+  // order guardado con claves fantasma / faltantes: reconciliar y permitir mover.
+  await page.click('#viewPrefsOpen');
+  await page.evaluate(() => {
+    const prefs = JSON.parse(localStorage.getItem('cabina-view-prefs:v1') || '{}');
+    const tables = prefs.columns?.calc || {};
+    const key = Object.keys(tables)[0];
+    const ths = Array.from(document.querySelectorAll('.tab[data-tab="calc"] table th'));
+    const real = ths.map(th => th.dataset.colKey).filter(Boolean);
+    if (!key || real.length < 2) return;
+    prefs.columns.calc[key] = { hidden: [], order: ['fantasma:99', real[1], 'otra:88'], widths: {}, pinned: [] };
+    localStorage.setItem('cabina-view-prefs:v1', JSON.stringify(prefs));
+  });
+  await page.locator('#viewPrefsDone').click();
+  await page.click('#viewPrefsOpen');
+  const staleDown = page.locator('#viewPrefsList .view-prefs-table-group[data-view-tab="calc"]').first()
+    .locator('button[aria-label^="Bajar columna"]').first();
+  await staleDown.click();
+  const reconciled = await page.evaluate(() => {
+    const tables = Object.values(JSON.parse(localStorage.getItem('cabina-view-prefs:v1') || '{}').columns?.calc || {});
+    const order = (tables.find(v => v && v.order) || {}).order || [];
+    return { hasGhost: order.includes('fantasma:99'), len: order.length, first: order[0] };
+  });
+  ok(!reconciled.hasGhost && reconciled.len >= 2,
+    'mover con order obsoleto reconcilia claves fantasma', JSON.stringify(reconciled));
+  await page.locator('#viewPrefsDone').click();
+  await page.click('#viewPrefsOpen');
+  await page.click('#viewPrefsReset');
+  await page.locator('#viewPrefsDone').click();
   // Compatibilidad: ocultar sin orden/ancho/fijar sigue guardando array v1.
   await page.click('#viewPrefsOpen');
   const hideToggle = page.locator('#viewPrefsList .view-prefs-table-group[data-view-tab="calc"]').first()

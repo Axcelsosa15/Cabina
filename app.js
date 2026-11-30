@@ -3105,6 +3105,24 @@
       ? { hidden: conf.hidden || [], order: conf.order || null, widths: conf.widths || {}, pinned: conf.pinned || [] }
       : (conf.hidden || []);
   }
+  /* El índice del slug (`ano:0`) es el orden NATURAL al sellar, no el DOM
+     actual. Tras reordenar celdas, ordenar por ese índice recupera el original. */
+  function columnNaturalOrder(keys) {
+    return keys.slice().sort((a, b) => {
+      const ia = Number((String(a).match(/:(\d+)$/) || [])[1]);
+      const ib = Number((String(b).match(/:(\d+)$/) || [])[1]);
+      return (Number.isFinite(ia) ? ia : 0) - (Number.isFinite(ib) ? ib : 0);
+    });
+  }
+  function reconcileColumnOrder(order, naturalKeys) {
+    const seen = new Set();
+    const out = [];
+    (Array.isArray(order) ? order : []).forEach(k => {
+      if (naturalKeys.includes(k) && !seen.has(k)) { out.push(k); seen.add(k); }
+    });
+    naturalKeys.forEach(k => { if (!seen.has(k)) out.push(k); });
+    return out;
+  }
   function stampColumnKeys(table) {
     const headerRow = table.tHead?.rows?.[0] || table.querySelector("tr");
     if (!headerRow) return [];
@@ -3112,13 +3130,15 @@
     if (headers.length < 2) return [];
     const already = headers.every(th => th.dataset.colKey);
     if (!already) {
+      /* Sellar en el orden DOM actual: debe ser el natural (tablas recién
+         renderizadas). No volver a sellar tras un reorder. */
       headers.forEach((th, i) => {
         const key = columnSlug(th.textContent.replace(/\s+/g, " ").trim(), i);
         th.dataset.colKey = key;
         Array.from(table.rows || []).forEach(row => { if (row.cells[i]) row.cells[i].dataset.colKey = key; });
       });
     }
-    return headers.map(th => th.dataset.colKey);
+    return columnNaturalOrder(headers.map(th => th.dataset.colKey).filter(Boolean));
   }
   function applyColumnPrefs() {
     const prefs = readViewPrefs();
@@ -3126,17 +3146,13 @@
       const tabName = tab.dataset.tab || "cabina";
       Array.from(tab.querySelectorAll("table")).forEach((table, tableIndex) => {
         const tableKey = viewTableKey(table, tabName, tableIndex);
-        const keys = stampColumnKeys(table);
-        if (keys.length < 2) return;
+        const natural = stampColumnKeys(table);
+        if (natural.length < 2) return;
         const conf = columnPrefOf(prefs.columns?.[tabName]?.[tableKey]);
         const hidden = new Set(conf.hidden);
-        let order = keys.slice();
-        if (conf.order && conf.order.length) {
-          const seen = new Set();
-          order = [];
-          conf.order.forEach(k => { if (keys.includes(k) && !seen.has(k)) { order.push(k); seen.add(k); } });
-          keys.forEach(k => { if (!seen.has(k)) order.push(k); });
-        }
+        const order = conf.order && conf.order.length
+          ? reconcileColumnOrder(conf.order, natural)
+          : natural.slice();
         const pinned = conf.pinned.filter(k => order.includes(k) && !hidden.has(k));
         const pinSet = new Set(pinned);
         const visual = [...order.filter(k => pinSet.has(k)), ...order.filter(k => !pinSet.has(k))];
@@ -3817,19 +3833,16 @@
         const heading = document.createElement("strong");
         heading.textContent = panel ? viewLabel(panel, tableIndex) : "Tabla " + (tableIndex + 1);
         group.append(heading);
-        const naturalKeys = headers.map((th, columnIndex) => th.dataset.colKey || columnSlug(th.textContent.replace(/\s+/g, " ").trim(), columnIndex));
-        let displayOrder = naturalKeys.slice();
-        if (conf0.order && conf0.order.length) {
-          const seen = new Set();
-          displayOrder = [];
-          conf0.order.forEach(k => { if (naturalKeys.includes(k) && !seen.has(k)) { displayOrder.push(k); seen.add(k); } });
-          naturalKeys.forEach(k => { if (!seen.has(k)) displayOrder.push(k); });
-        }
+        const thByKey = {};
+        headers.forEach(th => { if (th.dataset.colKey) thByKey[th.dataset.colKey] = th; });
+        const naturalKeys = stampColumnKeys(table);
+        const displayOrder = conf0.order && conf0.order.length
+          ? reconcileColumnOrder(conf0.order, naturalKeys)
+          : naturalKeys.slice();
         const pinned0 = new Set(conf0.pinned);
         displayOrder.forEach((key, ordIdx) => {
-          const columnIndex = naturalKeys.indexOf(key);
-          const th = headers[columnIndex];
-          const labelText = (th?.textContent || "").replace(/\s+/g, " ").trim() || ("Columna " + (columnIndex + 1));
+          const th = thByKey[key];
+          const labelText = (th?.textContent || "").replace(/\s+/g, " ").trim() || ("Columna " + (ordIdx + 1));
           const row = document.createElement("div"); row.className = "view-prefs-item view-prefs-column-item";
           const input = document.createElement("input"); input.type = "checkbox"; input.checked = !hiddenColumns.has(key);
           input.setAttribute("aria-label", "Mostrar columna " + labelText);
@@ -3838,7 +3851,7 @@
           const mut = (fn, { needOrder = false, rerender = true } = {}) => {
             const current = readViewPrefs();
             const conf = columnPrefOf(current.columns?.[tableTabName]?.[tableKey]);
-            if (needOrder && (!conf.order || !conf.order.length)) conf.order = naturalKeys.slice();
+            if (needOrder) conf.order = reconcileColumnOrder(conf.order, naturalKeys);
             fn(conf);
             writeColumnPref(current, tableTabName, tableKey, conf);
             writeViewPrefs(current); applyColumnPrefs();
