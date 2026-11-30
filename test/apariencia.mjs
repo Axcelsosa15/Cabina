@@ -98,6 +98,26 @@ try {
     .getPropertyValue('--accent').trim());
   check(newAccent.toLowerCase() === '#6d28d9', 'color violeta efectivo', newAccent);
 
+  const serie = await page.evaluate(() => {
+    const host = document.createElement('div');
+    host.innerHTML = '<svg class="chart"><path class="s1"></path><path class="a1"></path><circle class="end"></circle></svg><div class="legend"><span><i></i>Balance</span><span><i class="d"></i>Aportado</span></div><span id="serieInfo"></span>';
+    document.body.appendChild(host);
+    host.querySelector('#serieInfo').style.color = 'var(--info)';
+    const cs = sel => getComputedStyle(host.querySelector(sel));
+    const out = {
+      info: getComputedStyle(host.querySelector('#serieInfo')).color,
+      s1: cs('.s1').stroke,
+      a1: cs('.a1').fill,
+      end: cs('.end').fill,
+      legend: cs('.legend i').borderTopColor,
+      dash: cs('.legend i.d').borderTopColor
+    };
+    host.remove();
+    return out;
+  });
+  check(serie.s1 === serie.info && serie.a1 === serie.info && serie.end === serie.info && serie.legend === serie.info && serie.dash !== serie.info,
+    'con acento violeta la serie clara sigue a --info en línea, área, extremo y leyenda', JSON.stringify(serie));
+
   await mode.selectOption('dark');
   await accent.selectOption('custom');
   check(await page.locator('#cabAppearanceCustomField').isVisible(),
@@ -110,6 +130,23 @@ try {
   }));
   check(custom.mode === 'dark' && custom.color.toLowerCase() !== '#000000',
     'color demasiado oscuro ajustado para contraste', JSON.stringify(custom));
+
+  const serieOscura = await page.evaluate(() => {
+    const host = document.createElement('div');
+    host.innerHTML = '<svg class="chart"><path class="a1"></path></svg><div class="legend"><i></i></div><span id="serieAccent"></span>';
+    document.body.appendChild(host);
+    host.querySelector('#serieAccent').style.color = 'var(--accent)';
+    const accent = getComputedStyle(host.querySelector('#serieAccent')).color;
+    const out = {
+      accent,
+      a1: getComputedStyle(host.querySelector('.a1')).fill,
+      legend: getComputedStyle(host.querySelector('.legend i')).borderTopColor
+    };
+    host.remove();
+    return out;
+  });
+  check(serieOscura.a1 === serieOscura.accent && serieOscura.legend === serieOscura.accent,
+    'en oscuro el área y la leyenda siguen al acento, no al azul de la capa clara', JSON.stringify(serieOscura));
 
   await page.reload({ waitUntil: 'domcontentloaded' });
   const persisted = await page.evaluate(() => ({
