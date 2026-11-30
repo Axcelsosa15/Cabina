@@ -19129,9 +19129,9 @@
     return "cabina:backup-remind-dismiss:v1:" + (state.nube && nube.ses ? nube.ses.uid : "local");
   }
   function bkHasData() {
-    /* `days` vive en state.dias (subscribe de la colección), no en COLLS:
-       coll("days") crea un almacén vacío y dejaría sin aviso a quien sólo
-       tenga sesiones guardadas. */
+    /* Las sesiones viven en state.dias (subscribe propio), no en COLLS:
+       pedirlas como colección genérica deja el almacén vacío y ocultaría
+       el aviso a quien sólo tenga días guardados. */
     if ((state.dias || []).some(d => d && d.date)) return true;
     for (let i = 0; i < BK_PARTS.length; i++) {
       const k = BK_PARTS[i][0];
