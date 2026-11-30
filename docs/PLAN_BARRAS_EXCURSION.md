@@ -1,6 +1,6 @@
 # Plan · Barras OHLC como fuente de la excursión
 
-> Estado: propuesta. Nada de esto está implementado.
+> Estado: **F0 integrada** (`engine/quant/bars.js` y sus pruebas). F1–F4, propuesta.
 
 ## El problema, dicho sin adornos
 
@@ -107,11 +107,23 @@ que `abreConflicto` usa para dos dispositivos. Nunca en silencio.
 
 Cada una es integrable por su cuenta y deja el producto en pie.
 
-**F0 · Motor (puro, sin UI).** `engine/quant/bars.js`: alinear ventana,
-extremos exactos, cota del intervalo en la barra de salida, catálogo de códigos
-`ambiguo`, validación de escala contra el tick. Pruebas en `quant.test.js`:
-ventana vacía, una sola barra, hueco de datos, cambio de hora, fichero en la
-escala equivocada. `npm run bundle` y el guardián de `capa2 §15`.
+**F0 · Motor (puro, sin UI). HECHA.** `engine/quant/bars.js`: `instanteEnZona`,
+`normalizarBarras`, `ventanaDeBarras`, `excursionDeBarras`, `objetivoAlcanzable`,
+y los catálogos `AMBIGUO` y `COBERTURA`. En vez de una sola cifra devuelve **dos
+cotas**: la cierta (sólo barras enteramente dentro de la operación) y la posible
+(incluyendo los bordes); cuando coinciden no se advierte nada, y cuando no, se
+publica `margenMae`/`margenMfe` en precio y el código `barra_parcial`.
+
+Una barra que **empieza** en el instante de salida es entera posterior a la
+operación y no entra: el borde de arriba es estricto.
+
+67 comprobaciones nuevas en `quant.test.js` (383 → 450, 0 fallos): los dos
+domingos de cambio de hora en `America/New_York` (02:30 del salto se **niega**,
+01:30 de la vuelta avisa de que ocurre dos veces), fichero en otra escala de
+precios, barra incoherente, duplicada, fuera de la rejilla temporal,
+granularidad deducida, huecos contados, corto con los extremos invertidos,
+y el contrafactual indecidible cuando stop y objetivo caben en la misma barra.
+Bundle regenerado y reincrustado en `app.js`; `capa2 §15` en verde.
 
 **F1 · Importador.** Reutiliza el mapeador del CSV de ejecuciones: tú dices qué
 columna es qué, lo ambiguo se pregunta, lo ilegible no entra y se dice por qué,
