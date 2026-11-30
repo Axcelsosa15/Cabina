@@ -3458,9 +3458,11 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent) !impor
   border-color: var(--accent) !important;
   box-shadow: none !important;
 }
-/* No incluir .neg/.pos aquí: .tsd .e.neg es emoción (warning), no P&L. */
-.btn.danger, .negative, .bad, .loss { color: var(--negative) !important; }
-.positive, .good, .win { color: var(--positive) !important; }
+/* .pos/.neg need !important to beat table td { color: var(--text) !important }.
+   .tsd .e.neg is thesis emotion (warning), not loss — more specific, after .neg. */
+.btn.danger, .negative, .bad, .loss, .neg { color: var(--negative) !important; }
+.positive, .good, .win, .pos { color: var(--positive) !important; }
+.tsd .e.neg { color: var(--warning) !important; }
 #quickBtn { border-radius: 8px !important; }
 table { color: var(--text) !important; }
 table th { color: var(--muted) !important; background: #f7f6f2 !important; }
