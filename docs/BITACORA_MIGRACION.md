@@ -3,6 +3,17 @@
 Bitácora es la referencia visual y funcional. Cabina sigue siendo la única
 fuente de datos: QuantEngine, `coll()`, Supabase, RLS y `FUT.filtered`.
 
+## Estado (Cuentas UI · tarjetas)
+
+- **Cuentas** pinta tarjetas de ciclo (`.cu-card`) con caja/payouts/«sin dato» y
+  profundidad prop (`evaluateRules` + salud + colchón). Misma fuente
+  `FUT.ciclos` / ledger; sin segundo motor ni `bootstrapBitacoraLayout`.
+- Clic / teclado en tarjeta → `goTo("futuros", { account, view: "diario" })`.
+- Cobertura: `test/ciclo.mjs` (pintura, filtro, puente a Operaciones).
+- Pendiente vs master prompt: Strategy Stability Lab polish; limpieza
+  Historial/Rendimiento; design-system Geist completo en `main` si aún no
+  mergea; compuerta CI completa.
+
 ## Arquitectura resultante
 
 | Contrato | Dueño | Consumidores |
@@ -51,7 +62,7 @@ No hay un segundo motor de P&L ni un backend de Bitácora.
 | Patrones | Bitácora | Insights | Insights | `computeInsights` | `renderInsights` | adaptar; no inventa FOMO | ids de evidencia | `labs` |
 | Diario emocional | Bitácora | Journal | Diario | `coll("journal")` | `renderDiario` | nuevo; no pisa days/ | Estudio, Calendario | `bitacora-labs` |
 | Calendario mensual | ambos | Futuros / Cabina | Calendario | `paintCalendar` / `dayMap` | `renderLabCalendar` | reutilizar pintor | Operaciones, Diario | `bitacora-labs` |
-| Cuentas prop | Cabina | Cuentas | Cuentas | FUT + reglas | `renderCuentas` | mantener | Operaciones | `cuentas`, `prop` |
+| Cuentas prop | Cabina | Cuentas | Cuentas | FUT + reglas | `renderCuentas` | adaptar (tarjetas ciclo + prop) | Operaciones | `ciclo`, `prop` |
 | Estabilidad de estrategias | Bitácora | Strategy Lab | Estrategias | `strategyMetrics` | `renderStrategyStability` | adaptar | playbooks + trades | `labs` |
 | Estudio técnico | Cabina | Estudio | Estudio | `research` | `renderEstudio` | mantener + enlaces | Diario, Operaciones | `estudio` |
 | Inicio KPIs | Bitácora dashboard | Cabina | Inicio | `futStats` / `mxCalc` | `renderCabKpis` | adaptar | mes + cuenta | `bitacora-labs` |
