@@ -68,7 +68,28 @@ try {
     surface: getComputedStyle(document.documentElement).getPropertyValue('--surface').trim()
   }));
   check(state.mode === 'light' && state.bg.toLowerCase() === '#faf8f4' && state.surface.toLowerCase() === '#ffffff',
-    'cambiar a claro aplica el sistema A completo', JSON.stringify(state));
+    'cambiar a claro aplica el papel cálido Bitácora', JSON.stringify(state));
+
+  const bitacora = await page.evaluate(() => {
+    const cs = getComputedStyle(document.documentElement);
+    const g = k => cs.getPropertyValue(k).trim().toLowerCase();
+    return {
+      positive: g('--positive'), negative: g('--negative'),
+      surface2: g('--surface-2'), line: g('--line'),
+      font: g('--font-ui'), accent: g('--accent'),
+      green: g('--bitacora-green'), red: g('--bitacora-red')
+    };
+  });
+  check(bitacora.positive === '#157659' && bitacora.negative === '#c93e3b',
+    'P&L claro usa vecinos AA del verde/coral Bitácora', JSON.stringify(bitacora));
+  check(bitacora.surface2 === '#f7f6f2' && bitacora.line === '#e7e4dc',
+    'superficies y bordes claros son cálidos', JSON.stringify(bitacora));
+  check(/^geist\b/i.test(bitacora.font),
+    'Geist es la fuente efectiva en claro', bitacora.font);
+  check(bitacora.green === '#16915b' && bitacora.red === '#d6483b',
+    'tokens --bitacora-* conservan la marca exacta', JSON.stringify(bitacora));
+  check(/^#1[0-9a-f]{5}$/i.test(bitacora.accent),
+    'acento calma por defecto es verde Bitácora (o AA-ajustado)', bitacora.accent);
 
   await page.locator('#appearanceAdvanced summary').click();
   await accent.selectOption('violet');
