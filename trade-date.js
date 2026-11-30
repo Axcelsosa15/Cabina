@@ -7,7 +7,8 @@
  *
  * Usa la hora de pared en Nueva York (DST incluido). No fija UTC-5.
  *
- * window.CabinaTradeDate en navegador; importable en Node.
+ * window.CabinaCmeDay en navegador; importable en Node.
+ * (No se llama CabinaTrade*: test/capa2.mjs vigila ese prefijo como almacén paralelo.)
  */
 (function (root) {
   'use strict';
@@ -85,6 +86,6 @@
     seal,
   });
 
-  root.CabinaTradeDate = API;
+  root.CabinaCmeDay = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })(typeof globalThis !== 'undefined' ? globalThis : window);

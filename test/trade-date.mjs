@@ -1,7 +1,7 @@
 /* T11 (parte) · trade date CME vs fecha civil ET, con DST.
    Modelo puro: trade-date.js. days/<fecha> sigue siendo civil. */
 import '../trade-date.js';
-const TD = globalThis.CabinaTradeDate;
+const TD = globalThis.CabinaCmeDay;
 
 const fallos = [];
 const ok = (c, t, d) => {

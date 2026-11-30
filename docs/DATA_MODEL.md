@@ -154,7 +154,7 @@ rige; probado en `test/versiones.mjs` y `test/versiones-ui.mjs`.
 `{ date, checks, checksBy, levels, result, trades, broke, note, closed,
 resultManual, pre, pres, updatedAt }`. La fecha es el día **civil** de Nueva York
 (`etNow().date`). El trade date CME de índices (rollover 18:00 ET) es distinto:
-`CabinaTradeDate` en `trade-date.js`. No sustituye la clave de `days/<fecha>`.
+`CabinaCmeDay` en `trade-date.js`. No sustituye la clave de `days/<fecha>`.
 
 `trades/<id>.brokerTradeDate` (opcional) aparece en futuros registrados a mano
 cuando el trade date CME ≠ `date`. No se inventa en importaciones ni en

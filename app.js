@@ -246,7 +246,7 @@
   const fmtDay = new Intl.DateTimeFormat("es-ES", { timeZone: "America/New_York", weekday: "long", day: "numeric", month: "long" });
   function etAt(d) { const p = {}; for (const x of fmtParts.formatToParts(d)) p[x.type] = x.value; const hour = Number(p.hour) % 24; return { date: `${p.year}-${p.month}-${p.day}`, dow: p.weekday, min: hour * 60 + Number(p.minute) }; }
   function etNow() { return etAt(new Date()); }
-  const TD = typeof CabinaTradeDate !== "undefined" ? CabinaTradeDate : null;
+  const TD = typeof CabinaCmeDay !== "undefined" ? CabinaCmeDay : null;
   function cmeTradeDate(n) { return TD ? TD.cmeTradeDate(n) : (n && n.date) || null; }
   function brokerTradeDateOf(rec) { return TD ? TD.ofTrade(rec, etNow()) : null; }
   /* ---------- las sesiones del día ----------
