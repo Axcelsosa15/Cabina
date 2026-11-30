@@ -11979,9 +11979,12 @@
       const saludTxt = !h ? "—" : h.score == null ? "sin medir" : h.score + "%";
       const colchon = ev && ev.dd && ev.dd.ok ? money(ev.dd.buffer) : null;
       const cajaCls = c.caja > 0 ? "good" : c.caja < 0 ? "bad" : "dim";
+      /* Fechas reales van en <b>; «sin dato» (CU_SIN) no: `.cu-card-meta b`
+         pinta texto primario y taparía el `.dim` del hueco. */
+      const metaDato = v => v ? `<b>${esc(v)}</b>` : CU_SIN;
       const meta = [
-        `<span>Comprada <b>${c.comprada ? esc(c.comprada) : CU_SIN}</b></span>`,
-        c.quemada ? `<span>Quemada <b>${c.quema.apuntada ? esc(c.quema.fecha) : CU_SIN}</b></span>` : "",
+        `<span>Comprada ${metaDato(c.comprada)}</span>`,
+        c.quemada ? `<span>Quemada ${metaDato(c.quema.apuntada ? c.quema.fecha : "")}</span>` : "",
         `<span>Ops <b>${c.ops || "—"}</b></span>`,
       ].filter(Boolean).join("");
       return `<article class="cu-card${c.quemada ? " burned" : ""}" data-cu="${esc(c.id)}" tabindex="0" role="link" aria-label="Abrir operaciones de ${esc(c.nombre)}">

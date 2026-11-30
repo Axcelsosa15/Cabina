@@ -1870,6 +1870,8 @@ tbody tr:last-child td{border-bottom:0}
   .cu-card-meta { display: flex; flex-wrap: wrap; gap: 6px 14px;
     font-family: var(--font-mono); font-size: 11.5px; color: var(--muted); }
   .cu-card-meta b { color: var(--text); font-weight: 600; }
+  /* `.dim` fuera de `table.t` no hereda atenuación; el hueco «sin dato» la necesita. */
+  .cu-card .dim { color: var(--dim); font-weight: 400; }
   @media (prefers-reduced-motion: reduce) { .cu-card { transition: none; } .cu-card:hover { transform: none; } }
   #jStrip .v { white-space: normal; overflow-wrap: anywhere; font-size: clamp(16px, 1.5vw, 21px); }
   .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(126px, 1fr)); gap:8px; background: transparent; }

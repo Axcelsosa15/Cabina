@@ -246,6 +246,10 @@ ok(pinta.autopsias === 3, 'una autopsia por cuenta quemada', `${pinta.autopsias}
 ok(/\$650/.test(pinta.caja) && /\$1,200/.test(pinta.caja), 'la caja imprime lo pagado y lo cobrado',
    pinta.caja.replace(/\s+/g, ' ').slice(0, 90));
 ok(/sin dato/.test(pinta.tabla), 'las quemadas sin fecha se pintan «sin dato», no en blanco ni inventadas');
+ok(await p.evaluate(() => {
+  const gaps = [...document.querySelectorAll('#cuTabla .cu-card-meta .dim')];
+  return gaps.length > 0 && gaps.every(el => !el.closest('b'));
+}), '«sin dato» en meta no va dentro de <b> (se leería como fecha real)');
 ok(/en 2 cuentas de 3/.test(pinta.patron), 'el patron dice en cuantas cuentas de cuantas',
    pinta.patron.replace(/\s+/g, ' ').slice(0, 120));
 
