@@ -1806,6 +1806,12 @@ tbody tr:last-child td{border-bottom:0}
      cabina deja de responder hasta que alguien cierre algo. */
   .cuentabar { display: flex; align-items: center; gap:12px; flex-wrap: wrap; padding:8px 16px; margin: 0 0 16px; border: 1px solid var(--accent); border-radius: var(--r-sm); background: var(--surface-2); color: var(--text); font-family: var(--font-mono); font-size: 12.5px; }
   .cuentabar b { font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); }
+  .bkremind { display: flex; align-items: center; justify-content: space-between; gap:16px; flex-wrap: wrap; padding:8px 16px; margin: 0 0 16px; border: 1px solid rgba(224,164,88,.45); border-radius: var(--r-sm); background: var(--warn-soft); color: var(--text); font-family: var(--font-mono); font-size: 12.5px; }
+  .bkremind[data-tone="info"] { border-color: var(--line); background: var(--surface-2); }
+  .bkremind b { font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--warn); }
+  .bkremind[data-tone="info"] b { color: var(--muted); }
+  .bkremind .account-notice-copy { min-width: 0; flex: 1; display: grid; gap: 2px; }
+  .bkremind .account-notice-actions { display: flex; flex-wrap: wrap; gap: 8px; flex: none; }
   body.demo .save-state { color: var(--warn); }
 
   /* ---------- niveles del día ---------- */
@@ -5631,6 +5637,14 @@ html[data-cabina-visual-theme] .view-prefs-item input{accent-color:var(--accent)
   <div class="account-notice-actions"><button type="button" class="editbtn" id="cuentaBarCrear">Crear cuenta</button>
   <button type="button" class="editbtn" id="cuentaBarNo">Ahora no</button>
   <button type="button" class="editbtn" id="guideWelcome">Guía · 2 min</button></div>
+</div>
+<div class="bkremind" id="bkRemindBar" hidden data-tone="warn">
+  <div class="account-notice-copy"><b>Respaldo</b>
+  <span id="bkRemindText">Todavía no has descargado una copia. Si borras los datos del navegador, se pierde todo.</span></div>
+  <div class="account-notice-actions">
+    <button type="button" class="editbtn" id="bkRemindExport">Exportar copia</button>
+    <button type="button" class="editbtn" id="bkRemindDismiss">Ahora no</button>
+  </div>
 </div>
 <div class="editbar">
   <span>Modo edición: añade, borra y reescribe cuentas, reglas y pasos. Los cambios se guardan solos.</span>
