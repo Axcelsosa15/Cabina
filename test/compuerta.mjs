@@ -438,6 +438,12 @@ dice('humo', 'suite', 'Smoke test de producción: el payload de Pages sobre HTTP
   dice('sesion-flujo', 'suite', 'La sesión se guarda como se ve: el límite sobrevive a cambiar la regla y a recargar, y reabrir conserva el cierre', 'sesión');
   dice('cola-timeout', 'suite', 'Una respuesta perdida tras escribir no duplica ni se convierte en conflicto contra uno mismo; la de otro dispositivo sí', 'persistencia');
   dice('respaldo-sesion', 'suite', 'Un respaldo restaurado en un navegador vacío devuelve la sesión, las operaciones y las reglas idénticas', 'persistencia');
+  /* QUE LA COPIA EXISTA NO ES QUE SE HAGA. Las dos filas de arriba prueban que un
+     respaldo sale entero y vuelve entero; ninguna prueba que alguien se acuerde de
+     hacerlo, y en local-first eso es la diferencia entre tener copia y no tenerla.
+     La fila vigila además lo que es fácil romper sin notarlo: un aviso que no se
+     puede apagar, o que da por copiado lo que no se puede medir. */
+  dice('respaldo-recordatorio', 'suite', 'El aviso de copia dice cuánto no está copiado, se apaga al copiar, se puede callar y se re-arma', 'persistencia');
   dice('layout-datos', 'suite', 'La distribución es presentación: guardarla, cancelarla o restablecerla no toca datos, y rota no tumba el arranque', 'sesión');
   dice('diagnostico', 'suite', 'El diagnóstico dice guardado, pendientes y último error, y se exporta sin datos del diario', 'instalación');
 }

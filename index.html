@@ -5632,6 +5632,17 @@ html[data-cabina-visual-theme] .view-prefs-item input{accent-color:var(--accent)
   <button type="button" class="editbtn" id="cuentaBarNo">Ahora no</button>
   <button type="button" class="editbtn" id="guideWelcome">Guía · 2 min</button></div>
 </div>
+<!-- La copia de seguridad existe desde siempre; lo que no existía es algo que la
+     recuerde fuera del diálogo de Ajustes. El texto es el mismo con cuenta y sin
+     ella, y habla de que no hay copia FUERA de Cabina: eso es verdad en los dos
+     casos —un proyecto de la base pausado o borrado se lleva los datos igual— y
+     no exagera en ninguno. Los números los escribe pintaBackupBar(). -->
+<div class="cuentabar" id="backupBar" hidden>
+  <div class="account-notice-copy"><b>Sin copia</b>
+  <span id="backupBarMsg">Hay trabajo que no está en ninguna copia fuera de Cabina.</span></div>
+  <div class="account-notice-actions"><button type="button" class="editbtn" id="backupBarExport">Hacer la copia</button>
+  <button type="button" class="editbtn" id="backupBarNo">Ahora no</button></div>
+</div>
 <div class="editbar">
   <span>Modo edición: añade, borra y reescribe cuentas, reglas y pasos. Los cambios se guardan solos.</span>
   <button type="button" class="editbtn" id="editDone" style="margin-left:auto">Listo</button>
@@ -7004,6 +7015,7 @@ html[data-cabina-visual-theme] .view-prefs-item input{accent-color:var(--accent)
      posicion: ve el mismo DOM que veia inline. -->
 <script src="./discipline.js"></script>
 <script src="./session-break.js"></script>
+<script src="./backup-reminder.js"></script>
 <script src="./session-state.js"></script>
 <script src="./experience.js"></script>
 <script src="./labs.js"></script>
