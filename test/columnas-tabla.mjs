@@ -93,17 +93,28 @@ try {
     'restaurar recupera el orden natural de columnas', JSON.stringify({ firstName, restored: restoredHeaders.slice(0, 3), was: naturalAfterReorder.slice(0, 3) }));
 
   // order guardado con claves fantasma / faltantes: reconciliar y permitir mover.
+  // Tras Reset, columns.calc está vacío: hay que sembrar con la tableKey del diálogo.
   await page.click('#viewPrefsOpen');
-  await page.evaluate(() => {
-    const prefs = JSON.parse(localStorage.getItem('cabina-view-prefs:v1') || '{}');
-    const tables = prefs.columns?.calc || {};
-    const key = Object.keys(tables)[0];
+  const seeded = await page.evaluate(() => {
+    const group = document.querySelector('#viewPrefsList .view-prefs-table-group[data-view-tab="calc"]');
+    const tableKey = group?.dataset.viewTableKey;
     const ths = Array.from(document.querySelectorAll('.tab[data-tab="calc"] table th'));
     const real = ths.map(th => th.dataset.colKey).filter(Boolean);
-    if (!key || real.length < 2) return;
-    prefs.columns.calc[key] = { hidden: [], order: ['fantasma:99', real[1], 'otra:88'], widths: {}, pinned: [] };
+    if (!tableKey || real.length < 2) return { ok: false, tableKey, real: real.length };
+    const prefs = JSON.parse(localStorage.getItem('cabina-view-prefs:v1') || '{}');
+    prefs.columns = prefs.columns || {};
+    prefs.columns.calc = prefs.columns.calc || {};
+    prefs.columns.calc[tableKey] = {
+      hidden: [],
+      order: ['fantasma:99', real[1], 'otra:88'],
+      widths: {},
+      pinned: []
+    };
     localStorage.setItem('cabina-view-prefs:v1', JSON.stringify(prefs));
+    return { ok: true, tableKey, order: prefs.columns.calc[tableKey].order };
   });
+  ok(seeded.ok && seeded.order?.includes('fantasma:99'),
+    'se siembra un order obsoleto con clave fantasma', JSON.stringify(seeded));
   await page.locator('#viewPrefsDone').click();
   await page.click('#viewPrefsOpen');
   const staleDown = page.locator('#viewPrefsList .view-prefs-table-group[data-view-tab="calc"]').first()
@@ -112,11 +123,10 @@ try {
   const reconciled = await page.evaluate(() => {
     const tables = Object.values(JSON.parse(localStorage.getItem('cabina-view-prefs:v1') || '{}').columns?.calc || {});
     const order = (tables.find(v => v && v.order) || {}).order || [];
-    return { hasGhost: order.includes('fantasma:99'), len: order.length, first: order[0] };
+    return { hasGhost: order.includes('fantasma:99'), len: order.length, first: order[0], order };
   });
   ok(!reconciled.hasGhost && reconciled.len >= 2,
-    'mover con order obsoleto reconcilia claves fantasma', JSON.stringify(reconciled));
-  await page.locator('#viewPrefsDone').click();
+    'mover con order obsoleto reconcilia claves fantasma', JSON.stringify(reconciled));  await page.locator('#viewPrefsDone').click();
   await page.click('#viewPrefsOpen');
   await page.click('#viewPrefsReset');
   await page.locator('#viewPrefsDone').click();
