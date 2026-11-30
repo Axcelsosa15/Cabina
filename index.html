@@ -5765,6 +5765,36 @@ html[data-cabina-visual-theme] .view-prefs-item input{accent-color:var(--accent)
 <div class="study-modal" id="studyReader" role="dialog" aria-modal="true" aria-labelledby="studyReaderTitle"><div class="study-dialog" style="max-width:1180px"><div class="study-dialog-head"><h3 id="studyReaderTitle">Lectura</h3><button type="button" class="btn ghost sm" id="studyReaderClose" aria-label="Cerrar lectura">✕</button></div><div class="study-dialog-body study-reader-layout"><div><div id="studyReaderMeta" class="muted" style="font-size:11px;margin-bottom:12px"></div><nav id="studyReaderToc" aria-label="Contenido del documento" hidden style="border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:16px"></nav><article id="studyReaderContent" style="max-width:72ch;font-size:14px;line-height:1.75"></article></div><aside id="studyReaderContext" style="border-left:1px solid var(--line);padding-left:16px;font-size:12px"></aside></div><div class="study-dialog-foot"><span style="flex:1"></span><button type="button" class="btn ghost sm" id="studyReaderCloseBottom">Cerrar</button><button type="button" class="btn primary sm" id="studyReaderEdit">Editar documento</button></div></div></div>
 <!-- ======================= CABINA ======================= -->
 <div class="tab active" data-tab="cabina">
+<!-- EL RECORDATORIO DE COPIA. La copia existe desde siempre; lo que no existía
+     es algo que la recuerde fuera del diálogo de Ajustes.
+
+     POR QUÉ VIVE AQUÍ DENTRO Y NO ENCIMA DE TODO, que son las dos cosas que
+     probé antes y las dos medidas:
+
+       · Una barra en el flujo por encima de TODAS las pestañas ocupaba 139 px, y
+         en un teléfono de 390 px empujaba la tabla del diario de 546 a 701 px.
+         `bitacora-labs` exige ese fold por debajo de 560, así que el presupuesto
+         eran 14 px y no cabía ninguna barra.
+       · Una tarjeta flotante como la de la pausa no empuja nada, pero se pone
+         ENCIMA: con el editor abierto, `elementFromPoint` sobre «Cancelar»
+         devolvía `backupBar`. Eso no es un test incómodo, es un botón que una
+         persona no puede pulsar.
+
+     Inicio es donde se aterriza al abrir —`showTab(parseHash().name ||
+     "cabina")`— y donde está la sesión del día, así que un aviso de copia se lee
+     aquí sin tapar nada ni desplazar el diario. Quien entre directo a otra
+     pestaña por un enlace lo verá al volver a Inicio.
+
+     El texto es el mismo con cuenta y sin ella, y habla de que no hay copia
+     FUERA de Cabina: eso es verdad en los dos casos —un proyecto de la base
+     pausado o borrado se lleva los datos igual— y no exagera en ninguno. Los
+     números los escribe pintaBackupBar(). -->
+<div class="cuentabar" id="backupBar" role="status" hidden>
+  <div class="account-notice-copy"><b>Sin copia</b>
+  <span id="backupBarMsg">Hay trabajo que no está en ninguna copia fuera de Cabina.</span></div>
+  <div class="account-notice-actions"><button type="button" class="editbtn" id="backupBarExport">Hacer la copia</button>
+  <button type="button" class="editbtn" id="backupBarNo">Ahora no</button></div>
+</div>
 <!-- ORDEN VISUAL. Las preguntas se responden en el orden en que se hacen:
      ¿puedo operar? ¿cuánto tengo? ¿cuánto llevo hoy? ¿cuánto riesgo queda?
      Todas viven en la cuenta, así que la cuenta va primero y a lo ancho.
@@ -7004,6 +7034,7 @@ html[data-cabina-visual-theme] .view-prefs-item input{accent-color:var(--accent)
      posicion: ve el mismo DOM que veia inline. -->
 <script src="./discipline.js"></script>
 <script src="./session-break.js"></script>
+<script src="./backup-reminder.js"></script>
 <script src="./session-state.js"></script>
 <script src="./experience.js"></script>
 <script src="./labs.js"></script>
