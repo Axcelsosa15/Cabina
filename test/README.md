@@ -38,6 +38,7 @@ npm run compuerta      # todas + la tabla de la cadena (CI)
 | `sync.mjs` | diez escenarios: tras cada escritura, Cabina y Futuros dan el mismo número sin recargar |
 | `cuentas.mjs` | login, sesión, token caducado, escritura con el `user_id` correcto |
 | `capturas.mjs` | subir, ver, aislar, borrar y respaldar capturas del bucket privado |
+| `capturas-locales.mjs` | sin cuenta: adjuntar, recargar desde IndexedDB, respaldar y borrar capturas locales |
 | `importar.mjs` | la frontera de importación de **respaldos**: nada de basura dentro, nada legítimo perdido |
 | `mapeador.mjs` | importar un **CSV del bróker** (fase 1 de `docs/IMPORTAR.md`): la columna elegida se lee por esa columna, lo ilegible no entra, nada se escribe antes de la vista previa, y lo importado no se juzga como si hubiera tenido un plan |
 | `integridad.mjs` | los sellos del respaldo: una copia truncada o dañada no pasa por entera |

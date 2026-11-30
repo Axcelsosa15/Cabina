@@ -2743,6 +2743,63 @@
   /* Subir lo de antes de tener cuenta. Nunca solo: el mismo navegador puede ser
      de otra persona. Por id, sin borrar nada de la cuenta, y la configuración
      sólo si la cuenta aún no tiene una — jamás encima de la tuya. */
+  /* Antes de subir registros locales a la cuenta, las capturas con { id } que
+     viven en IndexedDB tienen que llegar al bucket (mismo id) o ir embebidas
+     como data URI. Si no, la cuenta guarda referencias rotas. */
+  function imgsLocalesEnBundle(b) {
+    const out = [];
+    const walk = list => (list || []).forEach(im => { if (im && im.id && !im.data) out.push(im); });
+    Object.values(b.trades || {}).forEach(t => walk(t && t.images));
+    Object.values(b.playbooks || {}).forEach(p => walk(p && p.images));
+    Object.values(b.research || {}).forEach(d => {
+      walk(d && d.images);
+      if (d && d.scenes && typeof d.scenes === "object" && !Array.isArray(d.scenes)) {
+        Object.values(d.scenes).forEach(scene => { if (Array.isArray(scene)) walk(scene); });
+      }
+    });
+    return out;
+  }
+  async function blobADataUri(blob) {
+    return new Promise((res, rej) => {
+      const fr = new FileReader();
+      fr.onload = () => res(String(fr.result));
+      fr.onerror = () => rej(fr.error || new Error("read"));
+      fr.readAsDataURL(blob);
+    });
+  }
+  async function preservarCapturasLocales(b) {
+    const imgs = imgsLocalesEnBundle(b);
+    if (!imgs.length) return { migradas: 0, embebidas: 0 };
+    const local = capturasLocal();
+    const O = "/storage/v1/object";
+    const uid = nube.ses && nube.ses.uid;
+    let migradas = 0, embebidas = 0, fallidas = 0;
+    for (const im of imgs) {
+      const id = String(im.id);
+      let blob;
+      try { blob = await local.blob(id); }
+      catch (e) { fallidas++; continue; }
+      let subida = false;
+      if (uid) {
+        try {
+          const ruta = "capturas/" + encodeURIComponent(uid) + "/" + encodeURIComponent(id);
+          await nubeFetch(O + "/" + ruta, {
+            method: "POST", crudo: true, body: blob,
+            headers: { "content-type": blob.type || "application/octet-stream", "x-upsert": "true" },
+          });
+          subida = true; migradas++;
+        } catch (e) { subida = false; }
+      }
+      if (!subida) {
+        try { im.data = await blobADataUri(blob); embebidas++; }
+        catch (e) { fallidas++; }
+      }
+    }
+    if (fallidas) {
+      throw new Error("No se pudieron preservar " + fallidas + " captura(s) local(es). Exporta una copia con imágenes o vuelve a adjuntarlas antes de subir.");
+    }
+    return { migradas, embebidas };
+  }
   /* RESCATE SEGURO: este botón NO es una importación que reemplaza datos.
      Un error de lectura aborta TODA la operación antes de comenzar a escribir.
      Los IDs que existen en la nube quedan intactos y nunca se sobrescriben. */
@@ -2787,8 +2844,12 @@
       const l = lsRead(), b = { settings: state.cfgRemota ? null : (l.settings || null), days: l.days || {} };
       COLLS.forEach(n => { b[n] = l[n] || {}; });
       auDi("Subiendo…");
+      const shots = await preservarCapturasLocales(b);
       const r = await uploadOnlyMissing(b);
-      auDi(`Subido: ${plu(r.escritos, "registro", "registros")}; ${r.omitidos} coincidencias conservadas${r.fallos ? `, ${r.fallos} con error` : ""}. Los datos locales siguen guardados. Recargando…`, r.fallos ? "bad" : "good");
+      const shotNota = shots.migradas || shots.embebidas
+        ? ` · ${plu(shots.migradas + shots.embebidas, "captura preservada", "capturas preservadas")}`
+        : "";
+      auDi(`Subido: ${plu(r.escritos, "registro", "registros")}; ${r.omitidos} coincidencias conservadas${r.fallos ? `, ${r.fallos} con error` : ""}${shotNota}. Los datos locales siguen guardados. Recargando…`, r.fallos ? "bad" : "good");
       setTimeout(() => location.reload(), 1500);
     });
   });
@@ -9168,8 +9229,8 @@
     const espera = imgValida(im) && im.data == null && A && !A.url(String(im.id));
     return `src="${esc(imgSrc(im))}" data-lightbox tabindex="0" role="button" aria-haspopup="dialog"` + (espera ? ` data-shot="${esc(String(im.id))}"` : "");
   }
-  /* El bucket «capturas» de la cuenta. Sin sesión no hay dónde guardar imágenes:
-     pb.assets se queda en null y la app lo dice. */
+  /* El bucket «capturas» de la cuenta. Sin sesión, capturasLocal() guarda en
+     IndexedDB de este navegador con la misma interfaz. */
   function capturasNube() {
     const O = "/storage/v1/object";
     const ruta = id => "capturas/" + encodeURIComponent(nube.ses ? nube.ses.uid : "") + "/" + encodeURIComponent(id);
@@ -9207,12 +9268,98 @@
       },
     };
   }
+  /* Capturas en este navegador, sin cuenta. Misma interfaz que capturasNube:
+     el documento guarda { id }; los bytes viven en IndexedDB. Si no se puede
+     persistir, upload falla (no se miente con un id efímero). «Subir lo de este
+     navegador» migra o embebe esas capturas vía preservarCapturasLocales. */
+  function capturasLocal() {
+    const DB = "cabina-capturas", TIENDA = "blobs";
+    const urls = new Map(), blobs = new Map(), pedidas = new Map(), mem = new Map();
+    let idb = null, roto = false, abriendo = null;
+    const nuevoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    const pinta = (id, u) => document.querySelectorAll("img[data-shot]").forEach(img => {
+      if (img.dataset.shot === id) { img.src = u; img.removeAttribute("data-shot"); }
+    });
+    function abre() {
+      if (idb || roto) return Promise.resolve(idb);
+      if (abriendo) return abriendo;
+      abriendo = new Promise(res => {
+        let req;
+        try { req = indexedDB.open(DB, 1); } catch (e) { roto = true; return res(null); }
+        req.onupgradeneeded = () => {
+          const d = req.result;
+          if (!d.objectStoreNames.contains(TIENDA)) d.createObjectStore(TIENDA, { keyPath: "id" });
+        };
+        req.onsuccess = () => { idb = req.result; res(idb); };
+        req.onerror = () => { roto = true; res(null); };
+        req.onblocked = () => { roto = true; res(null); };
+      });
+      const q = abriendo; q.then(() => { abriendo = null; });
+      return q;
+    }
+    function conTienda(modo, fn) {
+      return abre().then(d => {
+        if (!d) return null;
+        return new Promise(res => {
+          let t, req;
+          try { t = d.transaction(TIENDA, modo); req = fn(t.objectStore(TIENDA)); }
+          catch (e) { roto = true; return res(null); }
+          t.oncomplete = () => res(req ? req.result : true);
+          t.onerror = () => res(null);
+          t.onabort = () => res(null);
+        });
+      }).catch(() => null);
+    }
+    async function loadBlob(id) {
+      if (blobs.has(id)) return blobs.get(id);
+      if (mem.has(id)) return mem.get(id);
+      const row = await conTienda("readonly", store => store.get(id));
+      if (!row || !row.blob) throw new Error("captura no encontrada");
+      const b = row.blob;
+      if (!b.size || !/^image\/(png|jpeg|webp|gif)$/i.test(b.type)) throw new Error("captura vacía o tipo no admitido");
+      blobs.set(id, b);
+      return b;
+    }
+    return {
+      url: id => urls.get(id) || null,
+      blob: id => loadBlob(id),
+      carga(id) {
+        if (urls.has(id) || pedidas.has(id)) return pedidas.get(id);
+        const p = loadBlob(id)
+          .then(b => { const u = URL.createObjectURL(b); blobs.set(id, b); urls.set(id, u); pinta(id, u); return u; })
+          .catch(() => { pinta(id, IMG_RECHAZADA); return null; })
+          .finally(() => pedidas.delete(id));
+        pedidas.set(id, p); return p;
+      },
+      async upload(file) {
+        if (state.demo) throw { code: "demo" };
+        if (!/^image\/(png|jpeg|webp|gif)$/i.test(file.type || "")) throw { code: "type" };
+        const id = nuevoId();
+        /* Persistir ANTES de devolver el id: si IndexedDB falla, el editor no
+           debe creer que la captura sobrevivirá a una recarga. */
+        const ok = await conTienda("readwrite", store => store.put({
+          id, blob: file, type: file.type, size: file.size, at: Date.now(),
+        }));
+        if (!ok) throw { code: "persist" };
+        mem.set(id, file);
+        blobs.set(id, file);
+        urls.set(id, URL.createObjectURL(file));
+        return { id };
+      },
+      async delete(id) {
+        await conTienda("readwrite", store => { store.delete(id); });
+        mem.delete(id);
+        const u = urls.get(id); if (u) { URL.revokeObjectURL(u); urls.delete(id); blobs.delete(id); }
+      },
+    };
+  }
   function hasImg(x) { return !!(x && (x.id || x.data)); }
   // Includes linking the uploaded file to its real record, not just the request.
   let shotOperationsInFlight = 0;
   async function uploadShot(file) {
+    if (state.demo) throw { code: "demo" };
     if (!assetsReady()) throw { code: "no_assets" };
-    if (!/^image\//.test(file.type)) throw { code: "type" };
+    if (!/^image\/(png|jpeg|webp|gif)$/i.test(file.type || "")) throw { code: "type" };
     if (file.size > ASSET_MAX) throw { code: "size" };
     const r = await pb.assets.upload(file);
     return { id: r.id, caption: "", name: file.name };
@@ -9220,7 +9367,9 @@
   function uploadErrMsg(err) {
     const c = err && err.code;
     const st = err && err.status;
-    if (c === "no_assets") return "entra con tu cuenta para adjuntar capturas";
+    if (c === "demo") return "sal de la demo para adjuntar capturas";
+    if (c === "no_assets") return "no hay dónde guardar capturas en este dispositivo";
+    if (c === "persist") return "no se pudo guardar la captura en este navegador (almacenamiento lleno o bloqueado)";
     if (c === "sin_conexion") return "sin conexión: la captura no se subió";
     if (c === "type" || st === 415 || /mime/i.test(c || "")) return "solo imágenes (png, jpg, webp, gif)";
     if (c === "size" || st === 413) return "imagen demasiado grande (máx. 20 MB)";
@@ -9260,9 +9409,12 @@
       const grid = st.imgs.length
         ? `<div class="pbimgs">${st.imgs.map((im, i) => `<figure class="pbimg" data-i="${i}"><img ${imgAttrs(im)} alt="captura ${i + 1}" loading="lazy"><input class="tin small cap" type="text" data-cap="${i}" value="${esc(im.caption || "")}" placeholder="qué se ve" aria-label="Nota de la captura ${i + 1}">${isFut ? `<select class="tin small" data-scene="${i}" aria-label="Fase y temporalidad de captura ${i + 1}" style="width:100%;margin-top:5px">${tradeShotOptions(im.scene)}</select>` : ""}<button type="button" class="icon del" data-act="rm" data-i="${i}" title="Quitar captura">×</button></figure>`).join("")}</div>`
         : "";
+      const donde = state.nube
+        ? "en tu cuenta"
+        : "en este navegador (bórralo y se pierden; exporta una copia para conservarlas)";
       box.innerHTML = `<span class="lab">Capturas · antes, durante y después</span>` + (isFut ? `<span class="help">Asigna cada captura a un momento para verla en ESTUDIO.</span>` : "") + grid + (assetsReady()
-        ? `<div class="imgbar"><button type="button" class="btn sm" data-act="add" data-source="gallery">+ Galería</button><button type="button" class="btn sm" data-act="add" data-source="camera">Tomar foto</button><span class="help">${st.imgs.length ? plu(st.imgs.length, "captura adjunta", "capturas adjuntas") : "adjunta el gráfico para revisar la entrada"}</span></div>`
-        : `<p class="help" style="font-family:var(--font-mono);font-size:11.5px;color:var(--dim);margin:4px 0 0">${st.imgs.length ? plu(st.imgs.length, "captura adjunta", "capturas adjuntas") + ", traídas en un respaldo. Las capturas nuevas se guardan en tu cuenta: entra con ella para añadir más." : "Las capturas se guardan en tu cuenta, no en este navegador: entra con ella para adjuntarlas."}</p>`);
+        ? `<div class="imgbar"><button type="button" class="btn sm" data-act="add" data-source="gallery">+ Galería</button><button type="button" class="btn sm" data-act="add" data-source="camera">Tomar foto</button><span class="help">${st.imgs.length ? plu(st.imgs.length, "captura adjunta", "capturas adjuntas") + " · " + donde : "adjunta el gráfico para revisar la entrada · se guarda " + donde}</span></div>`
+        : `<p class="help" style="font-family:var(--font-mono);font-size:11.5px;color:var(--dim);margin:4px 0 0">${st.imgs.length ? plu(st.imgs.length, "captura adjunta", "capturas adjuntas") + ", traídas en un respaldo. Este dispositivo no puede guardar capturas nuevas." : "Este dispositivo no puede guardar capturas."}</p>`);
     };
     draw();
     box.addEventListener("input", e => { const i = e.target.dataset.cap; if (i != null && st.imgs[Number(i)]) st.imgs[Number(i)].caption = e.target.value.slice(0, 120); });
@@ -9655,11 +9807,14 @@
         const usuarioAlGuardar = nube.ses && nube.ses.uid;
         const escritura = coll("trades").set(rec.id, rec);
         if (shots && shots.removals.length && assetsReady()) {
-          /* El bucket sólo se limpia DESPUÉS de confirmar la escritura; un
-             conflicto o un cancel no debe romper una referencia existente. */
+          /* El almacén (bucket o IndexedDB local) sólo se limpia DESPUÉS de
+             confirmar la escritura; un conflicto o un cancel no debe romper una
+             referencia existente. Con cuenta se exige que siga siendo el mismo
+             usuario; sin cuenta basta con que el almacén local siga listo. */
           const retiradas = [...new Set(shots.removals)];
           Promise.resolve(escritura).then(async () => {
-            if (sinGuardar.has("trades/" + rec.id) || !nube.ses || nube.ses.uid !== usuarioAlGuardar || !assetsReady()) return;
+            if (sinGuardar.has("trades/" + rec.id) || !assetsReady()) return;
+            if (state.nube && (!nube.ses || nube.ses.uid !== usuarioAlGuardar)) return;
             for (const id of retiradas) {
               const enTrade = coll("trades").items.some(t => (t.images || []).some(im => im.id === id));
               const enPlaybook = coll("playbooks").items.some(p => (p.images || []).some(im => im.id === id));
@@ -17472,7 +17627,7 @@
   const enlace = nubeDesdeEnlace();
   nube.ses = sesLee();
   if (nube.ses) { state.nube = true; state.db = nubeDb(); state.store = "db"; pb.assets = capturasNube(); }
-  else state.db = localDb(state.store === "memory");
+  else { state.db = localDb(state.store === "memory"); pb.assets = capturasLocal(); }
   connectDb();
   pintaCuentaBtn();
   try { avisaPapelera(); pintaSel(); } catch (e) { }
@@ -18649,7 +18804,7 @@
            convertiria un respaldo ajeno en una baliza. Cuenta como fallo, que es lo
            que es, y el resumen del empaquetado ya los muestra. */
         if (!imgValida(im)) { failed++; done++; continue; }
-        if (!capt()) throw new Error("sin cuenta");
+        if (!capt()) throw new Error("sin almacenamiento de capturas");
         const blob = await capt().blob(String(im.id));
         if (!blob.size || !/^image\/(png|jpeg|webp|gif)$/i.test(blob.type)) throw new Error("captura vacía o ilegible");
         im.data = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result)); fr.onerror = () => rej(fr.error); fr.readAsDataURL(blob); });
@@ -19927,7 +20082,7 @@
     root.innerHTML = '<div class="study-scene-head">' +
       '<h4>Capturas</h4>' +
       '<span class="study-note" id="studyScenesCount">' + (total ? estudioEsc(plu(total, "captura", "capturas")) : "0 capturas") + '</span></div>' +
-      (assetsReady() ? '' : '<p class="study-note">Entra con tu cuenta para adjuntar capturas.</p>') + grupos +
+      (assetsReady() ? '' : '<p class="study-note">Este dispositivo no puede guardar capturas.</p>') + grupos +
       (estudioTradeImgs().length ? '<div class="study-capture-actions">' + editAction + '</div>' : '') + extras +
       '<details class="study-scene-help ui-disclosure"><summary class="study-note" style="cursor:pointer">¿Cómo funcionan las capturas?</summary>' +
       '<p class="study-note" style="margin:6px 0">Las imágenes de FUTUROS aparecen al guardar el trade; las de ESTUDIO quedan en la revisión, sin modificar la operación.</p></details>';

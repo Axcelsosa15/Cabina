@@ -109,7 +109,7 @@ queda es configuración en GitHub y en Supabase, y sólo el dueño puede hacerla
 - **el piloto de diez sesiones planificadas** con la sesión operativa nueva
   ([docs/EJECUCION_CABINA_DIARIA.md](docs/EJECUCION_CABINA_DIARIA.md)): lo tiene
   que hacer una persona operando o decidiendo no operar; no se simula
-- capturas sin cuenta
+- ~~capturas sin cuenta~~ (IndexedDB local con el mismo `{ id }` que el bucket; no migra al iniciar sesión)
 - el importador de CSV ([`docs/IMPORTAR.md`](docs/IMPORTAR.md)) ya tiene las
   fases 0.5 y 1, el emparejado **FIFO** y la reconciliación incremental de posiciones
   abiertas cuando el ledger conserva la entrada. Los cierres parciales mantienen

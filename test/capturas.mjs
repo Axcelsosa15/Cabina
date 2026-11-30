@@ -124,11 +124,12 @@ ok(D.e.objetos.size === 0, 'un fichero que no es imagen no se sube');
 ok(/solo imágenes/.test(await ana2.p.evaluate(() => document.body.textContent)), 'y la app dice por qué');
 await ana2.p.keyboard.press('Escape');
 
-console.log('\n═══ SIN CUENTA · no se ofrece lo que no puede funcionar ═══');
+console.log('\n═══ SIN CUENTA · captura local, no el bucket ═══');
 const local = await abre(null);
 await editorNuevo(local.p);
-ok(!(await local.p.isVisible('#edShots button[data-act="add"]')), 'sin cuenta no hay botón de añadir');
-ok(/entra con ella para adjuntarlas/.test(await local.p.textContent('#edShots')), 'y el editor dice dónde se guardan las capturas', (await local.p.textContent('#edShots')).trim().slice(0, 90));
+ok(await local.p.isVisible('#edShots button[data-act="add"]'), 'sin cuenta sí hay botón: las capturas van a este navegador');
+ok(/este navegador/.test(await local.p.textContent('#edShots')), 'y el editor dice que se guardan en este navegador', (await local.p.textContent('#edShots')).trim().slice(0, 120));
+ok(D.e.objetos.size === 0, 'el bucket de la nube sigue vacío sin sesión');
 
 ok(csp.length === 0, 'ninguna violación de CSP subiendo, viendo, borrando y respaldando', csp.join(' | ') || 'ninguna');
 ok(errs.length === 0, 'ningún error de página', errs.length ? errs.join(' | ') : 'sin pageerror');

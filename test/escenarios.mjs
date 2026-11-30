@@ -122,13 +122,13 @@ await quieto(ana2.p);
 ok(D.e.objetos.size === 0, 'un fichero que no es imagen no se sube');
 ok(/solo imágenes/.test(await ana2.p.textContent('#studyTradeSaveState')), 'y la ficha dice por qué');
 
-console.log('\n═══ SIN CUENTA · no se ofrece lo que no puede funcionar ═══');
+console.log('\n═══ SIN CUENTA · captura local también en ESTUDIO ═══');
 const local = await abre(null);
 await local.p.evaluate(() => FUT.createTrade({ instrument: 'MNQ', date: '2026-09-18', direction: 'long', qty: 1, entry: 21000, stop: 20990, exit: 21010 }));
 await quieto(local.p);
 await enEstudio(local.p);
-ok(await local.p.locator('#studyScenes [data-escena-add]').count() === 0, 'sin cuenta no hay botón de añadir');
-ok(/Entra con tu cuenta para adjuntar capturas/.test(await local.p.textContent('#studyScenes')), 'y dice por qué');
+ok(await local.p.locator('#studyScenes [data-escena-add]').count() > 0, 'sin cuenta ESTUDIO ofrece añadir capturas locales');
+ok(!(/Entra con tu cuenta para adjuntar capturas/.test(await local.p.textContent('#studyScenes'))), 'ya no pide cuenta para adjuntar');
 
 ok(csp.length === 0, 'ninguna violación de CSP', csp.join(' | ') || 'ninguna');
 ok(errs.length === 0, 'ningún error de página', errs.length ? errs.join(' | ') : 'sin pageerror');
