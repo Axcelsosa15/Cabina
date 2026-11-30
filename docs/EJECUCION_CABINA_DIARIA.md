@@ -198,9 +198,13 @@ Continuación 2026-11-29 · rama `cursor/cabina-flujo-diario-cac5`.
 Auditoría de sesión reconfirmó la máquina PREP→…→CERRADA en `main` tip
 `980cbdc`. Lienzo corrupt/`null` y paneles nuevos: VERIFICADO en esta rama.
 T22 y T07 editor: VERIFICADO (`adjunto-fallo`, `editor-cuenta`).
+CI en `752b008` cerró la compuerta por falso positivo de `capa2` §15
+(`CabinaTradeDate` coincidía con `CabinaTrade*`); renombrado a `CabinaCmeDay`
+(`ef5406c`). Revalidar suite en CI.
 
-1. Correr `supabase/pruebas/*.sql` contra el proyecto real (BLOQUEADO sin acceso
+1. Revalidar suite/compuerta en CI tras `ef5406c`.
+2. Correr `supabase/pruebas/*.sql` contra el proyecto real (BLOQUEADO sin acceso
    del dueño desde este entorno).
-2. Causa de la intermitencia de `respaldo-estudio`.
-3. Piloto humano de diez sesiones (B10), sin simularlo.
-4. (Opcional) agrupar P&L diario por `brokerTradeDate` sin migrar `days/`.
+3. Causa de la intermitencia de `respaldo-estudio`.
+4. Piloto humano de diez sesiones (B10), sin simularlo.
+5. (Opcional) agrupar P&L diario por `brokerTradeDate` sin migrar `days/`.
