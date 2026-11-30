@@ -202,9 +202,13 @@ que `processRules`. Modelo: `session-state.js`. Pruebas: `test/sesion-modelo.mjs
 
 ### Capturas
 
-En el documento sólo va `{ id, caption, name }`. La imagen está en el bucket privado
-`capturas`, en `<user_id>/<id>`. Un respaldo con «meter las capturas dentro» las
-convierte en `{ data: "data:image/…;base64,…" }`, que se enseña tal cual.
+En el documento sólo va `{ id, caption, name }`. Con cuenta, la imagen está en el
+bucket privado `capturas`, en `<user_id>/<id>`. Sin cuenta, los bytes viven en
+IndexedDB (`cabina-capturas`) de este navegador bajo el mismo `id`. Un respaldo con
+«meter las capturas dentro» las convierte en `{ data: "data:image/…;base64,…" }`,
+que se enseña tal cual. Entrar en una cuenta más tarde no migra las capturas
+locales al bucket: siguen resolviéndose sólo en este navegador hasta que se
+exporten e importen, o se vuelvan a adjuntar.
 
 ## Supabase
 
