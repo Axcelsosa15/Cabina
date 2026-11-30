@@ -19177,7 +19177,12 @@
       || (state.nube && (nube.caducada || nube.occ === false));
     const ev = listo && !peor ? bkEstado() : null;
     bar.hidden = !(ev && ev.shouldRemind);
-    if (ev && ev.shouldRemind) $("backupBarMsg").textContent = bkTextoBar(ev);
+    /* El texto sólo se reescribe si cambió: `role="status"` lo anuncia a un lector
+       de pantalla, y repintar la misma frase en cada fanout lo haría repetirla. */
+    if (ev && ev.shouldRemind) {
+      const txt = bkTextoBar(ev), msg = $("backupBarMsg");
+      if (msg.textContent !== txt) msg.textContent = txt;
+    }
   }
   function renderBackup() {
     /* La barra se pinta ANTES del corte de abajo: vive fuera del diálogo, así que
@@ -19192,9 +19197,9 @@
     const last = $("bkLastBackup");
     /* Lee las DOS formas del registro: el JSON con recuentos y la cadena ISO
        suelta que escribían las versiones anteriores. Nadie pierde su fecha. */
-    const sello = BR() ? BR().leeSello(bkLee(bkLastKey())) : null;
-    last.textContent = sello
-      ? "Último respaldo: " + new Date(sello.at).toLocaleString(idioma() === "en" ? "en-US" : "es", { dateStyle: "medium", timeStyle: "short" }) + " · descarga iniciada"
+    const ultima = BR() ? BR().leeSello(bkLee(bkLastKey())) : null;
+    last.textContent = ultima
+      ? "Último respaldo: " + new Date(ultima.at).toLocaleString(idioma() === "en" ? "en-US" : "es", { dateStyle: "medium", timeStyle: "short" }) + " · descarga iniciada"
       : "Último respaldo: Sin registrar";
     ["bkExportOpen", "bkImportOpen", "bkShow", "bkPaste", "bkExport"].forEach(id => { $(id).disabled = !!state.demo || (id === "bkExport" && bkExporting); });
     if (state.demo) bkSay("Sal de la demo para gestionar tus respaldos.");

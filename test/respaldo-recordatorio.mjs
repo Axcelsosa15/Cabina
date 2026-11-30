@@ -126,6 +126,14 @@ ok(await visible(p), 'con 12 registros y sin copia, la barra está visible');
 const t0 = await texto(p);
 ok(/12 registros/.test(t0) && /no están en ninguna copia/.test(t0), 'dice cuántos registros no están en ninguna copia', JSON.stringify(t0));
 ok(/No consta ninguna copia/.test(t0), 'y dice «no consta», no una antigüedad inventada');
+/* DÓNDE VIVE ES PARTE DEL CONTRATO. En flujo dentro de Inicio: una barra por
+   encima de todas las pestañas empujaba la tabla del diario fuera del fold en un
+   teléfono, y una tarjeta flotante tapaba el «Cancelar» del editor. Las dos cosas
+   medidas, las dos revertidas. Si alguien la vuelve a mover, esto se pone rojo. */
+ok(await p.evaluate(() => !!document.querySelector('.tab[data-tab="cabina"] > #backupBar')),
+   'el aviso vive en flujo dentro de Inicio: no flota encima ni empuja otras pestañas');
+ok(await p.evaluate(() => getComputedStyle(document.getElementById('backupBar')).position === 'static'),
+   'y no es fixed: nada que pueda taparle un botón a nadie');
 
 console.log('\n═══ 3 · el botón LLEVA a la copia, con la elección de capturas delante ═══');
 await p.locator('#backupBarExport').click();
@@ -141,8 +149,11 @@ await p.locator('#bkRetry').waitFor({ state: 'visible' });
 ok((await p.locator('#bkExportStatus').textContent()).includes('Error'), 'el fallo se dice dentro del diálogo, donde se ve');
 ok(await p.evaluate(k => localStorage.getItem(k), LAST) === null, 'una descarga fallida NO registra un respaldo');
 await p.keyboard.press('Escape');
+/* El aviso vive DENTRO de Inicio, así que su estado se lee ahí: en Ajustes no
+   está oculto por el recordatorio, está oculto por la pestaña. */
+await p.click('.tabbtn[data-tab="cabina"]');
 await quieto(p);
-ok(await visible(p), 'y la barra sigue ahí: no se apaga por haberlo intentado');
+ok(await visible(p), 'y la barra sigue ahí al volver a Inicio: no se apaga por haberlo intentado');
 
 console.log('\n═══ 4b · descargar apaga la barra ═══');
 await p.evaluate(() => { URL.createObjectURL = window.realObjectURL; });
@@ -156,6 +167,7 @@ ok(guardado && guardado.at && guardado.counts && guardado.counts.trades === 12,
    'el registro guardado anota la fecha Y los recuentos de ese momento', JSON.stringify(guardado.counts));
 ok((await p.locator('#bkLastBackup').textContent()).includes('descarga iniciada'), 'el rótulo de Ajustes sigue leyendo el registro nuevo');
 await p.keyboard.press('Escape');
+await p.click('.tabbtn[data-tab="cabina"]');
 await quieto(p);
 ok(!await visible(p), 'tras una descarga buena la barra desaparece');
 await ctx.close();
@@ -231,6 +243,9 @@ ok(!await visible(demo.p), 'en demo no aparece: los datos son inventados y la ex
 await demo.p.click('#demoToggle');
 await demo.p.waitForFunction(() => !document.body.classList.contains('demo'), null, { timeout: 15000 });
 await arrancada(demo.p, null);
+/* Salir recarga con el hash de Ajustes, que es donde estaba el botón: el aviso
+   vive en Inicio, así que hay que volver ahí para leerlo. */
+await demo.p.click('.tabbtn[data-tab="cabina"]');
 await quieto(demo.p);
 ok(await visible(demo.p), 'y al salir de la demo vuelve, con los registros de verdad');
 await demo.ctx.close();
