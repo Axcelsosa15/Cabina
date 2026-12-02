@@ -1,6 +1,7 @@
 # Plan · Barras OHLC como fuente de la excursión
 
-> Estado: **F0 integrada** (`engine/quant/bars.js` y sus pruebas). F1–F4, propuesta.
+> Estado: **F0 integrada** (motor) y **la mitad pura de F1** (`FUT.barras`, el lector).
+> Falta la pantalla de F1; F2–F4, propuesta.
 
 ## El problema, dicho sin adornos
 
@@ -125,10 +126,34 @@ granularidad deducida, huecos contados, corto con los extremos invertidos,
 y el contrafactual indecidible cuando stop y objetivo caben en la misma barra.
 Bundle regenerado y reincrustado en `app.js`; `capa2 §15` en verde.
 
-**F1 · Importador.** Reutiliza el mapeador del CSV de ejecuciones: tú dices qué
-columna es qué, lo ambiguo se pregunta, lo ilegible no entra y se dice por qué,
-vista previa antes de escribir, deshacer entero. Nuevo: declarar huso y
-granularidad, y confirmar el emparejamiento de símbolo.
+**F1 · Importador. LA CAPA PURA, HECHA.** `FUT.barras` —`campos`, `plan`,
+`filas`, `ventana`, `previo`— al lado de `FUT.imp` y con sus mismas reglas: tú
+dices qué columna es qué, el separador decimal y el orden de fecha se deciden
+por columna, lo ambiguo bloquea en vez de elegirse, y lo ilegible no entra y se
+dice en qué fila y por qué.
+
+Tres decisiones propias:
+
+- **El huso se declara.** `barras.mjs` lee el MISMO CSV en Nueva York y en UTC
+  y exige que una de las dos NO cuadre. Sin esa prueba, un fichero leído con el
+  huso equivocado daría un MAE creíble sacado de barras de otra hora del día,
+  sin un solo error en pantalla.
+- **El instrumento lo dice la operación, no el fichero.** Eso quita del alcance
+  la tabla de emparejamiento de símbolos que el plan original pedía, y la
+  rejilla del tick comprueba la afirmación: un fichero de otro contrato o en
+  otra escala se rechaza entero.
+- **Una operación sin hora de entrada o de salida no tiene ventana**, y se dice;
+  no se supone el cierre de la sesión ni la medianoche.
+
+38 comprobaciones en `test/barras.mjs`, incluida una que afirma que la vista
+previa **no escribe nada**. Un hueco dentro de la ventana no invalida el
+fichero —el mercado cierra— pero baja la cobertura a parcial.
+
+**Lo que falta de F1: la pantalla.** Nada llama a `FUT.barras` todavía, así que
+el panel «Ejecución» sigue contando operaciones sin MAE. Dos fronteras quedan
+declaradas como UNKNOWN en `test/compuerta.mjs`: que el MAE se pueda derivar
+desde la aplicación, y que un export de barras REAL (TradingView, bróker) se
+lea como se cree — los CSV de la prueba son sintéticos.
 
 **F2 · Relleno retroactivo.** Una pasada sobre el histórico con previa por
 operación (antes/después, y las que el fichero no cubre, con su razón). Mismo

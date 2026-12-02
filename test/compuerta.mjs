@@ -366,6 +366,12 @@ dice('humo', 'suite', 'Smoke test de producción: el payload de Pages sobre HTTP
      citar la misma suite, y el nombre de un fichero de pruebas es parte de la
      interfaz de la compuerta. */
   dice('mapeador', 'suite', 'Un CSV entra por donde se le dice, o no entra', 'index.html');
+  /* LAS BARRAS, F1 de docs/PLAN_BARRAS_EXCURSION.md. La fila existe porque el
+     fallo que vigila no deja rastro en pantalla: un fichero leído con el huso
+     equivocado produce un MAE perfectamente creíble, sacado de barras de otra
+     hora del día. `barras.mjs` lee el MISMO CSV en dos zonas y exige que una
+     de las dos NO cuadre. */
+  dice('barras', 'suite', 'Un CSV de barras se sitúa en el huso dicho, o no se sitúa', 'index.html');
   dice('emparejado', 'suite', 'Las ejecuciones se emparejan FIFO sin perder cierres parciales ni cantidades abiertas', 'importación');
   /* LA COLA DE LO IMPORTADO INCOMPLETO, fase 5 de docs/IMPORTAR.md. El
      importador llena el diario de operaciones a las que les falta el stop
@@ -462,6 +468,15 @@ fila('pages', 'El CDN de GitHub sirve el payload verificado', 'UNKNOWN',
    exactamente lo que ninguna prueba sintética puede dar. */
 fila('index.html', 'Las cifras importadas cuadran con la plataforma del bróker', 'UNKNOWN',
   'el control que docs/IMPORTAR.md pone a la fase 1 exige un .csv REAL en test/fixtures/ y la fase 0 sigue sin hacerse; los CSV de mapeador.mjs son sintéticos y prueban el mapeador, no la fidelidad al bróker');
+/* MISMA FRONTERA, OTRA PUERTA. Se dice aparte porque `barras.mjs` en verde
+   podría leerse como «ya se puede sacar el MAE de un gráfico», y hoy no: falta
+   la pantalla que lo haga, y falta un export de barras REAL con el que
+   comprobar que las columnas y el huso de un TradingView o de un bróker
+   concreto se leen como se cree. */
+fila('index.html', 'El MAE y el MFE se pueden derivar desde la aplicación', 'UNKNOWN',
+  'F0 y F1 de docs/PLAN_BARRAS_EXCURSION.md son motor y lector: QE.excursionDeBarras y FUT.barras están probados, pero ninguna pantalla los llama todavía, así que el panel «Ejecución» sigue contando operaciones sin MAE');
+fila('index.html', 'Un export de barras real se lee como se cree', 'UNKNOWN',
+  'los CSV de barras.mjs son sintéticos; que las columnas y el huso de un export concreto de TradingView o del bróker se mapeen bien exige un fichero REAL en test/fixtures/, que no existe');
 
 /* ── LA TABLA ── */
 const C = { PASS: '✅', FAIL: '❌', UNKNOWN: '—' };

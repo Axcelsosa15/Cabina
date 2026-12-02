@@ -18594,6 +18594,189 @@
               emparejarEjecuciones: impEmparejarEjecuciones, camposEjecuciones: IMP_EJEC_CAMPOS,
               previoEjecuciones: impPrevioEjecuciones };
 
+  /* ── BARRAS OHLC PARA UNA OPERACIÓN ──────────────────────────────────────
+     El MAE y el MFE de una operación salen de `QE.excursionDeBarras`, pero
+     alguien tiene que llevarle las barras. Esta capa lee un CSV de barras y
+     deriva la excursión de UNA operación: un fichero, una ventana.
+
+     Tres decisiones, y las tres son decisiones:
+
+       · EL HUSO SE DECLARA. La operación lleva hora de Nueva York; el fichero
+         puede venir en cualquier cosa, y en marzo y noviembre eso se separa
+         una hora. No se adivina: se pregunta, y `QE.instanteEnZona` se niega
+         si la hora de pared no existe en la zona dicha.
+       · EL INSTRUMENTO NO SE LEE DEL FICHERO, lo dice la operación. Quien
+         importa está afirmando «estas barras son de este instrumento», y la
+         rejilla del tick comprueba esa afirmación: un fichero de otro
+         contrato o en otra escala de precios se rechaza entero.
+       · UNA OPERACIÓN SIN HORA NO TIENE VENTANA. Sin hora de entrada o de
+         salida no hay intervalo que medir, y se dice; no se asume el cierre
+         de la sesión ni la medianoche.
+
+     Puras: entra texto, un mapeo y una operación; sale estructura. No tocan el
+     almacén ni la pantalla, así que `test/barras.mjs` las prueba sin escribir
+     nada. Lo que se expone es el lector, no el escritor. */
+
+  const BAR_CAMPOS = [
+    ["date", "Fecha",    "fecha", true, "se puede apuntar a la misma columna que la hora si viene todo junto"],
+    ["time", "Hora",     "hora",  true, "con segundos si los trae; sin hora no hay barra que situar"],
+    ["o",    "Apertura", "num",   true, ""],
+    ["h",    "Máximo",   "num",   true, ""],
+    ["l",    "Mínimo",   "num",   true, ""],
+    ["c",    "Cierre",   "num",   true, ""],
+  ];
+  const BAR_OBLIG = BAR_CAMPOS.filter(c => c[3]).map(c => c[0]);
+  const barLabel = k => { const c = BAR_CAMPOS.find(x => x[0] === k); return c ? c[1] : k; };
+
+  /* Como `csvHora`, pero sin tirar los segundos: una barra de 15 s los
+     necesita, y una de 1 min no los trae, así que no sobran nunca. */
+  function barHora(raw) {
+    const s = String(raw == null ? "" : raw).trim();
+    const m = s.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap])\.?m\.?/i) || s.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+    if (!m) return null;
+    let h = Number(m[1]); const min = Number(m[2]), seg = Number(m[3] || 0);
+    const suf = (m[4] || "").toLowerCase();
+    if (suf === "p" && h < 12) h += 12;
+    if (suf === "a" && h === 12) h = 0;
+    if (h > 23 || min > 59 || seg > 59) return null;
+    const p = n => String(n).padStart(2, "0");
+    return p(h) + ":" + p(min) + ":" + p(seg);
+  }
+
+  /* El separador decimal por columna y el orden de la fecha, con las MISMAS
+     reglas que el importador de operaciones: «no se puede saber» es una
+     respuesta, sale en `ambiguas` y bloquea hasta que alguien la decida. */
+  function barrasPlan(lectura, mapa, elegido) {
+    elegido = elegido || {};
+    const decimal = {}, ambiguas = [];
+    BAR_CAMPOS.forEach(([k, , tipo]) => {
+      if (tipo !== "num") return;
+      const i = mapa[k]; if (i == null || i < 0) return;
+      const celdas = impCol(lectura, i);
+      const auto = csvDecimal(celdas);
+      decimal[k] = elegido["dec_" + k] || auto;
+      if (!decimal[k] && impHaySep(celdas)) ambiguas.push({ campo: k, que: "dec_" + k, label: barLabel(k) });
+    });
+    let orden = "";
+    const idf = mapa.date;
+    if (idf != null && idf >= 0) {
+      const celdas = impCol(lectura, idf);
+      orden = elegido.orden || csvOrdenFecha(celdas);
+      if (!orden && impHayFecha(celdas)) ambiguas.push({ campo: "date", que: "orden", label: barLabel("date") });
+    }
+    return { decimal, orden, ambiguas };
+  }
+
+  /* Fila a fila, a instantes. Lo ilegible NO entra y se dice por qué, con el
+     número de fila que se ve al abrir el CSV en una hoja de cálculo. */
+  function barrasFilas(lectura, mapa, plan, zona) {
+    const filas = [], rechazadas = [];
+    const cel = (f, k) => { const i = mapa[k]; return i == null || i < 0 ? "" : (f[i] == null ? "" : f[i]); };
+    (lectura.filas || []).forEach((f, idx) => {
+      const n = idx + 2;
+      const fecha = csvFecha(cel(f, "date"), plan.orden);
+      if (!fecha) { rechazadas.push({ n, razon: "la fecha no se puede leer" }); return; }
+      const hora = barHora(cel(f, "time"));
+      if (!hora) { rechazadas.push({ n, razon: "la hora no se puede leer" }); return; }
+      const inst = QE.instanteEnZona(fecha, hora, zona);
+      if (!inst.ok) { rechazadas.push({ n, razon: inst.error.message }); return; }
+      const vals = {};
+      let mal = null;
+      for (const k of ["o", "h", "l", "c"]) {
+        const v = csvNumero(cel(f, k), plan.decimal[k]);
+        if (v == null) { mal = barLabel(k).toLowerCase() + " no se puede leer"; break; }
+        vals[k] = v;
+      }
+      if (mal) { rechazadas.push({ n, razon: mal }); return; }
+      filas.push({ ts: inst.value.ms, o: vals.o, h: vals.h, l: vals.l, c: vals.c, _n: n });
+    });
+    return { filas, rechazadas };
+  }
+
+  /* La ventana de la operación, en instantes. Entrada y salida son hora de
+     Nueva York, como todo lo que escribe la app (`etNow`). */
+  const BAR_ZONA_OP = "America/New_York";
+  function barrasVentana(t) {
+    const o = t || {};
+    if (!o.date || !o.time) return { err: "Esta operación no trae hora de entrada. Sin ella no hay ventana que medir, y no se va a suponer una." };
+    if (!o.exitTime) return { err: "Esta operación no trae hora de salida. Sin ella no hay ventana que medir, y no se va a suponer una." };
+    const a = QE.instanteEnZona(o.date, o.time, BAR_ZONA_OP);
+    if (!a.ok) return { err: "La hora de entrada no se puede situar: " + a.error.message };
+    const b = QE.instanteEnZona(o.exitDate || o.date, o.exitTime, BAR_ZONA_OP);
+    if (!b.ok) return { err: "La hora de salida no se puede situar: " + b.error.message };
+    if (b.value.ms < a.value.ms) return { err: "La salida es anterior a la entrada: revisa las horas de la operación antes de importar barras." };
+    return { desdeMs: a.value.ms, hastaMs: b.value.ms };
+  }
+
+  /* La vista previa completa: qué se leyó, qué se rechazó, qué excursión sale,
+     y si eso choca con un MAE/MFE escrito a mano. No escribe nada. */
+  function barrasPrevio(t, lectura, mapa, elegido, opciones) {
+    const cfg = Object.assign({ zona: "America/New_York", granularidadSeg: null }, opciones || {});
+    const faltan = BAR_OBLIG.filter(k => mapa[k] == null || mapa[k] < 0).map(barLabel);
+    const plan = barrasPlan(lectura, mapa, elegido);
+    const out = {
+      plan, faltan, ambiguas: plan.ambiguas, zona: cfg.zona,
+      leidas: 0, rechazadas: [], normaliza: null, barras: null,
+      ventana: null, excursion: null, conflicto: null,
+      listo: false, razon: null,
+    };
+    if (faltan.length) { out.razon = "Falta decir qué columna es " + faltan.join(", ") + "."; return out; }
+    if (plan.ambiguas.length) { out.razon = "Hay " + plu(plan.ambiguas.length, "decisión", "decisiones") + " que el fichero no resuelve: decídela antes de seguir."; return out; }
+
+    const v = barrasVentana(t);
+    if (v.err) { out.razon = v.err; return out; }
+    out.ventana = { desdeMs: v.desdeMs, hastaMs: v.hastaMs };
+
+    const leido = barrasFilas(lectura, mapa, plan, cfg.zona);
+    out.leidas = leido.filas.length;
+    out.rechazadas = leido.rechazadas;
+    if (!leido.filas.length) { out.razon = "Ninguna fila del fichero se pudo leer como barra."; return out; }
+
+    const norm = QE.normalizarBarras(leido.filas, { simbolo: t.instrument, granularidadSeg: cfg.granularidadSeg });
+    if (!norm.ok) {
+      out.normaliza = { ok: false, code: norm.error.code, message: norm.error.message, detail: norm.error.detail };
+      out.razon = norm.error.message;
+      return out;
+    }
+    out.normaliza = { ok: true, granularidadSeg: norm.value.granularidadSeg,
+                      granularidadDeducida: norm.value.granularidadDeducida,
+                      tickSize: norm.value.tickSize, huecos: norm.value.huecos,
+                      avisos: norm.warnings.slice() };
+    out.barras = norm.value;
+
+    const ex = QE.excursionDeBarras({
+      simbolo: t.instrument, direccion: t.direction, entrada: Number(t.entry),
+      stop: t.stop == null || t.stop === "" ? null : Number(t.stop),
+      salida: t.exit == null || t.exit === "" ? null : Number(t.exit),
+      desdeMs: v.desdeMs, hastaMs: v.hastaMs,
+    }, norm.value);
+    if (!ex.ok) { out.razon = ex.error.message; return out; }
+    out.excursion = ex.value;
+
+    if (ex.value.maePrecio == null && ex.value.mfePrecio == null) {
+      out.razon = ex.value.razon || "El fichero no cubre el intervalo de esta operación.";
+      return out;
+    }
+
+    /* Lo escrito a mano no se pisa: si no coincide, se enseñan los dos y
+       elige quien importa. Misma gramática que un conflicto entre dispositivos. */
+    const manMae = t.mae == null || t.mae === "" ? null : Number(t.mae);
+    const manMfe = t.mfe == null || t.mfe === "" ? null : Number(t.mfe);
+    const dif = (a, b) => a != null && b != null && Math.abs(a - b) > 1e-9;
+    if (dif(manMae, ex.value.maePrecio) || dif(manMfe, ex.value.mfePrecio)) {
+      out.conflicto = {
+        manual: { mae: manMae, mfe: manMfe },
+        derivado: { mae: ex.value.maePrecio, mfe: ex.value.mfePrecio },
+      };
+    }
+    out.listo = true;
+    return out;
+  }
+
+  FUT.barras = { campos: BAR_CAMPOS, obligatorios: BAR_OBLIG, zonaOperacion: BAR_ZONA_OP,
+                 hora: barHora, plan: barrasPlan, filas: barrasFilas,
+                 ventana: barrasVentana, previo: barrasPrevio };
+
   /* ── LA PANTALLA ──────────────────────────────────────────────────────────
      Tres decisiones que son decisiones, no detalles:
 
