@@ -36,7 +36,7 @@ Postgres local; el estado actual del proyecto Supabase real queda explícitament
 | **Playbook, tesis, ideas** | setups con condiciones y capturas, una tesis por jugada |
 | **Registro rápido** | `NQ L +185` y guardar; lo que no se sabe se queda vacío, no se inventa |
 | **Importar un CSV** | del bróker, con **tú** diciendo qué columna es qué: no se adivina la cabecera de nadie. Lo ambiguo se pregunta, lo ilegible no entra y se dice por qué, nada se escribe antes de la vista previa, y se deshace entero |
-| **Respaldo** | JSON descargable con recuento y huella, con las capturas dentro si se quiere; importación con vista previa que dice si la copia llegó entera |
+| **Respaldo** | JSON descargable con recuento, huella y **firma post-cuántica** —ML-DSA-65, FIPS 204—, con las capturas dentro si se quiere; importación con vista previa que dice si la copia llegó entera **y si alguien cambió algo después de firmarla**. La huella sola no podía: quien edita el fichero la recalcula. La firma no, porque la llave privada no sale de tu navegador. Y no bloquea: lo que no cuadre se enseña antes de confirmar, nunca en lugar de importar. [docs/FIRMA_PQC.md](docs/FIRMA_PQC.md) |
 | **Idioma** | botón **EN/ES**: el español es la fuente y vive en el markup, el inglés es una capa de 246 cadenas del cromo. Un nodo sólo se traduce si su texto está literalmente en el diccionario, así que ningún dato tuyo puede reescribirse; la ausencia de preferencia significa «no elegido», no «español» |
 | **Sin conexión** | se instala en el teléfono y en el escritorio, y **abre sin red**: el casco —la página, el manifiesto y los iconos— se guarda en la primera visita. Con cuenta, lo que escribas sin red entra en una cola por usuario guardada en ese dispositivo (IndexedDB) y se envía al volver, condicionado a la versión que leíste: si el documento cambió entretanto se levanta un conflicto, no se pisa. La barra dice cuántos cambios esperan; en modo privado la cola vive sólo en memoria y también lo dice (`test/cola.mjs`). El código va primero a la red siempre: una copia en caché que ganara dejaría operando con reglas viejas |
 | **Dos dispositivos** | cada documento lleva versión: el que escribe tarde ve un conflicto con las dos versiones delante, y elige. Nunca se pisa en silencio |
@@ -60,6 +60,7 @@ no por un correo publicado.
 | [docs/METRICAS.md](docs/METRICAS.md) | cada fórmula de Métricas / Edge |
 | [docs/MULTIUSUARIO.md](docs/MULTIUSUARIO.md) | cuentas, sesiones y aislamiento |
 | [docs/ERRORES.md](docs/ERRORES.md) | las cuatro categorías de error |
+| [docs/FIRMA_PQC.md](docs/FIRMA_PQC.md) | la firma post-cuántica del respaldo: qué prueba, qué no, y qué sigue estando fuera |
 | [docs/LANZAMIENTO.md](docs/LANZAMIENTO.md) | lo que falta decidir para abrirlo al público |
 | [docs/AUTOMATIZAR.md](docs/AUTOMATIZAR.md) | qué automatizar y qué no, con las puertas que están cerradas y por qué |
 | [PROTOCOLOS.md](PROTOCOLOS.md) | procedimientos de trabajo, y el fallo que produjo cada uno |

@@ -64,9 +64,17 @@ entrada de usuario hasta el fallo.</p>
       proyecto Supabase, y las imágenes sólo pueden ser <code>data:</code> o
       <code>blob:</code>. Un respaldo ajeno no puede convertir tu navegador en
       una baliza que avise a nadie de que lo abriste.</li>
-  <li><strong>Cero código de terceros</strong>: no hay una sola etiqueta
-      <code>&lt;script src&gt;</code>. No hay CDN del que depender, así que no hay
-      una cadena de suministro que comprometer.</li>
+  <li><strong>Cero código de terceros</strong>: todas las etiquetas
+      <code>&lt;script src&gt;</code> de la página apuntan al propio sitio con una
+      ruta relativa. No hay CDN del que depender, así que no hay una cadena de
+      suministro que comprometer.</li>
+  <li><strong>El respaldo va firmado</strong> con ML-DSA-65 (FIPS 204), una firma
+      post-cuántica cuya llave privada se queda en el IndexedDB de tu navegador y
+      no se puede exportar. Cambiar un número del fichero rompe la firma, y la
+      vista previa lo dice antes de importarlo. Lo que esto <em>no</em> hace:
+      cifrar nada —el respaldo es JSON legible—, ni cambiar el TLS ni el token de
+      la cuenta, que no se deciden en esta página. Una firma válida de una llave
+      que no conoces no prueba de quién viene, y se dice así.</li>
   <li><strong>Aislamiento en la base</strong>, no en la pantalla: RLS forzada en
       la tabla y en el bucket.</li>
   <li><strong>Sólo la clave pública</strong> del proyecto está en la página; la

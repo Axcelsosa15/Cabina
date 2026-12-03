@@ -18550,7 +18550,15 @@
      dependería del orden en que el navegador recorrió un objeto, que no es una
      propiedad del contenido. Los sellos se excluyen: una huella no puede
      incluirse a sí misma. */
-  const BK_SELLOS = ["checksum", "counts"];
+  /* `firma` entra en esta lista por la misma razón que las otras dos: el
+     checksum no puede cubrir un campo que se calcula DESPUÉS de él. La relación
+     entre los tres sellos es deliberada y va en un solo sentido —
+       checksum  cubre  los datos                (no a sí mismo, no a counts, no a firma)
+       firma     cubre  los datos + checksum + counts  (todo menos a sí misma)
+     — así que la firma avala también el checksum: cambiar un número y recalcular
+     el FNV para que cuadre rompe la firma, que es exactamente el agujero que la
+     firma existe para cerrar. */
+  const BK_SELLOS = ["checksum", "counts", "firma"];
   function bkCanon(v) {
     if (Array.isArray(v)) return "[" + v.map(bkCanon).join(",") + "]";
     if (v && typeof v === "object") {
@@ -18635,7 +18643,62 @@
     /* Los sellos SE PONEN AL FINAL, cuando el paquete ya está completo: una
        huella calculada antes de meter las capturas describiría otro fichero. */
     Object.assign(b, bkSellos(b));
+    /* Y LA FIRMA DESPUÉS DE LOS SELLOS, por lo que dice BK_SELLOS: firma el
+       paquete entero, checksum y counts incluidos. Si no se puede firmar
+       —navegador sin ML-DSA, página abierta como fichero suelto, IndexedDB
+       cerrado— el respaldo sale IGUAL y sin el campo. Un diario sin firmar se
+       recupera; uno que no se pudo descargar porque falló el sello, no. */
+    const fir = await bkFirma(b);
+    if (fir) b.firma = fir;
     return b;
+  }
+  /* El mensaje que se firma y que se verifica: el JSON canónico del paquete sin
+     el campo `firma`. Una sola función para los dos lados — si el exportador y
+     el importador canonicalizaran por caminos distintos, toda firma válida se
+     leería como rota y nadie sabría por qué. */
+  function bkMensajeFirma(o) {
+    const sinFirma = {};
+    Object.keys(o || {}).forEach(k => { if (k !== "firma") sinFirma[k] = o[k]; });
+    return bkCanon(sinFirma);
+  }
+  function bkPQC() { return (typeof window !== "undefined" && window.CabinaPQC) || null; }
+  async function bkFirma(b) {
+    const pqc = bkPQC();
+    if (!pqc) return null;
+    try { return await pqc.firma(bkMensajeFirma(b)); } catch (e) { return null; }
+  }
+  /* Lo que se le cuenta a quien acaba de descargar la copia. Cuando NO hay
+     firma se dice por qué en vez de callarlo: un silencio se lee como «salió
+     firmada» y no lo estaría. */
+  async function bkFirmaNota(b) {
+    const pqc = bkPQC();
+    const en = idioma() === "en";
+    if (b && b.firma && b.firma.pub) {
+      let h = null;
+      try { h = pqc ? await pqc.huellaDe(b.firma.pub) : null; } catch (e) { h = null; }
+      return en
+        ? ` Signed with your ${b.firma.alg} key${h ? " " + h : ""}: editing a number in this file breaks the signature.`
+        : ` Firmado con tu llave ${b.firma.alg}${h ? " " + h : ""}: cambiar un número de este archivo rompe la firma.`;
+    }
+    if (!pqc) return en ? " NOT signed: the signing module did not load." : " SIN firmar: el módulo de firma no cargó.";
+    let hay = false;
+    try { hay = await pqc.disponible(pqc.ALG); } catch (e) { hay = false; }
+    return hay
+      ? (en ? " NOT signed: the key could not be created in this browser." : " SIN firmar: no se pudo crear la llave en este navegador.")
+      : (en ? ` NOT signed: this browser has no ${pqc.ALG}. The copy is valid; it just carries no signature.` : ` SIN firmar: este navegador no trae ${pqc.ALG}. La copia es válida, sólo que no lleva firma.`);
+  }
+  /* Nunca rechaza: su resultado se queda colgado en el paquete y una promesa
+     rechazada sin dueño ensuciaría la consola de quien sólo abrió la vista
+     previa. Sin el módulo, la respuesta es «no se puede comprobar», que es la
+     verdad y no un verde. */
+  function bkVerificaFirma(raw) {
+    const pqc = bkPQC();
+    if (!raw || typeof raw !== "object") return Promise.resolve({ estado: "sin_firma" });
+    if (raw.firma == null) return Promise.resolve({ estado: "sin_firma" });
+    if (!pqc) return Promise.resolve({ estado: "no_disponible" });
+    let msg;
+    try { msg = bkMensajeFirma(raw); } catch (e) { return Promise.resolve({ estado: "malformada" }); }
+    return pqc.verifica(msg, raw.firma).catch(() => ({ estado: "malformada" }));
   }
   /* Las capturas no viven dentro del dato: están en el bucket de tu cuenta. Para que viajen hay que meterlas dentro como
      data URI; si no, la copia llega con las operaciones pero sin los gráficos. */
@@ -18733,7 +18796,12 @@
         try { localStorage.setItem(bkLastKey(), new Date().toISOString()); } catch (_) { /* Download completed; the date is optional local metadata. */ }
         renderBackup();
       }
-      bkSay(`Archivo ${how} · ${bkSize(txt)} · ${st.text}.` + (withImgs ? ` ${plu(st.inlined, "captura va dentro", "capturas van dentro")}${perdidas ? `, ${plu(perdidas, "no se pudo leer", "no se pudieron leer")}. Copia incompleta: reintenta para incluirlas` : ""}.` : st.images ? ` ${plu(st.images, "captura se queda", "capturas se quedan")} en esta cabina.` : ""), !!perdidas);
+      /* Que el archivo salió firmado —o que NO salió firmado— se dice aquí, en
+         el mismo renglón que su tamaño. Un sello que sólo se ve al reimportar
+         no informa a quien está guardando la copia, que es quien tiene que
+         saber qué se lleva. */
+      const firmaNota = await bkFirmaNota(b);
+      bkSay(`Archivo ${how} · ${bkSize(txt)} · ${st.text}.` + (withImgs ? ` ${plu(st.inlined, "captura va dentro", "capturas van dentro")}${perdidas ? `, ${plu(perdidas, "no se pudo leer", "no se pudieron leer")}. Copia incompleta: reintenta para incluirlas` : ""}.` : st.images ? ` ${plu(st.images, "captura se queda", "capturas se quedan")} en esta cabina.` : "") + firmaNota, !!perdidas);
     } catch (err) { bkSay("Error: " + bkDownloadErr(err), true); $("bkRetry").hidden = false; }
     bkExporting = false; btn.disabled = false; btn.textContent = $("bkRetry").hidden ? "Descargar copia" : "Reintentar";
   });
@@ -18746,7 +18814,11 @@
       const st = bundleStats(b);
       let copiado = false;
       try { await navigator.clipboard.writeText(txt); copiado = true; } catch { copiado = false; }
-      bkSay(`${copiado ? "Copiado al portapapeles" : "Copia el texto del cuadro"} · ${bkSize(txt)} · ${st.text}.`);
+      /* «Ver el texto» produce EXACTAMENTE el mismo fichero que «Descargar
+         copia», firma incluida, así que tiene que decir lo mismo sobre ella.
+         Lo decía sólo el botón de descargar, y quien copia al portapapeles se
+         llevaba un fichero firmado sin saberlo. */
+      bkSay(`${copiado ? "Copiado al portapapeles" : "Copia el texto del cuadro"} · ${bkSize(txt)} · ${st.text}.` + await bkFirmaNota(b));
       openEditor({ title: "Copia de Cabina · " + bkName(), fields: [{ key: "j", label: copiado ? "Ya está en el portapapeles. Pégalo donde quieras guardarlo." : "Selecciona todo y cópialo", type: "textarea", w: 6, rows: 14 }], values: { j: txt }, onSave: () => { } });
     } catch (err) {
       bkSay(err && err.code === "backup_source_unavailable"
@@ -18892,6 +18964,12 @@
     /* Los sellos se comprueban AQUÍ, antes de que el paquete llegue a la vista
        previa, para que lo que falte se vea antes de teclear IMPORTAR. */
     b.integridad = bkVerifica(raw, b);
+    /* La firma se comprueba sobre `raw` —el JSON tal como llegó— y no sobre `b`,
+       por lo mismo que el checksum: `bkMap` repara y descarta registros, así que
+       el paquete reconstruido ya no es el fichero que se firmó. Va como PROMESA
+       porque verificar ML-DSA es asíncrono y `bkParse` es síncrono: lo espera
+       `bkConfirmImport`, que es quien pinta la vista previa. */
+    b.firmaPendiente = bkVerificaFirma(raw);
     const st = bundleStats(b);
     if (!st.parts.length && !b.settings) return { err: "La copia está vacía: no trae nada que importar." };
     return { bundle: b, stats: st };
@@ -18933,11 +19011,18 @@
   function demoImportMessage() { return dp("Sal de la demo para importar una copia. Tus registros reales no se modificaron.", "Leave the demo before importing a backup. Your real records were not changed."); }
   function blockDemoImport() { if (!state.demo) return false; bkSay(demoImportMessage(), true); return true; }
   function bkMode() { const r = document.querySelector('input[name="bkmode"]:checked'); return r ? r.value : "replace"; }
-  function bkConfirmImport(txt, nombre) {
+  async function bkConfirmImport(txt, nombre) {
     if (blockDemoImport()) return;
     const r = bkParse(txt);
     if (r.csv) { bkDerivaCsv(bkLimpia(txt), nombre); return; }
     if (r.err) { bkSay(r.err, true); return; }
+    /* Se ESPERA la firma antes de abrir la vista previa, no después: el panel
+       existe para que todo lo que se sabe del archivo esté delante ANTES de
+       teclear IMPORTAR. Una línea que apareciera un segundo más tarde, o
+       después de confirmar, no serviría para decidir. */
+    bkSay("Comprobando la firma…");
+    let firma = { estado: "sin_firma" };
+    try { firma = (await r.bundle.firmaPendiente) || firma; } catch (e) { firma = { estado: "malformada" }; }
     const modo = state.nube ? "merge" : bkMode();
     const cuando = r.bundle.exportedAt ? dmy(String(r.bundle.exportedAt).slice(0, 10)) : "fecha desconocida";
     const inte = r.bundle.integridad || { estado: "sin_sellos" };
@@ -18949,6 +19034,10 @@
           + ((inte.faltan && inte.faltan.length) ? inte.faltan.join("; ") + ". Puede estar truncada: lo que falte NO se importará porque no está en el archivo."
              : "La huella no coincide: o se editó a mano, o se dañó al copiarla.")
           + " Se puede importar igual —es tu única copia y bloquearla sería peor— pero mira el recuento de arriba antes de confirmar.";
+    /* La frase de la firma la redacta el módulo, no esta función: el estado y su
+       texto tienen que salir del mismo sitio o un día dirán cosas distintas. */
+    const pqc = bkPQC();
+    const firmaTxt = pqc ? pqc.explica(firma, idioma() === "en") : "";
     const aviso = state.nube
       ? "Se escribe encima por id en " + baseDe() + ". No se borra nada que no venga en la copia."
       : modo === "replace"
@@ -18964,7 +19053,7 @@
       ],
       /* El estado de los sellos va en su propia línea y en mayúsculas cuando no
          cuadra: dentro de la lista de avisos se lee como un detalle más. */
-      values: { resumen: `Exportada el ${cuando} desde ${r.bundle.source || "una cabina"}.\n${r.stats.text}.\n${r.stats.images ? plu(r.stats.images, "captura", "capturas") + (r.stats.inlined ? `, ${r.stats.inlined} dentro del archivo` : ", ninguna dentro del archivo (se verán rotas)") + "." : "Sin capturas."}\n${sello}\n\n${aviso}` },
+      values: { resumen: `Exportada el ${cuando} desde ${r.bundle.source || "una cabina"}.\n${r.stats.text}.\n${r.stats.images ? plu(r.stats.images, "captura", "capturas") + (r.stats.inlined ? `, ${r.stats.inlined} dentro del archivo` : ", ninguna dentro del archivo (se verán rotas)") + "." : "Sin capturas."}\n${sello}${firmaTxt ? "\n" + firmaTxt : ""}\n\n${aviso}` },
       validate: v => (String(v.ok || "").trim().toUpperCase() === "IMPORTAR" ? null : "Escribe IMPORTAR para confirmar"),
       onSave: async () => {
         confirmed = true; bkSay("Importando…");
@@ -18978,7 +19067,15 @@
     const summary = document.getElementById('ef_resumen');
     if (summary) { summary.readOnly = true; summary.setAttribute("aria-label", "Contenido y advertencias de la copia"); }
     const warning = document.createElement("p"); warning.className = "settings-alert";
-    warning.textContent = aviso + (inte.estado === "no_cuadra" ? " Atención: la copia está incompleta o alterada; revisa su integridad en el resumen." : ""); warning.id = "bkImportWarning";
+    warning.textContent = aviso
+      + (inte.estado === "no_cuadra" ? " Atención: la copia está incompleta o alterada; revisa su integridad en el resumen." : "")
+      /* Una firma ROTA sube al aviso en rojo; una `ajena` NO. La diferencia no
+         es de grado: «rota» dice que el contenido cambió después de firmarse, y
+         «ajena» sólo dice que la llave no la conoces, lo cual es lo normal al
+         restaurar en un navegador nuevo. Pintar las dos de rojo enseñaría a la
+         persona a ignorar el rojo. */
+      + (firma.estado === "rota" ? " Atención: la firma post-cuántica NO cuadra; el contenido cambió después de firmarse." : "");
+    warning.id = "bkImportWarning";
     $("edFields").prepend(warning);
     const sv = $("edSave"); sv.textContent = "Importar";
     const obs = new MutationObserver(() => { if (!ov.classList.contains("open")) { sv.textContent = "Guardar"; if (!confirmed) bkSay("Importación cancelada. No se modificaron datos."); obs.disconnect(); } });
