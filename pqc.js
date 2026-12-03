@@ -273,11 +273,16 @@
     const lista = await confiables();
     const conocida = lista.find(k => k && k.pub === fir.pub);
     const yo = await leeReg(PROPIA);
+    /* `pub` VIAJA EN EL RESULTADO. La huella de 4 bytes sirve para que un humano
+       compare dos llaves de un vistazo; NO sirve para identificar una llave en
+       `confia` ni en `olvida`, porque son 32 bits y dos llaves distintas pueden
+       compartirlos. Quien ofrezca «confiar en esta llave» necesita la llave, no
+       su resumen, o acabaría confiando en otra. */
     if (conocida) {
-      return { estado: 'propia', alg, huella, etiqueta: conocida.etiqueta,
+      return { estado: 'propia', alg, huella, pub: fir.pub, etiqueta: conocida.etiqueta,
         estaCabina: !!(yo && yo.pub === fir.pub), firmadoEn: fir.firmadoEn || null };
     }
-    return { estado: 'ajena', alg, huella, firmadoEn: fir.firmadoEn || null };
+    return { estado: 'ajena', alg, huella, pub: fir.pub, firmadoEn: fir.firmadoEn || null };
   }
 
   /* El texto que ve la persona, junto al del checksum y nunca en su lugar.

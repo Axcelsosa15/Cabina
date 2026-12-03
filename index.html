@@ -6052,6 +6052,17 @@ html[data-cabina-visual-theme] .view-prefs-item input{accent-color:var(--accent)
     <p class="settings-status" id="bkNote" role="status" aria-live="polite"></p>
     <button type="button" class="btn ghost" id="bkRetry" hidden>Reintentar exportación</button>
     <details class="settings-details"><summary>Opciones de respaldo</summary><div class="settings-inline-actions"><button type="button" class="btn ghost" id="bkShow">Ver el texto</button><button type="button" class="btn ghost" id="bkPaste">Pegar el texto</button></div></details>
+    <!-- El <div> no es decorativo: las pruebas abren «Opciones de respaldo» con
+         «#panelDatos > .settings-details:not([open])», y ese selector promete que
+         hay UN solo details suelto en este panel. Si este cuelga directo de la
+         sección, el selector encuentra dos y cuatro suites se caen. -->
+    <div>
+      <details class="settings-details" id="pqcPanel"><summary>Firma de los respaldos</summary>
+        <p class="settings-meta" id="pqcPropia">Comprobando…</p>
+        <div id="pqcLista"></div>
+        <p class="settings-status" id="pqcNote" role="status" aria-live="polite"></p>
+      </details>
+    </div>
     <input type="file" id="bkFile" accept="application/json,.json,text/csv,.csv,.txt" hidden aria-hidden="true">
   </section>
   <section id="panelActualizacion" style="margin-top:32px">

@@ -185,11 +185,14 @@ el diario—. No está hecho y no está prometido.
 
 ## Qué queda pendiente
 
-- **Pantalla de llaves.** Hoy no hay UI para ver la huella de tu llave, nombrar
-  una llave ajena como confiable, o olvidarla: `CabinaPQC.confia` y
-  `CabinaPQC.olvida` existen y están probadas, pero sólo se llaman desde el
-  código. Mientras no exista, restaurar en un navegador nuevo se queda en `ajena`
-  para siempre, que es honesto pero menos útil de lo que podría ser.
+- **Nombrar una llave sin importar nada.** La pantalla de llaves ya existe
+  (Datos → «Firma de los respaldos»): dice la huella de tu llave, lista las
+  confiables y deja olvidar cualquiera. Y al importar un respaldo firmado por una
+  llave que no conoces, el diálogo ofrece un campo opcional: escribes `CONFIAR` y
+  esa llave entra a tus confiables, así que `ajena` ya no es un callejón sin
+  salida. Lo que no hay es forma de añadir una llave *suelta*, sin un respaldo
+  suyo delante: pegar 1952 bytes a mano no es una interfaz, y la única manera
+  honesta sería leerla de un respaldo que ya tienes.
 - **Confiables entre dispositivos.** Viven en el IndexedDB de cada navegador y no
   viajan con la cuenta. Meterlos en `settings` los sincronizaría, con el cuidado
   de que una lista que llega *dentro* de un respaldo no puede avalarse a sí misma.

@@ -259,6 +259,146 @@ ok(fuga.firma === 3309, 'pero sigue firmando: está cerrada, no inútil', String
 ok(Array.isArray(fuga.usos) && fuga.usos.length === 1 && fuga.usos[0] === 'sign', 'y sólo puede firmar', (fuga.usos || []).join(','));
 await c9.close();
 
+console.log('\n═══ 11 · el panel de llaves dice la verdad, antes y después ═══');
+/* Se mide en ESTE orden a propósito: una cabina recién abierta NO tiene llave,
+   porque `identidad()` no se llama por abrir un panel —crear una llave sólo por
+   mirar sería crear una identidad que nadie pidió—. Nace al firmar. */
+const { ctx: c11, p: p11 } = await pagina();
+await alPanel(p11);
+async function panelLlaves(p) {
+  /* El `toggle` se despacha SIEMPRE, no sólo al abrir. La primera version lo
+     tenia dentro del `if (!d.open)`, asi que la segunda consulta —con el panel
+     ya abierto— leia el pintado viejo y la prueba acusaba a la app de no
+     enterarse de su propia llave. El fallo era del instrumento; el de la app
+     que destapo —que «Ver el texto» firmaba sin repintar— sí era real. */
+  await p.evaluate(() => {
+    const d = document.getElementById('pqcPanel');
+    if (!d) return;
+    d.open = true;
+    d.dispatchEvent(new Event('toggle'));
+  });
+  await p.waitForTimeout(1400);
+  return p.evaluate(() => ({
+    propia: (document.getElementById('pqcPropia') || {}).textContent || '',
+    lista: (document.getElementById('pqcLista') || {}).textContent || '',
+    botones: Array.from(document.querySelectorAll('[data-pqc-olvidar]')).length,
+    nota: (document.getElementById('pqcNote') || {}).textContent || '',
+  }));
+}
+const l11a = await panelLlaves(p11);
+ok(/[Tt]odavía no hay llave/.test(l11a.propia), 'antes de firmar: no hay llave, y abrir el panel NO la crea', l11a.propia.slice(0, 110));
+ok(l11a.botones === 0, 'y ninguna llave ajena de confianza', String(l11a.botones));
+const txt11 = await exporta(p11);
+await alPanel(p11);
+const l11b = await panelLlaves(p11);
+ok(/Esta cabina firma con ML-DSA-65/.test(l11b.propia), 'después de firmar: la llave existe y se nombra con su huella', l11b.propia.slice(0, 130));
+ok(/no se puede exportar/.test(l11b.propia), 'y se dice que la privada no sale de aquí', l11b.propia.slice(-90));
+
+console.log('\n═══ 12 · CONFIAR convierte una llave AJENA en conocida ═══');
+/* La llave de `txt11` la creó la cabina c11. Esta es OTRA cabina, así que para
+   ella es ajena — el caso de restaurar en un navegador nuevo. */
+const { ctx: c12, p: p12 } = await pagina();
+async function campos(p, json) {
+  await alPanel(p);
+  await p.click('#bkPaste'); await p.waitForTimeout(600);
+  await p.fill('#edFields textarea', json); await p.waitForTimeout(250);
+  await p.click('#edSave'); await p.waitForTimeout(2600);
+  return p.evaluate(() => ({
+    etiquetas: Array.from(document.querySelectorAll('#edFields label')).map(l => l.textContent.replace(/\s+/g, ' ').trim()),
+    hayConfiar: !!document.getElementById('ef_confiar'),
+    resumen: (() => { const t = document.querySelector('#ef_resumen'); return t ? t.value.replace(/\s+/g, ' ').trim() : ''; })(),
+  }));
+}
+const f12 = await campos(p12, txt11);
+ok(/de una llave que nunca has visto/.test(f12.resumen), 'para esta cabina la llave es ajena', (f12.resumen.match(/Firma:[^]*?escribió\./) || [''])[0].slice(0, 150));
+ok(f12.hayConfiar, 'y se OFRECE confiar en ella', f12.etiquetas.filter(t => /CONFIAR/.test(t)).join(' | '));
+ok(f12.etiquetas.some(t => /es tuya/.test(t)), 'con el juicio en manos de la persona: «si la llave … es tuya»', f12.etiquetas.find(t => /es tuya/.test(t)) || '');
+ok(f12.etiquetas.some(t => /Opcional/.test(t)), 'y marcado OPCIONAL: dejarlo vacío importa sin confiar en nada');
+/* Se confía Y se importa, que es el camino real. */
+await p12.fill('#ef_confiar', 'CONFIAR');
+await p12.fill('#ef_ok', 'IMPORTAR');
+/* La espera de la recarga se ARMA ANTES del clic. `applyBundle` llama a
+   `location.reload()` a los 1200 ms, y sin esto la siguiente consulta arrancaba
+   mientras la pagina se iba: el editor desaparecia a mitad y la prueba moria por
+   timeout en vez de por una asercion. */
+const recarga12 = p12.waitForEvent('load', { timeout: 25000 }).catch(() => null);
+await p12.click('#edSave');
+await p12.waitForTimeout(800);
+const dicho12 = await p12.evaluate(() => (document.getElementById('bkNote') || {}).textContent || '');
+ok(/añadida a tus confiables/.test(dicho12), 'la cabina lo dice en el mensaje FINAL, no en un destello que tape «Importando…»', dicho12.slice(0, 150));
+ok(/Importado:/.test(dicho12), 'junto a lo que se escribió, en el mismo renglón', dicho12.slice(0, 150));
+/* Y tras la recarga que sigue a una importación, la confianza SIGUE: vive en
+   IndexedDB, no en los datos importados. */
+await recarga12;
+await p12.waitForFunction(() => typeof window.FUT !== 'undefined', null, { timeout: 25000 });
+await quieto(p12, 60, 2500);
+const f12b = await campos(p12, txt11);
+ok(/Firma: válida, de llave de un respaldo importado/.test(f12b.resumen), 'y el MISMO respaldo ya se lee como de una llave conocida', (f12b.resumen.match(/Firma:[^]*?\./) || [''])[0].slice(0, 150));
+ok(!f12b.hayConfiar, 'así que ya no se ofrece confiar otra vez');
+ok(!/NO prueba quién lo escribió/.test(f12b.resumen), 'y se deja de advertir de una autoría sin probar');
+await p12.keyboard.press('Escape'); await p12.waitForTimeout(400);
+
+console.log('\n═══ 13 · CONFIAR NO se ofrece sobre una firma que no cuadra ═══');
+/* LA ASERCIÓN DE SEGURIDAD DEL PANEL. Confiar en la llave de un fichero
+   manipulado no arreglaría la firma y haría creer que sí. Si un día alguien
+   «simplifica» la condición a «hay firma», esta prueba se pone roja. */
+const forjada13 = JSON.parse(txt11);
+forjada13.trades.t1.exit = 99999;
+forjada13.checksum = checksumDe(forjada13);
+const f13 = await campos(p12, JSON.stringify(forjada13));
+ok(/FIRMA POST-CUÁNTICA NO CUADRA/.test(f13.resumen), 'la firma sale rota', (f13.resumen.match(/ATENCIÓN[^]*?avalado\./) || [''])[0].slice(0, 130));
+ok(!f13.hayConfiar, 'y NO hay forma de confiar en su llave desde aquí', f13.etiquetas.join(' | ').slice(0, 120));
+await p12.keyboard.press('Escape'); await p12.waitForTimeout(400);
+const sinFirma13 = JSON.parse(txt11); delete sinFirma13.firma; sinFirma13.checksum = checksumDe(sinFirma13);
+const f13b = await campos(p12, JSON.stringify(sinFirma13));
+ok(!f13b.hayConfiar, 'ni sobre una copia sin firma, donde no hay llave que comprobar');
+await p12.keyboard.press('Escape'); await p12.waitForTimeout(400);
+
+console.log('\n═══ 14 · OLVIDAR una llave la devuelve a ajena ═══');
+/* LEE SIN REPINTAR, y la distincion importa. `panelLlaves` fuerza un repintado,
+   y un repintado SUSTITUYE los botones de la lista: entre las dos pulsaciones
+   de `armed` se llevaba por delante el boton armado, asi que la segunda
+   pulsacion armaba uno nuevo y la llave no se olvidaba nunca. La prueba estaba
+   destruyendo el estado que iba a medir. */
+const cuenta = p => p.evaluate(() => ({
+  botones: Array.from(document.querySelectorAll('[data-pqc-olvidar]')).length,
+  lista: (document.getElementById('pqcLista') || {}).textContent || '',
+  nota: (document.getElementById('pqcNote') || {}).textContent || '',
+}));
+const l14a = await panelLlaves(p12);
+ok(l14a.botones === 1, 'la llave en la que se confió aparece en el panel con su botón', String(l14a.botones));
+ok(/llave de un respaldo importado/.test(l14a.lista), 'con la etiqueta con la que entró', l14a.lista.slice(0, 110));
+/* Doble pulsación: es la convención de esta cabina para quitar algo, y un roce
+   no debe quitar una confianza. La primera pulsación NO borra. */
+await p12.click('[data-pqc-olvidar]'); await p12.waitForTimeout(300);
+const l14b = await cuenta(p12);
+ok(l14b.botones === 1, 'una sola pulsación no la quita', String(l14b.botones));
+ok(/borrar/.test(await p12.evaluate(() => (document.querySelector('[data-pqc-olvidar]') || {}).textContent || '')), 'el botón pide confirmación antes de quitarla');
+await p12.click('[data-pqc-olvidar]'); await p12.waitForTimeout(1600);
+const l14c = await cuenta(p12);
+ok(l14c.botones === 0, 'la segunda sí', String(l14c.botones));
+ok(/Llave olvidada/.test(l14c.nota), 'y se dice qué significa', l14c.nota.slice(0, 120));
+const f14 = await campos(p12, txt11);
+ok(/de una llave que nunca has visto/.test(f14.resumen), 'el respaldo vuelve a leerse como ajeno', (f14.resumen.match(/Firma:[^]*?visto/) || [''])[0].slice(0, 130));
+ok(f14.hayConfiar, 'y se puede volver a confiar: olvidar no es irreversible');
+await c11.close(); await c12.close();
+
+/* 15 · El contrato del localizador, porque yo mismo lo rompí.
+   Cuatro suites (integridad, importar, respaldo-sesion, respaldo-estudio) abren
+   «Opciones de respaldo» con «#panelDatos > .settings-details:not([open])». Ese
+   selector no es una casualidad: promete que en este panel hay UN solo details
+   suelto. Al añadir el panel de llaves colgado directo de la sección pasaron a
+   ser dos, y Playwright en modo estricto tiró las cuatro de golpe — no con un
+   fallo, con una excepción. Por eso el panel de llaves va dentro de un <div>, y
+   por eso esto se mide aquí: quien añada el siguiente details se encuentra un
+   rojo con el motivo escrito, en vez de cuatro suites caídas sin explicación. */
+console.log('\n═══ 15 · el panel de Datos sigue teniendo UN solo details suelto ═══');
+const { ctx: c15, p: p15 } = await pagina();
+const sueltos = await p15.locator('#panelDatos > .settings-details').count();
+ok(sueltos === 1, 'el localizador que usan otras cuatro suites sigue siendo único', `${sueltos} details suelto(s) en #panelDatos`);
+ok(await p15.locator('#pqcPanel').count() === 1, 'y el panel de llaves sigue existiendo, sólo que envuelto');
+await c15.close();
+
 console.log('\n═══ 10 · ningún error de página ═══');
 ok(errs.length === 0, 'sin errores de JavaScript', errs.join(' | ') || 'ninguno');
 
