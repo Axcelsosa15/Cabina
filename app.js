@@ -8163,6 +8163,419 @@
     });
   }
 
+  /* ─── bars.js ─────────────────────────────────────────────── */
+  /* =========================================================================
+     QuantEngine · barras OHLC
+     -------------------------------------------------------------------------
+     De donde sale la excursion cuando no la teclea nadie.
+
+     `excursion.js` sabe calcular MAE y MFE, pero sus dos entradas son precios
+     que hay que leer del grafico a mano, operacion por operacion. Este modulo
+     los deriva de barras OHLC importadas de un fichero.
+
+     Tres cosas que este modulo NO hace, a proposito:
+
+     1) No inventa el orden dentro de una barra. Una barra da maximo y minimo,
+        no en que orden ocurrieron. MAE y MFE como EXTREMOS no dependen del
+        orden y salen exactos; cualquier pregunta de SECUENCIA (toco el stop
+        antes del objetivo?) es indecidible cuando los dos niveles caben en la
+        misma barra, y se devuelve sin resolver, con su codigo.
+
+     2) No da por tuyo el recorrido de una barra que no es entera tuya. Si
+        entraste a las 09:31:20, la barra de 09:31 contiene precio de antes de
+        tu entrada. Por eso se devuelven DOS cotas: la cierta (solo barras
+        enteramente dentro de la operacion) y la posible (incluyendo los bordes).
+        Cuando coinciden, no hay nada que advertir.
+
+     3) No adivina el huso. La operacion lleva hora de Nueva York y el fichero
+        puede venir en cualquier cosa; `instanteEnZona` convierte una hora de
+        pared a instante con la zona DICHA, y se niega cuando esa hora no
+        existe (salto de primavera) o avisa cuando ocurre dos veces (otono).
+     ========================================================================= */
+
+
+
+  /* Lo que una barra no puede decidir. Cada codigo viaja con el resultado:
+     un hueco en la pantalla con su razon, nunca un numero de relleno. */
+  const AMBIGUO = Object.freeze({
+    BARRA_PARCIAL: "barra_parcial",     // el extremo depende de una barra que no es entera de la operacion
+    ORDEN_EN_BARRA: "orden_en_barra",   // stop y objetivo en la misma barra: el orden no existe en el dato
+  });
+
+  const COBERTURA = Object.freeze({
+    COMPLETA: "completa",   // la ventana esta cubierta barra a barra
+    PARCIAL: "parcial",     // hay barras, pero faltan algunas dentro de la ventana
+    NINGUNA: "ninguna",     // el fichero no cubre esta operacion
+  });
+
+  const MIN = 60000;
+
+  /* ------------------------------------------------------------------ huso --
+     Desplazamiento de una zona IANA en un instante, leido del propio motor de
+     zonas del entorno. Sin tabla de husos propia y sin reloj: el instante se
+     pasa. Esto es lo que hace que marzo y noviembre no se cuelen. */
+  function offsetMinutos(ms, zona) {
+    let partes;
+    try {
+      partes = new Intl.DateTimeFormat("en-US", {
+        timeZone: zona, hour12: false,
+        year: "numeric", month: "2-digit", day: "2-digit",
+        hour: "2-digit", minute: "2-digit", second: "2-digit",
+      }).formatToParts(new Date(ms));
+    } catch (e) { return null; }
+    const p = {};
+    for (const x of partes) p[x.type] = x.value;
+    let h = Number(p.hour);
+    if (h === 24) h = 0;   // algunos entornos escriben la medianoche como 24
+    const comoUTC = Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), h, Number(p.minute), Number(p.second));
+    if (!Number.isFinite(comoUTC)) return null;
+    return (comoUTC - Math.floor(ms / 1000) * 1000) / MIN;
+  }
+
+  /* "2026-03-08" + "02:30" + "America/New_York" -> instante, o el motivo.
+     Devuelve ademas el desplazamiento usado, que es lo que hay que ensenar
+     cuando el usuario declara mal el huso del fichero. */
+  function instanteEnZona(fechaISO, horaHM, zona) {
+    const f = String(fechaISO || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!f) return Err("FECHA_INVALIDA", `«${fechaISO}» no es una fecha YYYY-MM-DD.`);
+    const t = String(horaHM || "").match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+    if (!t) return Err("HORA_INVALIDA", `«${horaHM}» no es una hora HH:MM.`);
+
+    const Y = Number(f[1]), M = Number(f[2]), D = Number(f[3]);
+    const H = Number(t[1]), Mi = Number(t[2]), S = Number(t[3] || 0);
+    if (M < 1 || M > 12 || D < 1 || D > 31 || H > 23 || Mi > 59 || S > 59) {
+      return Err("FECHA_INVALIDA", `«${fechaISO} ${horaHM}» no es un instante valido.`);
+    }
+
+    const pared = Date.UTC(Y, M - 1, D, H, Mi, S);
+
+    /* Dos desplazamientos candidatos: el de unas horas antes y el de unas horas
+       despues cubren cualquier transicion. Se queda el que REESCRIBE la misma
+       hora de pared; si ninguno lo hace, esa hora no existe en esa zona. */
+    const cand = [];
+    for (const sondeo of [pared - 6 * 3600000, pared + 6 * 3600000]) {
+      const off = offsetMinutos(sondeo, zona);
+      if (off === null) return Err("ZONA_DESCONOCIDA", `El entorno no conoce la zona «${zona}».`);
+      if (!cand.includes(off)) cand.push(off);
+    }
+
+    const validos = [];
+    for (const off of cand) {
+      const ms = pared - off * MIN;
+      if (offsetMinutos(ms, zona) === off && !validos.some(v => v.ms === ms)) validos.push({ ms, off });
+    }
+
+    if (!validos.length) {
+      return Err("HORA_INEXISTENTE",
+        `${fechaISO} ${horaHM} no existe en ${zona}: el reloj salta sobre esa hora.`,
+        { fecha: fechaISO, hora: horaHM, zona });
+    }
+    validos.sort((a, b) => a.ms - b.ms);
+    const r = Ok({ ms: validos[0].ms, offsetMinutos: validos[0].off, zona });
+    if (validos.length > 1) {
+      r.warnings.push({
+        code: "HORA_AMBIGUA",
+        message: `${fechaISO} ${horaHM} ocurre dos veces en ${zona}; se toma la primera.`,
+        detail: { candidatos: validos.map(v => v.ms) },
+      });
+    }
+    return r;
+  }
+
+  /* -------------------------------------------------------------- barras --
+     Entrada: [{ ts (ms), o, h, l, c }], ya en instantes. La conversion de
+     hora de pared a instante es del importador, no de aqui: aqui no se puede
+     adivinar de que fichero salio.
+
+     Comprueba lo que, si no se comprueba, produce un numero creible y falso:
+     - la rejilla: un fichero en otra escala de precios (puntos donde se
+       esperaban ticks) da un MAE plausible y completamente inventado.
+     - la coherencia OHLC: h < l, o fuera de [l,h], es un fichero mal mapeado.   */
+  function normalizarBarras(filas, opciones) {
+    const cfg = Object.assign({ granularidadSeg: null, tickSize: null, simbolo: null, overrides: null }, opciones || {});
+    const lista = Array.isArray(filas) ? filas : null;
+    if (!lista || !lista.length) return Err("SIN_BARRAS", "No hay barras que leer.");
+
+    let tick = toNum(cfg.tickSize);
+    if (tick === null && cfg.simbolo) {
+      const rc = resolveContract(cfg.simbolo, cfg.overrides);
+      if (!rc.ok) return rc;
+      tick = rc.value.tickSize;
+    }
+    if (tick !== null && !(tick > 0)) return Err("TICK_INVALIDO", "El tamano de tick debe ser positivo.");
+
+    const barras = [];
+    for (let i = 0; i < lista.length; i++) {
+      const f = lista[i] || {};
+      const ts = toNum(f.ts), o = toNum(f.o), h = toNum(f.h), l = toNum(f.l), c = toNum(f.c);
+      if (ts === null || o === null || h === null || l === null || c === null) {
+        return Err("BARRA_INCOMPLETA", `La barra ${i + 1} no trae ts, o, h, l y c numericos.`, { fila: i + 1 });
+      }
+      if (h < l || o > h || o < l || c > h || c < l) {
+        return Err("BARRA_INCOHERENTE",
+          `La barra ${i + 1} no es una barra: el maximo no contiene al minimo, a la apertura o al cierre.`,
+          { fila: i + 1, o, h, l, c });
+      }
+      if (tick !== null) {
+        for (const [nombre, v] of [["apertura", o], ["maximo", h], ["minimo", l], ["cierre", c]]) {
+          const q = v / tick;
+          if (Math.abs(q - Math.round(q)) > 1e-6) {
+            return Err("ESCALA_INCOMPATIBLE",
+              `La barra ${i + 1} tiene ${nombre} ${v}, que no cae en la rejilla de ${tick}. ` +
+              `El fichero esta en otra escala de precios: no se importa nada.`,
+              { fila: i + 1, campo: nombre, valor: v, tickSize: tick });
+          }
+        }
+      }
+      barras.push({ ts, o, h, l, c });
+    }
+
+    barras.sort((a, b) => a.ts - b.ts);
+    for (let i = 1; i < barras.length; i++) {
+      if (barras[i].ts === barras[i - 1].ts) {
+        return Err("BARRA_DUPLICADA", `Hay dos barras con el mismo instante (${barras[i].ts}).`, { ts: barras[i].ts });
+      }
+    }
+
+    /* Granularidad: la dicha, o la diferencia mas frecuente entre barras
+       consecutivas. Se deduce, pero se devuelve, para que quede a la vista. */
+    let g = toPosInt(cfg.granularidadSeg);
+    let gDeducida = false;
+    if (g === null) {
+      if (barras.length < 2) return Err("GRANULARIDAD_DESCONOCIDA", "Con una sola barra hay que decir la granularidad.");
+      const cuenta = new Map();
+      for (let i = 1; i < barras.length; i++) {
+        const d = (barras[i].ts - barras[i - 1].ts) / 1000;
+        cuenta.set(d, (cuenta.get(d) || 0) + 1);
+      }
+      let mejor = null, veces = -1;
+      for (const [d, n] of cuenta) if (n > veces || (n === veces && d < mejor)) { mejor = d; veces = n; }
+      g = toPosInt(mejor);
+      gDeducida = true;
+      if (g === null) return Err("GRANULARIDAD_DESCONOCIDA", "No se puede deducir la granularidad de estas barras.");
+    }
+
+    const paso = g * 1000;
+    const t0 = barras[0].ts;
+    for (let i = 0; i < barras.length; i++) {
+      if ((barras[i].ts - t0) % paso !== 0) {
+        return Err("REJILLA_TEMPORAL",
+          `La barra ${i + 1} no cae en la rejilla de ${g} s que marcan las demas.`,
+          { fila: i + 1, ts: barras[i].ts, granularidadSeg: g });
+      }
+    }
+
+    const esperadas = (barras[barras.length - 1].ts - t0) / paso + 1;
+    const r = Ok({
+      barras,
+      granularidadSeg: g,
+      granularidadDeducida: gDeducida,
+      tickSize: tick,
+      n: barras.length,
+      desde: t0,
+      hasta: barras[barras.length - 1].ts + paso,
+      huecos: Math.max(0, esperadas - barras.length),
+    });
+    if (gDeducida) {
+      r.warnings.push({ code: "GRANULARIDAD_DEDUCIDA", message: `Granularidad deducida: ${g} s.`, detail: { granularidadSeg: g } });
+    }
+    return r;
+  }
+
+  /* ------------------------------------------------------------- ventana --
+     Las barras que tocan [desdeMs, hastaMs]. Una barra cubre [ts, ts+paso).
+
+     `dentro`   : barras ENTERAMENTE dentro de la operacion. Lo que pasa ahi
+                  es tuyo sin discusion.
+     `parciales`: la barra de entrada y la de salida cuando no caen justo en
+                  el borde de la rejilla. Contienen precio que no es de esta
+                  operacion, y por eso se separan en vez de mezclarse. */
+  function ventanaDeBarras(barras, desdeMs, hastaMs, granularidadSeg) {
+    const lista = Array.isArray(barras) ? barras : null;
+    const g = toPosInt(granularidadSeg);
+    const a = toNum(desdeMs), b = toNum(hastaMs);
+    if (!lista) return Err("SIN_BARRAS", "No hay barras que recorrer.");
+    if (g === null) return Err("GRANULARIDAD_DESCONOCIDA", "Falta la granularidad de las barras.");
+    if (a === null || b === null) return Err("VENTANA_INVALIDA", "La ventana necesita dos instantes.");
+    if (b < a) return Err("VENTANA_INVALIDA", "La salida no puede ser anterior a la entrada.", { desdeMs: a, hastaMs: b });
+
+    const paso = g * 1000;
+    const cubren = [], dentro = [], parciales = [];
+    /* Una barra cubre [ts, ts+paso) y la operacion ocupa [a, b).
+
+       El borde de arriba es ESTRICTO a proposito: una barra que empieza justo
+       en el instante de salida es entera posterior a la operacion, y meterla
+       seria importar precio de despues de haber salido. Con la salida a mitad
+       de barra esa barra si entra, como parcial, que es lo que es.
+
+       Una operacion de duracion cero (a === b) no tiene intervalo: se toma la
+       barra que contiene el instante, y nada mas. */
+    const degenerada = a === b;
+    for (const bar of lista) {
+      const fin = bar.ts + paso;
+      if (fin <= a) continue;
+      if (degenerada ? bar.ts > a : bar.ts >= b) continue;
+      cubren.push(bar);
+      if (bar.ts >= a && fin <= b) dentro.push(bar);
+      else parciales.push(bar);
+    }
+
+    if (!cubren.length) {
+      return Ok({ cubren, dentro, parciales, cobertura: COBERTURA.NINGUNA, huecos: 0, granularidadSeg: g });
+    }
+
+    /* Huecos DENTRO de la ventana cubierta: el mercado cierra, y una operacion
+       a caballo de un cierre no tiene la ventana entera. Se cuenta, no se
+       rellena. */
+    const esperadas = (cubren[cubren.length - 1].ts - cubren[0].ts) / paso + 1;
+    const huecos = Math.max(0, esperadas - cubren.length);
+    /* Que la primera barra empiece despues de la entrada, o la ultima acabe
+       antes de la salida, tambien es falta de cobertura. */
+    const bordeCorto = cubren[0].ts > a || cubren[cubren.length - 1].ts + paso < b;
+
+    return Ok({
+      cubren, dentro, parciales,
+      cobertura: (huecos || bordeCorto) ? COBERTURA.PARCIAL : COBERTURA.COMPLETA,
+      huecos,
+      granularidadSeg: g,
+    });
+  }
+
+  function extremos(lista) {
+    if (!lista.length) return null;
+    let max = lista[0].h, min = lista[0].l;
+    for (const b of lista) { if (b.h > max) max = b.h; if (b.l < min) min = b.l; }
+    return { max, min };
+  }
+
+  /* --------------------------------------------------- excursion de barras --
+     op: { simbolo, direccion, entrada, stop, salida, desdeMs, hastaMs }
+
+     Devuelve los dos precios que `excursionDeOperacion` espera (`mae`, `mfe`)
+     mas la cota cierta y la posible. `mae`/`mfe` son la lectura del grafico:
+     la posible. Cuando difieren de la cierta se dice por que, y quien pinte
+     la pantalla decide si lo ensena con asterisco o no lo ensena. */
+  function excursionDeBarras(op, entrada) {
+    const o = op || {};
+    const fuente = entrada || {};
+    const e = toNum(o.entrada);
+    if (e === null) return Err("SIN_ENTRADA", "Sin precio de entrada no hay excursion que medir.");
+
+    const dir = dirOf(o.direccion);
+    const v = ventanaDeBarras(fuente.barras, o.desdeMs, o.hastaMs, fuente.granularidadSeg);
+    if (!v.ok) return v;
+    const w = v.value;
+
+    const base = {
+      cobertura: w.cobertura,
+      barras: w.cubren.length,
+      barrasDentro: w.dentro.length,
+      barrasParciales: w.parciales.length,
+      huecos: w.huecos,
+      granularidadSeg: w.granularidadSeg,
+      ambiguo: [],
+    };
+
+    if (w.cobertura === COBERTURA.NINGUNA) {
+      return Ok(Object.assign({}, base, {
+        maePrecio: null, mfePrecio: null, maeCierto: null, mfeCierto: null,
+        razon: "el fichero de barras no cubre el intervalo de esta operacion",
+      }));
+    }
+
+    const todo = extremos(w.cubren);
+    const cierto = extremos(w.dentro);
+
+    /* Para un largo lo adverso es el minimo y lo favorable el maximo; para un
+       corto, al contrario. El signo lo pone `dirOf`, no el usuario. */
+    const maePosible = dir > 0 ? todo.min : todo.max;
+    const mfePosible = dir > 0 ? todo.max : todo.min;
+    const maeCierto = cierto ? (dir > 0 ? cierto.min : cierto.max) : null;
+    const mfeCierto = cierto ? (dir > 0 ? cierto.max : cierto.min) : null;
+
+    const ambiguo = [];
+    if (maeCierto === null || mfeCierto === null || maeCierto !== maePosible || mfeCierto !== mfePosible) {
+      if (w.parciales.length) ambiguo.push(AMBIGUO.BARRA_PARCIAL);
+    }
+
+    return Ok(Object.assign({}, base, {
+      ambiguo,
+      maePrecio: maePosible,
+      mfePrecio: mfePosible,
+      maeCierto, mfeCierto,
+      /* Lo que hay que ensenar cuando la cota importa: cuanto del extremo
+         puede venir de fuera de la operacion, en precio. */
+      margenMae: maeCierto === null ? null : roundTo(Math.abs(maePosible - maeCierto), 8),
+      margenMfe: mfeCierto === null ? null : roundTo(Math.abs(mfePosible - mfeCierto), 8),
+      razon: null,
+    }));
+  }
+
+  /* ------------------------------------------------- contrafactual de salida --
+     «Y si el objetivo hubiera estado en 2R?»
+
+     Se recorre la ventana barra a barra. Si una barra toca el objetivo y NO el
+     stop, se alcanzo. Si toca el stop y no el objetivo, no. Si una sola barra
+     contiene los dos niveles, el dato no dice cual vino antes: se devuelve
+     `alcanzado: null` con `ORDEN_EN_BARRA`. Una politica que gane solo en las
+     operaciones decidibles no gana. */
+  function objetivoAlcanzable(op, entrada, objetivoR) {
+    const o = op || {};
+    const fuente = entrada || {};
+    const e = toNum(o.entrada), s = toNum(o.stop);
+    const k = toNum(objetivoR);
+    if (e === null) return Err("SIN_ENTRADA", "Sin precio de entrada no hay objetivo que situar.");
+    if (s === null) return Err("SIN_STOP", "El objetivo se expresa en R, y sin stop no hay R.");
+    if (k === null || !(k > 0)) return Err("OBJETIVO_INVALIDO", "El objetivo en R tiene que ser positivo.");
+
+    const dir = dirOf(o.direccion);
+    const riesgo = Math.abs(e - s);
+    if (!(riesgo > 0)) return Err("RIESGO_CERO", "La entrada y el stop son el mismo precio: no hay riesgo que escalar.");
+
+    const objetivo = e + dir * k * riesgo;
+
+    const v = ventanaDeBarras(fuente.barras, o.desdeMs, o.hastaMs, fuente.granularidadSeg);
+    if (!v.ok) return v;
+    const w = v.value;
+
+    const base = { objetivo, riesgo, objetivoR: k, cobertura: w.cobertura, barras: w.cubren.length, ambiguo: [] };
+    if (w.cobertura === COBERTURA.NINGUNA) {
+      return Ok(Object.assign({}, base, {
+        alcanzado: null, cuando: null,
+        razon: "el fichero de barras no cubre el intervalo de esta operacion",
+      }));
+    }
+
+    const tocaObjetivo = b => dir > 0 ? b.h >= objetivo : b.l <= objetivo;
+    const tocaStop = b => dir > 0 ? b.l <= s : b.h >= s;
+
+    for (const b of w.cubren) {
+      const oo = tocaObjetivo(b), ss = tocaStop(b);
+      if (!oo && !ss) continue;
+      const parcial = w.parciales.indexOf(b) >= 0;
+      const ambiguo = [];
+      if (oo && ss) ambiguo.push(AMBIGUO.ORDEN_EN_BARRA);
+      if (parcial) ambiguo.push(AMBIGUO.BARRA_PARCIAL);
+      if (oo && ss) {
+        return Ok(Object.assign({}, base, {
+          alcanzado: null, cuando: b.ts, ambiguo,
+          razon: `la barra de ${b.ts} contiene el stop y el objetivo: a ${w.granularidadSeg} s el dato no dice cual vino antes`,
+        }));
+      }
+      return Ok(Object.assign({}, base, {
+        alcanzado: oo, cuando: b.ts, ambiguo,
+        razon: parcial ? "el toque cae en una barra que no es entera de la operacion" : null,
+      }));
+    }
+
+    return Ok(Object.assign({}, base, {
+      alcanzado: false, cuando: null,
+      razon: w.cobertura === COBERTURA.PARCIAL
+        ? "no se toco en las barras disponibles, y faltan barras dentro de la ventana"
+        : "no se toco en ningun momento de la operacion",
+    }));
+  }
+
   /* ─── portfolio.js ─────────────────────────────────────────────── */
   /* =========================================================================
      QuantEngine · cartera (retorno con aportes en el tiempo)
@@ -8363,6 +8776,7 @@
    * - Las funciones auxiliares separan responsabilidades: normalizar, construir
    *   resultado de error y de éxito.
    */
+
 
 
 
@@ -8580,11 +8994,12 @@
     /* curva     */ construirCurva, metricasCurva, evaluarConsistencia, DD_TIPOS,
     /* riesgo    */ simularCuenta, barridoDeRiesgo, simularParametrico, probabilidadDeRacha,
     /* excursion */ analizarExcursion, excursionDeOperacion,
+    /* barras    */ normalizarBarras, ventanaDeBarras, excursionDeBarras, objetivoAlcanzable, instanteEnZona, AMBIGUO, COBERTURA,
     /* cartera   */ analizarCartera, irr, cagr,
     /* app       */ calcularTradeApp, rRealApp, rPlanApp, desdeTradeApp,
   };
 
-  return { QE_VERSION, Ok, Err, isOk, addWarn, unwrapOr, allOk, isFiniteNum, toNum, toInt, toPosInt, clamp, sym, roundHalfAway, roundTo, toCents, fromCents, sumCents, rng, randInt, randNormal, normalQuantile, zFor, normalCDF, CONTRACTS, rootOf, resolveContract, listContracts, valuarOperacion, dimensionar, dirOf, contratosDe, limpiar, momentos, cuantil, mediana, forma, ciProporcion, ciMedia, bootstrapCI, muestraMinima, significanciaMedia, veredicto, UMBRALES, analizarEdge, DD_TIPOS, sueloPara, construirCurva, metricasCurva, evaluarConsistencia, RESULTADO, simularCuenta, barridoDeRiesgo, simularParametrico, probabilidadDeRacha, margenDePerdida, topeDeGanancia, margenDeDrawdown, desdeTradeApp, calcularTradeApp, rRealApp, rPlanApp, excursionDeOperacion, analizarExcursion, analizarCartera, irr, vpn, valorCapitalizado, cagr, fechaMs, aniosEntre };
+  return { QE_VERSION, Ok, Err, isOk, addWarn, unwrapOr, allOk, isFiniteNum, toNum, toInt, toPosInt, clamp, sym, roundHalfAway, roundTo, toCents, fromCents, sumCents, rng, randInt, randNormal, normalQuantile, zFor, normalCDF, CONTRACTS, rootOf, resolveContract, listContracts, valuarOperacion, dimensionar, dirOf, contratosDe, limpiar, momentos, cuantil, mediana, forma, ciProporcion, ciMedia, bootstrapCI, muestraMinima, significanciaMedia, veredicto, UMBRALES, analizarEdge, DD_TIPOS, sueloPara, construirCurva, metricasCurva, evaluarConsistencia, RESULTADO, simularCuenta, barridoDeRiesgo, simularParametrico, probabilidadDeRacha, margenDePerdida, topeDeGanancia, margenDeDrawdown, desdeTradeApp, calcularTradeApp, rRealApp, rPlanApp, excursionDeOperacion, analizarExcursion, AMBIGUO, COBERTURA, instanteEnZona, normalizarBarras, ventanaDeBarras, excursionDeBarras, objetivoAlcanzable, analizarCartera, irr, vpn, valorCapitalizado, cagr, fechaMs, aniosEntre };
   })();
   
 
@@ -9310,6 +9725,176 @@
     const ims = t.images || []; if (!ims.length) return '<span class="noshot">—</span>';
     return `<img class="thumb" ${imgAttrs(ims[0])} alt="captura de ${esc(t.instrument || t.asset || "la operación")}" loading="lazy">${ims.length > 1 ? `<span class="shotn">+${ims.length - 1}</span>` : ""}`;
   }
+  /* ═══════════ EL MAE Y EL MFE, DESDE UN CSV DE BARRAS ═══════════
+     F1 de docs/PLAN_BARRAS_EXCURSION.md. `FUT.barras` ya sabe leer un fichero
+     de barras y derivar la excursión de una operación; esto es la puerta.
+
+     VA DENTRO DEL EDITOR, no en un diálogo propio, porque el editor es uno
+     solo: abrir otro encima robaría la edición a medias (lo mismo que impide
+     `avisaConflicto`).
+
+     Y NO ESCRIBE EN EL ALMACÉN. Rellena los dos campos del formulario y nada
+     más: guardar sigue siendo el botón de guardar, con su validación y su
+     única puerta de escritura. Por eso tampoco puede pisar nada en silencio —
+     el valor viejo está delante, en su campo, hasta que alguien pulsa. */
+  function barrasBloque(fieldsEl, vals) {
+    const ref = fieldsEl.querySelector("#ef_mfe");
+    const anchor = ref ? ref.closest(".fld") : null;
+    const box = document.createElement("div");
+    box.className = "fld w6";
+    box.id = "barrasBloque";
+
+    const ZONAS = [
+      ["America/New_York", "Nueva York (la del mercado)"],
+      ["UTC", "UTC"],
+      ["America/Chicago", "Chicago"],
+      ["Europe/Madrid", "Madrid"],
+      ["Europe/London", "Londres"],
+    ];
+    box.innerHTML = `<details class="ui-disclosure">
+      <summary>Sacar el MAE y el MFE de un CSV de barras</summary>
+      <span class="help">Un fichero de barras OHLC de esta operación. No sale de tu navegador y no se guarda: se leen las barras de su ventana, se calculan las dos cifras y se escriben arriba. Guardar sigue siendo tu botón.</span>
+      <div class="fld"><label class="lab" for="barFile">El fichero</label>
+        <input type="file" id="barFile" accept=".csv,.txt,text/csv,text/plain"></div>
+      <div class="fld"><label class="lab" for="barZona">En qué hora están sus marcas de tiempo</label>
+        <select id="barZona">${ZONAS.map(z => `<option value="${esc(z[0])}">${esc(z[1])}</option>`).join("")}</select>
+        <div class="help">No se adivina: en marzo y en noviembre una hora de diferencia saca el MAE de otro momento del día.</div></div>
+      <div class="fld"><label class="lab" for="barGran">Segundos por barra</label>
+        <input type="number" id="barGran" step="1" inputmode="numeric" placeholder="vacío = se deduce de las propias barras">
+        <div class="help">60 para barras de un minuto. Si se deja vacío se deduce y se dice que se dedujo.</div></div>
+      <div id="barMapa"></div>
+      <div id="barSalida"></div>
+    </details>`;
+    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(box, anchor.nextSibling);
+    else fieldsEl.appendChild(box);
+
+    const st = { lectura: null, nombre: "", mapa: {}, elegido: {} };
+    const $$ = id => box.querySelector("#" + id);
+
+    /* LA OPERACIÓN SE LEE DEL FORMULARIO, NO DE LA FOTO DE AL ABRIR.
+       `vals` es lo que había cuando se abrió el editor: en una operación nueva
+       está vacío, y en una existente no recoge la hora que acabas de corregir
+       dos campos más arriba. Se compone con los campos vivos, igual que hace
+       `edPintaRiesgo`, para que la ventana sea la que se está escribiendo. */
+    const opAhora = () => {
+      const g = k => { const e = fieldsEl.querySelector("#ef_" + k); return e ? e.value : undefined; };
+      const o = Object.assign({}, vals);
+      for (const k of ["instrument", "direction", "entry", "stop", "exit", "date", "time", "exitTime", "exitDate", "mae", "mfe"]) {
+        const v = g(k);
+        if (v !== undefined) o[k] = v;
+      }
+      return o;
+    };
+    const zona = () => $$("barZona").value;
+    const gran = () => { const v = $$("barGran").value.trim(); const n = Number(v); return v && isFinite(n) && n > 0 ? n : null; };
+
+    const di = (html, mal) => { $$("barSalida").innerHTML = `<p class="synced ${mal ? "bad" : "good"}"><span class="dotg"></span><span>${html}</span></p>`; };
+
+    function pintaMapa() {
+      const z = $$("barMapa");
+      if (!st.lectura) { z.innerHTML = ""; return; }
+      const cab = st.lectura.cabecera || [];
+      /* TODOS EMPIEZAN EN «— ninguna —», igual que el importador de
+         operaciones: no se adivina la cabecera de nadie, ni la de un fichero
+         de barras que «seguro» trae Open/High/Low/Close. */
+      z.innerHTML = `<div class="help">${esc(st.nombre)} · ${plu(st.lectura.filas.length, "fila", "filas")} y ${plu(cab.length, "columna", "columnas")}. Di qué columna es qué:</div>`
+        + FUT.barras.campos.map(([k, label, , , ayuda]) => `<div class="fld"><label class="lab" for="barc_${k}">${esc(label)}</label>`
+            + `<select id="barc_${k}" data-barc="${k}"><option value="-1">— ninguna —</option>`
+            + cab.map((c, i) => `<option value="${i}" ${String(st.mapa[k]) === String(i) ? "selected" : ""}>${esc(c || "(columna " + (i + 1) + ")")}</option>`).join("")
+            + `</select>${ayuda ? `<div class="help">${esc(ayuda)}</div>` : ""}</div>`).join("")
+        + `<button type="button" class="btn sm" id="barVer">Ver qué sale</button>`;
+    }
+
+    function pintaPrevio() {
+      if (!st.lectura) { di("Elige primero un fichero de barras.", true); return; }
+      let r;
+      try { r = FUT.barras.previo(opAhora(), st.lectura, st.mapa, st.elegido, { zona: zona(), granularidadSeg: gran() }); }
+      catch (e) { di("No se pudo leer el fichero: " + esc((e && e.message) || "error desconocido") + ".", true); return; }
+
+      const out = [];
+      /* Lo que el fichero no resuelve se pregunta, no se elige. */
+      if (r.ambiguas && r.ambiguas.length) {
+        out.push(`<p class="synced bad"><span class="dotg"></span><span>${esc(r.razon || "")}</span></p>`);
+        out.push(r.ambiguas.map(a => a.que === "orden"
+          ? `<div class="fld"><label class="lab" for="bare_orden">Orden de la fecha</label><select id="bare_orden" data-bare="orden"><option value="">— elige —</option><option value="dmy">día/mes/año</option><option value="mdy">mes/día/año</option><option value="ymd">año-mes-día</option></select></div>`
+          : `<div class="fld"><label class="lab" for="bare_${esc(a.que)}">Separador decimal de ${esc(a.label)}</label><select id="bare_${esc(a.que)}" data-bare="${esc(a.que)}"><option value="">— elige —</option><option value=".">punto</option><option value=",">coma</option></select></div>`).join(""));
+        out.push(`<button type="button" class="btn sm" id="barVer2">Ver qué sale</button>`);
+        $$("barSalida").innerHTML = out.join("");
+        return;
+      }
+
+      if (r.rechazadas && r.rechazadas.length) {
+        const muestra = r.rechazadas.slice(0, 5).map(x => `fila ${x.n}: ${esc(x.por || x.razon || "")}`).join(" · ");
+        out.push(`<p class="synced bad"><span class="dotg"></span><span>${plu(r.rechazadas.length, "fila no entró", "filas no entraron")} y por eso no se cuentan: ${muestra}${r.rechazadas.length > 5 ? " …" : ""}</span></p>`);
+      }
+
+      if (!r.listo) {
+        out.push(`<p class="synced bad"><span class="dotg"></span><span>${esc(r.razon || "No se puede derivar la excursión de esta operación.")}</span></p>`);
+        $$("barSalida").innerHTML = out.join("");
+        return;
+      }
+
+      const ex = r.excursion, n = r.normaliza;
+      const num = v => v == null ? "—" : String(v);
+      out.push(`<div class="edrisk">`
+        + `<div><span class="k">MAE</span><span class="v">${num(ex.maePrecio)}</span><span class="s">lo más en contra</span></div>`
+        + `<div><span class="k">MFE</span><span class="v">${num(ex.mfePrecio)}</span><span class="s">lo más a favor</span></div>`
+        + `<div><span class="k">Barras</span><span class="v">${ex.barras}</span><span class="s">${n.granularidadSeg} s cada una${n.granularidadDeducida ? " (deducido)" : ""}</span></div>`
+        + `</div>`);
+
+      /* La cobertura y la ambigüedad NO son decoración: dicen cuánto se puede
+         apoyar en esas dos cifras. Si una barra del borde no es entera de la
+         operación, el extremo pudo pasar fuera de ella y se publica la cota. */
+      if (ex.cobertura !== "completa") {
+        out.push(`<p class="synced bad"><span class="dotg"></span><span>Cobertura <b>${esc(ex.cobertura)}</b>${n.huecos ? `: faltan ${plu(n.huecos, "barra", "barras")} dentro de la ventana` : ""}. La cifra sale, pero con un agujero detrás.</span></p>`);
+      }
+      if (ex.ambiguo && ex.ambiguo.indexOf("barra_parcial") >= 0) {
+        out.push(`<p class="synced bad"><span class="dotg"></span><span>El extremo viene de una barra que no es entera de esta operación: a ${n.granularidadSeg} s pudo ocurrir antes de entrar o después de salir. Lo <b>cierto</b> dentro de la operación es MAE ${num(ex.maeCierto)} y MFE ${num(ex.mfeCierto)}${ex.margenMae ? ` — hasta ${num(ex.margenMae)} de diferencia` : ""}.</span></p>`);
+      }
+      if (r.conflicto) {
+        out.push(`<p class="synced bad"><span class="dotg"></span><span>Ya tienes escrito a mano MAE ${num(r.conflicto.manual.mae)} y MFE ${num(r.conflicto.manual.mfe)}. Nada se cambia hasta que pulses abajo, y entonces se sustituyen por los de arriba.</span></p>`);
+      }
+
+      out.push(`<button type="button" class="btn sm" id="barUsar">Escribir estas dos cifras arriba</button>`);
+      out.push(`<span class="help">No se guarda nada todavía: rellena los campos de MAE y MFE y tú decides con «Guardar».</span>`);
+      $$("barSalida").innerHTML = out.join("");
+      box._ex = ex;
+    }
+
+    box.addEventListener("change", async e => {
+      const f = e.target;
+      if (f.id === "barFile") {
+        const file = f.files && f.files[0];
+        if (!file) { st.lectura = null; pintaMapa(); $$("barSalida").innerHTML = ""; return; }
+        let txt = "";
+        try { txt = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result)); fr.onerror = () => rej(fr.error); fr.readAsText(file); }); }
+        catch (err) { di("No se pudo leer el fichero.", true); return; }
+        st.lectura = FUT.csv.lee(txt);
+        st.nombre = file.name || "el fichero";
+        st.mapa = {}; st.elegido = {};
+        pintaMapa();
+        $$("barSalida").innerHTML = (st.lectura.avisos || []).length
+          ? `<p class="synced"><span class="dotg"></span><span>${esc(st.lectura.avisos.join(" "))}</span></p>` : "";
+        return;
+      }
+      if (f.dataset && f.dataset.barc) { st.mapa[f.dataset.barc] = Number(f.value); return; }
+      if (f.dataset && f.dataset.bare) { st.elegido[f.dataset.bare] = f.value; return; }
+    });
+
+    box.addEventListener("click", e => {
+      const b = e.target.closest("button"); if (!b) return;
+      if (b.id === "barVer" || b.id === "barVer2") { pintaPrevio(); return; }
+      if (b.id === "barUsar") {
+        const ex = box._ex; if (!ex) return;
+        const pon = (id, v) => { const el = fieldsEl.querySelector("#" + id); if (!el || v == null) return; el.value = String(v); el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); };
+        pon("ef_mae", ex.maePrecio);
+        pon("ef_mfe", ex.mfePrecio);
+        di("Escritas arriba: MAE " + (ex.maePrecio == null ? "—" : ex.maePrecio) + " y MFE " + (ex.mfePrecio == null ? "—" : ex.mfePrecio) + ". <b>Todavía no está guardado</b>: pulsa «Guardar».");
+        return;
+      }
+    });
+  }
+
   function tradeFields(type) {
     const pbs = coll("playbooks").items.filter(p => p.type === type).map(p => [p.id, p.name]);
     if (type === "futuros") return [
@@ -9560,6 +10145,8 @@
           box.innerHTML = `<label><input type="checkbox" id="ef_stopUnknown"${values.stopUnknown === true ? " checked" : ""}> No recuerdo el stop de esta operación</label><span class="help">Importada de un CSV, y ningún bróker exporta el stop. Marcarlo la saca de la cola sin inventar un número; seguirá sin contar en R.</span>`;
           if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(box, anchor.nextSibling); else fieldsEl.appendChild(box);
         }
+        /* La puerta del CSV de barras, al lado de los dos campos que rellena. */
+        if (type === "futuros") { try { barrasBloque(fieldsEl, vals); } catch (e) { } }
         shots = attachShots(fieldsEl, vals.images, type);
         if (!isNew && type === "futuros" && vals.date) {
           const nav = document.createElement("div");
@@ -18178,6 +18765,189 @@
               repetidas: impRepetidas, previo: impPrevio, huellaEjecucion: impHuellaEjecucion,
               emparejarEjecuciones: impEmparejarEjecuciones, camposEjecuciones: IMP_EJEC_CAMPOS,
               previoEjecuciones: impPrevioEjecuciones };
+
+  /* ── BARRAS OHLC PARA UNA OPERACIÓN ──────────────────────────────────────
+     El MAE y el MFE de una operación salen de `QE.excursionDeBarras`, pero
+     alguien tiene que llevarle las barras. Esta capa lee un CSV de barras y
+     deriva la excursión de UNA operación: un fichero, una ventana.
+
+     Tres decisiones, y las tres son decisiones:
+
+       · EL HUSO SE DECLARA. La operación lleva hora de Nueva York; el fichero
+         puede venir en cualquier cosa, y en marzo y noviembre eso se separa
+         una hora. No se adivina: se pregunta, y `QE.instanteEnZona` se niega
+         si la hora de pared no existe en la zona dicha.
+       · EL INSTRUMENTO NO SE LEE DEL FICHERO, lo dice la operación. Quien
+         importa está afirmando «estas barras son de este instrumento», y la
+         rejilla del tick comprueba esa afirmación: un fichero de otro
+         contrato o en otra escala de precios se rechaza entero.
+       · UNA OPERACIÓN SIN HORA NO TIENE VENTANA. Sin hora de entrada o de
+         salida no hay intervalo que medir, y se dice; no se asume el cierre
+         de la sesión ni la medianoche.
+
+     Puras: entra texto, un mapeo y una operación; sale estructura. No tocan el
+     almacén ni la pantalla, así que `test/barras.mjs` las prueba sin escribir
+     nada. Lo que se expone es el lector, no el escritor. */
+
+  const BAR_CAMPOS = [
+    ["date", "Fecha",    "fecha", true, "se puede apuntar a la misma columna que la hora si viene todo junto"],
+    ["time", "Hora",     "hora",  true, "con segundos si los trae; sin hora no hay barra que situar"],
+    ["o",    "Apertura", "num",   true, ""],
+    ["h",    "Máximo",   "num",   true, ""],
+    ["l",    "Mínimo",   "num",   true, ""],
+    ["c",    "Cierre",   "num",   true, ""],
+  ];
+  const BAR_OBLIG = BAR_CAMPOS.filter(c => c[3]).map(c => c[0]);
+  const barLabel = k => { const c = BAR_CAMPOS.find(x => x[0] === k); return c ? c[1] : k; };
+
+  /* Como `csvHora`, pero sin tirar los segundos: una barra de 15 s los
+     necesita, y una de 1 min no los trae, así que no sobran nunca. */
+  function barHora(raw) {
+    const s = String(raw == null ? "" : raw).trim();
+    const m = s.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap])\.?m\.?/i) || s.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+    if (!m) return null;
+    let h = Number(m[1]); const min = Number(m[2]), seg = Number(m[3] || 0);
+    const suf = (m[4] || "").toLowerCase();
+    if (suf === "p" && h < 12) h += 12;
+    if (suf === "a" && h === 12) h = 0;
+    if (h > 23 || min > 59 || seg > 59) return null;
+    const p = n => String(n).padStart(2, "0");
+    return p(h) + ":" + p(min) + ":" + p(seg);
+  }
+
+  /* El separador decimal por columna y el orden de la fecha, con las MISMAS
+     reglas que el importador de operaciones: «no se puede saber» es una
+     respuesta, sale en `ambiguas` y bloquea hasta que alguien la decida. */
+  function barrasPlan(lectura, mapa, elegido) {
+    elegido = elegido || {};
+    const decimal = {}, ambiguas = [];
+    BAR_CAMPOS.forEach(([k, , tipo]) => {
+      if (tipo !== "num") return;
+      const i = mapa[k]; if (i == null || i < 0) return;
+      const celdas = impCol(lectura, i);
+      const auto = csvDecimal(celdas);
+      decimal[k] = elegido["dec_" + k] || auto;
+      if (!decimal[k] && impHaySep(celdas)) ambiguas.push({ campo: k, que: "dec_" + k, label: barLabel(k) });
+    });
+    let orden = "";
+    const idf = mapa.date;
+    if (idf != null && idf >= 0) {
+      const celdas = impCol(lectura, idf);
+      orden = elegido.orden || csvOrdenFecha(celdas);
+      if (!orden && impHayFecha(celdas)) ambiguas.push({ campo: "date", que: "orden", label: barLabel("date") });
+    }
+    return { decimal, orden, ambiguas };
+  }
+
+  /* Fila a fila, a instantes. Lo ilegible NO entra y se dice por qué, con el
+     número de fila que se ve al abrir el CSV en una hoja de cálculo. */
+  function barrasFilas(lectura, mapa, plan, zona) {
+    const filas = [], rechazadas = [];
+    const cel = (f, k) => { const i = mapa[k]; return i == null || i < 0 ? "" : (f[i] == null ? "" : f[i]); };
+    (lectura.filas || []).forEach((f, idx) => {
+      const n = idx + 2;
+      const fecha = csvFecha(cel(f, "date"), plan.orden);
+      if (!fecha) { rechazadas.push({ n, razon: "la fecha no se puede leer" }); return; }
+      const hora = barHora(cel(f, "time"));
+      if (!hora) { rechazadas.push({ n, razon: "la hora no se puede leer" }); return; }
+      const inst = QE.instanteEnZona(fecha, hora, zona);
+      if (!inst.ok) { rechazadas.push({ n, razon: inst.error.message }); return; }
+      const vals = {};
+      let mal = null;
+      for (const k of ["o", "h", "l", "c"]) {
+        const v = csvNumero(cel(f, k), plan.decimal[k]);
+        if (v == null) { mal = barLabel(k).toLowerCase() + " no se puede leer"; break; }
+        vals[k] = v;
+      }
+      if (mal) { rechazadas.push({ n, razon: mal }); return; }
+      filas.push({ ts: inst.value.ms, o: vals.o, h: vals.h, l: vals.l, c: vals.c, _n: n });
+    });
+    return { filas, rechazadas };
+  }
+
+  /* La ventana de la operación, en instantes. Entrada y salida son hora de
+     Nueva York, como todo lo que escribe la app (`etNow`). */
+  const BAR_ZONA_OP = "America/New_York";
+  function barrasVentana(t) {
+    const o = t || {};
+    if (!o.date || !o.time) return { err: "Esta operación no trae hora de entrada. Sin ella no hay ventana que medir, y no se va a suponer una." };
+    if (!o.exitTime) return { err: "Esta operación no trae hora de salida. Sin ella no hay ventana que medir, y no se va a suponer una." };
+    const a = QE.instanteEnZona(o.date, o.time, BAR_ZONA_OP);
+    if (!a.ok) return { err: "La hora de entrada no se puede situar: " + a.error.message };
+    const b = QE.instanteEnZona(o.exitDate || o.date, o.exitTime, BAR_ZONA_OP);
+    if (!b.ok) return { err: "La hora de salida no se puede situar: " + b.error.message };
+    if (b.value.ms < a.value.ms) return { err: "La salida es anterior a la entrada: revisa las horas de la operación antes de importar barras." };
+    return { desdeMs: a.value.ms, hastaMs: b.value.ms };
+  }
+
+  /* La vista previa completa: qué se leyó, qué se rechazó, qué excursión sale,
+     y si eso choca con un MAE/MFE escrito a mano. No escribe nada. */
+  function barrasPrevio(t, lectura, mapa, elegido, opciones) {
+    const cfg = Object.assign({ zona: "America/New_York", granularidadSeg: null }, opciones || {});
+    const faltan = BAR_OBLIG.filter(k => mapa[k] == null || mapa[k] < 0).map(barLabel);
+    const plan = barrasPlan(lectura, mapa, elegido);
+    const out = {
+      plan, faltan, ambiguas: plan.ambiguas, zona: cfg.zona,
+      leidas: 0, rechazadas: [], normaliza: null, barras: null,
+      ventana: null, excursion: null, conflicto: null,
+      listo: false, razon: null,
+    };
+    if (faltan.length) { out.razon = "Falta decir qué columna es " + faltan.join(", ") + "."; return out; }
+    if (plan.ambiguas.length) { out.razon = "Hay " + plu(plan.ambiguas.length, "decisión", "decisiones") + " que el fichero no resuelve: decídela antes de seguir."; return out; }
+
+    const v = barrasVentana(t);
+    if (v.err) { out.razon = v.err; return out; }
+    out.ventana = { desdeMs: v.desdeMs, hastaMs: v.hastaMs };
+
+    const leido = barrasFilas(lectura, mapa, plan, cfg.zona);
+    out.leidas = leido.filas.length;
+    out.rechazadas = leido.rechazadas;
+    if (!leido.filas.length) { out.razon = "Ninguna fila del fichero se pudo leer como barra."; return out; }
+
+    const norm = QE.normalizarBarras(leido.filas, { simbolo: t.instrument, granularidadSeg: cfg.granularidadSeg });
+    if (!norm.ok) {
+      out.normaliza = { ok: false, code: norm.error.code, message: norm.error.message, detail: norm.error.detail };
+      out.razon = norm.error.message;
+      return out;
+    }
+    out.normaliza = { ok: true, granularidadSeg: norm.value.granularidadSeg,
+                      granularidadDeducida: norm.value.granularidadDeducida,
+                      tickSize: norm.value.tickSize, huecos: norm.value.huecos,
+                      avisos: norm.warnings.slice() };
+    out.barras = norm.value;
+
+    const ex = QE.excursionDeBarras({
+      simbolo: t.instrument, direccion: t.direction, entrada: Number(t.entry),
+      stop: t.stop == null || t.stop === "" ? null : Number(t.stop),
+      salida: t.exit == null || t.exit === "" ? null : Number(t.exit),
+      desdeMs: v.desdeMs, hastaMs: v.hastaMs,
+    }, norm.value);
+    if (!ex.ok) { out.razon = ex.error.message; return out; }
+    out.excursion = ex.value;
+
+    if (ex.value.maePrecio == null && ex.value.mfePrecio == null) {
+      out.razon = ex.value.razon || "El fichero no cubre el intervalo de esta operación.";
+      return out;
+    }
+
+    /* Lo escrito a mano no se pisa: si no coincide, se enseñan los dos y
+       elige quien importa. Misma gramática que un conflicto entre dispositivos. */
+    const manMae = t.mae == null || t.mae === "" ? null : Number(t.mae);
+    const manMfe = t.mfe == null || t.mfe === "" ? null : Number(t.mfe);
+    const dif = (a, b) => a != null && b != null && Math.abs(a - b) > 1e-9;
+    if (dif(manMae, ex.value.maePrecio) || dif(manMfe, ex.value.mfePrecio)) {
+      out.conflicto = {
+        manual: { mae: manMae, mfe: manMfe },
+        derivado: { mae: ex.value.maePrecio, mfe: ex.value.mfePrecio },
+      };
+    }
+    out.listo = true;
+    return out;
+  }
+
+  FUT.barras = { campos: BAR_CAMPOS, obligatorios: BAR_OBLIG, zonaOperacion: BAR_ZONA_OP,
+                 hora: barHora, plan: barrasPlan, filas: barrasFilas,
+                 ventana: barrasVentana, previo: barrasPrevio };
 
   /* ── LA PANTALLA ──────────────────────────────────────────────────────────
      Tres decisiones que son decisiones, no detalles:
