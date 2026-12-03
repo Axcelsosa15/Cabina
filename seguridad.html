@@ -68,13 +68,20 @@ entrada de usuario hasta el fallo.</p>
       <code>&lt;script src&gt;</code> de la página apuntan al propio sitio con una
       ruta relativa. No hay CDN del que depender, así que no hay una cadena de
       suministro que comprometer.</li>
-  <li><strong>El respaldo va firmado</strong> con ML-DSA-65 (FIPS 204), una firma
-      post-cuántica cuya llave privada se queda en el IndexedDB de tu navegador y
-      no se puede exportar. Cambiar un número del fichero rompe la firma, y la
-      vista previa lo dice antes de importarlo. Lo que esto <em>no</em> hace:
-      cifrar nada —el respaldo es JSON legible—, ni cambiar el TLS ni el token de
-      la cuenta, que no se deciden en esta página. Una firma válida de una llave
-      que no conoces no prueba de quién viene, y se dice así.</li>
+  <li><strong>El respaldo va firmado <em>si tu navegador trae ML-DSA</em></strong>
+      —ML-DSA-65, FIPS 204—, con una llave privada que se queda en el IndexedDB de
+      tu navegador y no se puede exportar. Donde la hay, cambiar un número del
+      fichero rompe la firma y la vista previa lo dice antes de importarlo.
+      <strong>Y hoy la mayoría de los navegadores todavía no la traen:</strong> el
+      Chromium con el que se corren estas pruebas contesta que no a los tres
+      niveles. Ahí el respaldo sale igual, sin firma y diciéndolo, y el único
+      sello que queda es la huella FNV, que detecta daño accidental pero
+      <em>no</em> manipulación: quien edita el fichero la recalcula. Así que esto
+      es una garantía a futuro, no protección contra manipulación para todo el
+      mundo hoy. Lo que <em>no</em> hace en ningún caso: cifrar nada —el respaldo
+      es JSON legible—, ni cambiar el TLS ni el token de la cuenta, que no se
+      deciden en esta página. Una firma válida de una llave que no conoces no
+      prueba de quién viene, y se dice así.</li>
   <li><strong>Aislamiento en la base</strong>, no en la pantalla: RLS forzada en
       la tabla y en el bucket.</li>
   <li><strong>Sólo la clave pública</strong> del proyecto está en la página; la

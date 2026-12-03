@@ -163,6 +163,31 @@ suelto (`file://`). En los dos casos:
 El `checksum` FNV sigue ahí para esos casos y **no se ha tocado**: funciona sin
 contexto seguro y sin WebCrypto, que es por lo que se eligió.
 
+### Y esto hoy no es el caso raro, es el común
+
+Conviene decirlo sin adornos, porque es la lectura honesta de todo lo anterior.
+«Hay navegadores al día que no lo traen» se quedaba corto: el Chromium que trae
+Playwright 1.63 —el que corre las pruebas en CI— contesta **false a los tres
+niveles**:
+
+```
+{"ML-DSA-44":false,"ML-DSA-65":false,"ML-DSA-87":false}
+```
+
+Así que para la mayoría de los navegadores de hoy este sello **no hace nada**.
+Y donde no hace nada, el único sello que queda es una huella sin llave, con lo
+cual **el agujero de la sección «El agujero que cierra» sigue abierto ahí**:
+cambiar un número y recalcular el FNV cuela, y la cabina dice «el archivo
+cuadra». No es una regresión ni una sorpresa — es lo que significa que el
+checksum no sea criptográfico — pero prometer lo contrario sería exactamente el
+sello que promete más de lo que da.
+
+Lo que esta firma es, entonces: una garantía **a futuro**, que empieza a valer
+en cada navegador el día que trae ML-DSA, y que mientras tanto no estorba. Lo
+que **no** es: protección contra manipulación para el usuario medio de hoy. Esa
+distinción está medida, no supuesta: `test/firma-pqc.mjs` corre los dos caminos
+y su §1b deja por escrito que sin ML-DSA la falsificación sigue colando.
+
 ## Lo que sigue estando fuera, y no lo arregla esto
 
 Decirlo es parte del trabajo, porque «Cabina tiene criptografía post-cuántica» se
