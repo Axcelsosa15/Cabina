@@ -372,6 +372,10 @@ dice('humo', 'suite', 'Smoke test de producción: el payload de Pages sobre HTTP
      hora del día. `barras.mjs` lee el MISMO CSV en dos zonas y exige que una
      de las dos NO cuadre. */
   dice('barras', 'suite', 'Un CSV de barras se sitúa en el huso dicho, o no se sitúa', 'index.html');
+  /* Y LA PANTALLA. Lo que vigila esta fila es que el bloque del editor NO sea
+     un segundo camino de escritura: rellena los dos campos y guardar sigue
+     siendo el botón de guardar, con su validación. */
+  dice('barras-ui', 'suite', 'El bloque de barras rellena los campos y no escribe en el almacén', 'index.html');
   dice('emparejado', 'suite', 'Las ejecuciones se emparejan FIFO sin perder cierres parciales ni cantidades abiertas', 'importación');
   /* LA COLA DE LO IMPORTADO INCOMPLETO, fase 5 de docs/IMPORTAR.md. El
      importador llena el diario de operaciones a las que les falta el stop
@@ -473,8 +477,6 @@ fila('index.html', 'Las cifras importadas cuadran con la plataforma del bróker'
    la pantalla que lo haga, y falta un export de barras REAL con el que
    comprobar que las columnas y el huso de un TradingView o de un bróker
    concreto se leen como se cree. */
-fila('index.html', 'El MAE y el MFE se pueden derivar desde la aplicación', 'UNKNOWN',
-  'F0 y F1 de docs/PLAN_BARRAS_EXCURSION.md son motor y lector: QE.excursionDeBarras y FUT.barras están probados, pero ninguna pantalla los llama todavía, así que el panel «Ejecución» sigue contando operaciones sin MAE');
 fila('index.html', 'Un export de barras real se lee como se cree', 'UNKNOWN',
   'los CSV de barras.mjs son sintéticos; que las columnas y el huso de un export concreto de TradingView o del bróker se mapeen bien exige un fichero REAL en test/fixtures/, que no existe');
 

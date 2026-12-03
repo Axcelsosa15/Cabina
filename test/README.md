@@ -41,6 +41,7 @@ npm run compuerta      # todas + la tabla de la cadena (CI)
 | `importar.mjs` | la frontera de importación de **respaldos**: nada de basura dentro, nada legítimo perdido |
 | `mapeador.mjs` | importar un **CSV del bróker** (fase 1 de `docs/IMPORTAR.md`): la columna elegida se lee por esa columna, lo ilegible no entra, nada se escribe antes de la vista previa, y lo importado no se juzga como si hubiera tenido un plan |
 | `barras.mjs` | derivar el **MAE y el MFE de una operación desde un CSV de barras OHLC** (F1 de `docs/PLAN_BARRAS_EXCURSION.md`): el huso se declara y el mismo fichero en otra zona NO cuadra, un fichero fuera de la rejilla del tick no entra, una operación sin hora no tiene ventana, lo escrito a mano no se pisa, y la vista previa no escribe nada |
+| `barras-ui.mjs` | la **puerta del CSV de barras dentro del editor**: vive en el editor que ya hay y no abre un segundo diálogo, los desplegables empiezan en «— ninguna —», el huso declarado cambia el resultado en pantalla, y pulsar rellena los dos campos **sin escribir en el almacén** — guardar sigue siendo el botón de guardar |
 | `integridad.mjs` | los sellos del respaldo: una copia truncada o dañada no pasa por entera |
 | `sello.mjs` | un documento viejo no pisa uno nuevo, ni en la configuración ni en una ficha |
 | `conflicto.mjs` | dos dispositivos sobre el mismo documento: el que llega tarde no pisa y ve conflicto; el diálogo enseña las dos versiones y no elige |

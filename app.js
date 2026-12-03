@@ -9725,6 +9725,176 @@
     const ims = t.images || []; if (!ims.length) return '<span class="noshot">—</span>';
     return `<img class="thumb" ${imgAttrs(ims[0])} alt="captura de ${esc(t.instrument || t.asset || "la operación")}" loading="lazy">${ims.length > 1 ? `<span class="shotn">+${ims.length - 1}</span>` : ""}`;
   }
+  /* ═══════════ EL MAE Y EL MFE, DESDE UN CSV DE BARRAS ═══════════
+     F1 de docs/PLAN_BARRAS_EXCURSION.md. `FUT.barras` ya sabe leer un fichero
+     de barras y derivar la excursión de una operación; esto es la puerta.
+
+     VA DENTRO DEL EDITOR, no en un diálogo propio, porque el editor es uno
+     solo: abrir otro encima robaría la edición a medias (lo mismo que impide
+     `avisaConflicto`).
+
+     Y NO ESCRIBE EN EL ALMACÉN. Rellena los dos campos del formulario y nada
+     más: guardar sigue siendo el botón de guardar, con su validación y su
+     única puerta de escritura. Por eso tampoco puede pisar nada en silencio —
+     el valor viejo está delante, en su campo, hasta que alguien pulsa. */
+  function barrasBloque(fieldsEl, vals) {
+    const ref = fieldsEl.querySelector("#ef_mfe");
+    const anchor = ref ? ref.closest(".fld") : null;
+    const box = document.createElement("div");
+    box.className = "fld w6";
+    box.id = "barrasBloque";
+
+    const ZONAS = [
+      ["America/New_York", "Nueva York (la del mercado)"],
+      ["UTC", "UTC"],
+      ["America/Chicago", "Chicago"],
+      ["Europe/Madrid", "Madrid"],
+      ["Europe/London", "Londres"],
+    ];
+    box.innerHTML = `<details class="ui-disclosure">
+      <summary>Sacar el MAE y el MFE de un CSV de barras</summary>
+      <span class="help">Un fichero de barras OHLC de esta operación. No sale de tu navegador y no se guarda: se leen las barras de su ventana, se calculan las dos cifras y se escriben arriba. Guardar sigue siendo tu botón.</span>
+      <div class="fld"><label class="lab" for="barFile">El fichero</label>
+        <input type="file" id="barFile" accept=".csv,.txt,text/csv,text/plain"></div>
+      <div class="fld"><label class="lab" for="barZona">En qué hora están sus marcas de tiempo</label>
+        <select id="barZona">${ZONAS.map(z => `<option value="${esc(z[0])}">${esc(z[1])}</option>`).join("")}</select>
+        <div class="help">No se adivina: en marzo y en noviembre una hora de diferencia saca el MAE de otro momento del día.</div></div>
+      <div class="fld"><label class="lab" for="barGran">Segundos por barra</label>
+        <input type="number" id="barGran" step="1" inputmode="numeric" placeholder="vacío = se deduce de las propias barras">
+        <div class="help">60 para barras de un minuto. Si se deja vacío se deduce y se dice que se dedujo.</div></div>
+      <div id="barMapa"></div>
+      <div id="barSalida"></div>
+    </details>`;
+    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(box, anchor.nextSibling);
+    else fieldsEl.appendChild(box);
+
+    const st = { lectura: null, nombre: "", mapa: {}, elegido: {} };
+    const $$ = id => box.querySelector("#" + id);
+
+    /* LA OPERACIÓN SE LEE DEL FORMULARIO, NO DE LA FOTO DE AL ABRIR.
+       `vals` es lo que había cuando se abrió el editor: en una operación nueva
+       está vacío, y en una existente no recoge la hora que acabas de corregir
+       dos campos más arriba. Se compone con los campos vivos, igual que hace
+       `edPintaRiesgo`, para que la ventana sea la que se está escribiendo. */
+    const opAhora = () => {
+      const g = k => { const e = fieldsEl.querySelector("#ef_" + k); return e ? e.value : undefined; };
+      const o = Object.assign({}, vals);
+      for (const k of ["instrument", "direction", "entry", "stop", "exit", "date", "time", "exitTime", "exitDate", "mae", "mfe"]) {
+        const v = g(k);
+        if (v !== undefined) o[k] = v;
+      }
+      return o;
+    };
+    const zona = () => $$("barZona").value;
+    const gran = () => { const v = $$("barGran").value.trim(); const n = Number(v); return v && isFinite(n) && n > 0 ? n : null; };
+
+    const di = (html, mal) => { $$("barSalida").innerHTML = `<p class="synced ${mal ? "bad" : "good"}"><span class="dotg"></span><span>${html}</span></p>`; };
+
+    function pintaMapa() {
+      const z = $$("barMapa");
+      if (!st.lectura) { z.innerHTML = ""; return; }
+      const cab = st.lectura.cabecera || [];
+      /* TODOS EMPIEZAN EN «— ninguna —», igual que el importador de
+         operaciones: no se adivina la cabecera de nadie, ni la de un fichero
+         de barras que «seguro» trae Open/High/Low/Close. */
+      z.innerHTML = `<div class="help">${esc(st.nombre)} · ${plu(st.lectura.filas.length, "fila", "filas")} y ${plu(cab.length, "columna", "columnas")}. Di qué columna es qué:</div>`
+        + FUT.barras.campos.map(([k, label, , , ayuda]) => `<div class="fld"><label class="lab" for="barc_${k}">${esc(label)}</label>`
+            + `<select id="barc_${k}" data-barc="${k}"><option value="-1">— ninguna —</option>`
+            + cab.map((c, i) => `<option value="${i}" ${String(st.mapa[k]) === String(i) ? "selected" : ""}>${esc(c || "(columna " + (i + 1) + ")")}</option>`).join("")
+            + `</select>${ayuda ? `<div class="help">${esc(ayuda)}</div>` : ""}</div>`).join("")
+        + `<button type="button" class="btn sm" id="barVer">Ver qué sale</button>`;
+    }
+
+    function pintaPrevio() {
+      if (!st.lectura) { di("Elige primero un fichero de barras.", true); return; }
+      let r;
+      try { r = FUT.barras.previo(opAhora(), st.lectura, st.mapa, st.elegido, { zona: zona(), granularidadSeg: gran() }); }
+      catch (e) { di("No se pudo leer el fichero: " + esc((e && e.message) || "error desconocido") + ".", true); return; }
+
+      const out = [];
+      /* Lo que el fichero no resuelve se pregunta, no se elige. */
+      if (r.ambiguas && r.ambiguas.length) {
+        out.push(`<p class="synced bad"><span class="dotg"></span><span>${esc(r.razon || "")}</span></p>`);
+        out.push(r.ambiguas.map(a => a.que === "orden"
+          ? `<div class="fld"><label class="lab" for="bare_orden">Orden de la fecha</label><select id="bare_orden" data-bare="orden"><option value="">— elige —</option><option value="dmy">día/mes/año</option><option value="mdy">mes/día/año</option><option value="ymd">año-mes-día</option></select></div>`
+          : `<div class="fld"><label class="lab" for="bare_${esc(a.que)}">Separador decimal de ${esc(a.label)}</label><select id="bare_${esc(a.que)}" data-bare="${esc(a.que)}"><option value="">— elige —</option><option value=".">punto</option><option value=",">coma</option></select></div>`).join(""));
+        out.push(`<button type="button" class="btn sm" id="barVer2">Ver qué sale</button>`);
+        $$("barSalida").innerHTML = out.join("");
+        return;
+      }
+
+      if (r.rechazadas && r.rechazadas.length) {
+        const muestra = r.rechazadas.slice(0, 5).map(x => `fila ${x.n}: ${esc(x.por || x.razon || "")}`).join(" · ");
+        out.push(`<p class="synced bad"><span class="dotg"></span><span>${plu(r.rechazadas.length, "fila no entró", "filas no entraron")} y por eso no se cuentan: ${muestra}${r.rechazadas.length > 5 ? " …" : ""}</span></p>`);
+      }
+
+      if (!r.listo) {
+        out.push(`<p class="synced bad"><span class="dotg"></span><span>${esc(r.razon || "No se puede derivar la excursión de esta operación.")}</span></p>`);
+        $$("barSalida").innerHTML = out.join("");
+        return;
+      }
+
+      const ex = r.excursion, n = r.normaliza;
+      const num = v => v == null ? "—" : String(v);
+      out.push(`<div class="edrisk">`
+        + `<div><span class="k">MAE</span><span class="v">${num(ex.maePrecio)}</span><span class="s">lo más en contra</span></div>`
+        + `<div><span class="k">MFE</span><span class="v">${num(ex.mfePrecio)}</span><span class="s">lo más a favor</span></div>`
+        + `<div><span class="k">Barras</span><span class="v">${ex.barras}</span><span class="s">${n.granularidadSeg} s cada una${n.granularidadDeducida ? " (deducido)" : ""}</span></div>`
+        + `</div>`);
+
+      /* La cobertura y la ambigüedad NO son decoración: dicen cuánto se puede
+         apoyar en esas dos cifras. Si una barra del borde no es entera de la
+         operación, el extremo pudo pasar fuera de ella y se publica la cota. */
+      if (ex.cobertura !== "completa") {
+        out.push(`<p class="synced bad"><span class="dotg"></span><span>Cobertura <b>${esc(ex.cobertura)}</b>${n.huecos ? `: faltan ${plu(n.huecos, "barra", "barras")} dentro de la ventana` : ""}. La cifra sale, pero con un agujero detrás.</span></p>`);
+      }
+      if (ex.ambiguo && ex.ambiguo.indexOf("barra_parcial") >= 0) {
+        out.push(`<p class="synced bad"><span class="dotg"></span><span>El extremo viene de una barra que no es entera de esta operación: a ${n.granularidadSeg} s pudo ocurrir antes de entrar o después de salir. Lo <b>cierto</b> dentro de la operación es MAE ${num(ex.maeCierto)} y MFE ${num(ex.mfeCierto)}${ex.margenMae ? ` — hasta ${num(ex.margenMae)} de diferencia` : ""}.</span></p>`);
+      }
+      if (r.conflicto) {
+        out.push(`<p class="synced bad"><span class="dotg"></span><span>Ya tienes escrito a mano MAE ${num(r.conflicto.manual.mae)} y MFE ${num(r.conflicto.manual.mfe)}. Nada se cambia hasta que pulses abajo, y entonces se sustituyen por los de arriba.</span></p>`);
+      }
+
+      out.push(`<button type="button" class="btn sm" id="barUsar">Escribir estas dos cifras arriba</button>`);
+      out.push(`<span class="help">No se guarda nada todavía: rellena los campos de MAE y MFE y tú decides con «Guardar».</span>`);
+      $$("barSalida").innerHTML = out.join("");
+      box._ex = ex;
+    }
+
+    box.addEventListener("change", async e => {
+      const f = e.target;
+      if (f.id === "barFile") {
+        const file = f.files && f.files[0];
+        if (!file) { st.lectura = null; pintaMapa(); $$("barSalida").innerHTML = ""; return; }
+        let txt = "";
+        try { txt = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result)); fr.onerror = () => rej(fr.error); fr.readAsText(file); }); }
+        catch (err) { di("No se pudo leer el fichero.", true); return; }
+        st.lectura = FUT.csv.lee(txt);
+        st.nombre = file.name || "el fichero";
+        st.mapa = {}; st.elegido = {};
+        pintaMapa();
+        $$("barSalida").innerHTML = (st.lectura.avisos || []).length
+          ? `<p class="synced"><span class="dotg"></span><span>${esc(st.lectura.avisos.join(" "))}</span></p>` : "";
+        return;
+      }
+      if (f.dataset && f.dataset.barc) { st.mapa[f.dataset.barc] = Number(f.value); return; }
+      if (f.dataset && f.dataset.bare) { st.elegido[f.dataset.bare] = f.value; return; }
+    });
+
+    box.addEventListener("click", e => {
+      const b = e.target.closest("button"); if (!b) return;
+      if (b.id === "barVer" || b.id === "barVer2") { pintaPrevio(); return; }
+      if (b.id === "barUsar") {
+        const ex = box._ex; if (!ex) return;
+        const pon = (id, v) => { const el = fieldsEl.querySelector("#" + id); if (!el || v == null) return; el.value = String(v); el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); };
+        pon("ef_mae", ex.maePrecio);
+        pon("ef_mfe", ex.mfePrecio);
+        di("Escritas arriba: MAE " + (ex.maePrecio == null ? "—" : ex.maePrecio) + " y MFE " + (ex.mfePrecio == null ? "—" : ex.mfePrecio) + ". <b>Todavía no está guardado</b>: pulsa «Guardar».");
+        return;
+      }
+    });
+  }
+
   function tradeFields(type) {
     const pbs = coll("playbooks").items.filter(p => p.type === type).map(p => [p.id, p.name]);
     if (type === "futuros") return [
@@ -9975,6 +10145,8 @@
           box.innerHTML = `<label><input type="checkbox" id="ef_stopUnknown"${values.stopUnknown === true ? " checked" : ""}> No recuerdo el stop de esta operación</label><span class="help">Importada de un CSV, y ningún bróker exporta el stop. Marcarlo la saca de la cola sin inventar un número; seguirá sin contar en R.</span>`;
           if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(box, anchor.nextSibling); else fieldsEl.appendChild(box);
         }
+        /* La puerta del CSV de barras, al lado de los dos campos que rellena. */
+        if (type === "futuros") { try { barrasBloque(fieldsEl, vals); } catch (e) { } }
         shots = attachShots(fieldsEl, vals.images, type);
         if (!isNew && type === "futuros" && vals.date) {
           const nav = document.createElement("div");

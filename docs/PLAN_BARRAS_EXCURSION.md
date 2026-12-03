@@ -1,7 +1,6 @@
 # Plan · Barras OHLC como fuente de la excursión
 
-> Estado: **F0 integrada** (motor) y **la mitad pura de F1** (`FUT.barras`, el lector).
-> Falta la pantalla de F1; F2–F4, propuesta.
+> Estado: **F0 y F1 integradas** — motor, lector y pantalla. F2–F4, propuesta.
 
 ## El problema, dicho sin adornos
 
@@ -149,11 +148,35 @@ Tres decisiones propias:
 previa **no escribe nada**. Un hueco dentro de la ventana no invalida el
 fichero —el mercado cierra— pero baja la cobertura a parcial.
 
-**Lo que falta de F1: la pantalla.** Nada llama a `FUT.barras` todavía, así que
-el panel «Ejecución» sigue contando operaciones sin MAE. Dos fronteras quedan
-declaradas como UNKNOWN en `test/compuerta.mjs`: que el MAE se pueda derivar
-desde la aplicación, y que un export de barras REAL (TradingView, bróker) se
-lea como se cree — los CSV de la prueba son sintéticos.
+**La pantalla, HECHA.** Un bloque plegado dentro del editor de la operación,
+al lado de los dos campos que rellena. Dos decisiones:
+
+- **Va dentro del editor, no en un diálogo propio.** El editor es uno solo:
+  abrir otro encima robaría una edición a medias, que es justo lo que
+  `avisaConflicto` se niega a hacer.
+- **No escribe en el almacén.** Rellena los campos de MAE y MFE y nada más;
+  guardar sigue siendo el botón de guardar, con su validación y su única puerta
+  de escritura. Por eso tampoco puede pisar nada en silencio: el valor viejo
+  está delante, en su campo, hasta que alguien pulsa. `barras-ui.mjs` lo afirma
+  contando las operaciones del almacén antes y después de pulsar.
+
+La operación se lee del **formulario vivo**, no de la foto de al abrir el
+editor: en una operación nueva la foto está vacía, y en una existente no recoge
+la hora que acabas de corregir dos campos más arriba. Lo descubrió la prueba de
+pantalla, no el lector.
+
+19 comprobaciones en `test/barras-ui.mjs`, de fichero a cifra guardada.
+
+**Lo que sigue sin estar comprobado**, y queda como UNKNOWN en la compuerta: que
+un export de barras REAL (TradingView, bróker) se lea como se cree. Los CSV de
+las pruebas son sintéticos, y para eso hace falta un fichero de verdad en
+`test/fixtures/`.
+
+**Lo que F1 deja fuera a propósito:** la procedencia (`excursion.fuente`,
+huella del fichero, granularidad) no se guarda todavía. En este flujo no hace
+falta —quien pulsa está viendo las dos cifras y decide— pero F2 la necesita,
+porque un relleno retroactivo en lote sí tiene que poder distinguir lo derivado
+de lo teclado sin nadie delante.
 
 **F2 · Relleno retroactivo.** Una pasada sobre el histórico con previa por
 operación (antes/después, y las que el fichero no cubre, con su razón). Mismo
