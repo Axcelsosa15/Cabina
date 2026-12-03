@@ -85,6 +85,20 @@ const errs = [];
 async function pagina() {
   const ctx = await nav.newContext();
   await ctx.addInitScript(s => { try { if (!localStorage.getItem('cabina-mnq:v1')) localStorage.setItem('cabina-mnq:v1', JSON.stringify(s)); } catch (e) { } }, SEMILLA);
+  /* Finge un navegador sin ML-DSA, para poder correr la §1b en una máquina que
+     SÍ lo trae — si no, el camino sin firma no se prueba nunca donde se
+     desarrolla, y se podrirá en silencio hasta que CI lo cobre otra vez. No
+     toca el producto ni pincha `CabinaPQC` (está congelado, y con razón): hace
+     que `generateKey` falle igual que falla en un Chromium que no lo
+     implementa, que es por donde `disponible()` lo averigua. */
+  if (process.env.CABINA_FINGE_SIN_MLDSA) await ctx.addInitScript(() => {
+    const g = crypto.subtle.generateKey.bind(crypto.subtle);
+    crypto.subtle.generateKey = function (alg, ...r) {
+      const n = String((alg && (alg.name || alg)) || '');
+      if (n.startsWith('ML-DSA')) return Promise.reject(new Error('algoritmo no soportado (simulado)'));
+      return g(alg, ...r);
+    };
+  });
   const p = await ctx.newPage();
   p.on('pageerror', e => errs.push(e.message));
   await p.goto(BASE, { waitUntil: 'load' });
@@ -126,17 +140,64 @@ async function vistaPrevia(json, pDada) {
     titulo: (document.getElementById('edTitle') || {}).textContent || '',
     resumen: (() => { const t = document.querySelector('#ef_resumen'); return t ? t.value.replace(/\s+/g, ' ').trim() : ''; })(),
     aviso: ((document.getElementById('bkImportWarning') || {}).textContent || '').replace(/\s+/g, ' ').trim(),
+    confiar: !!document.getElementById('ef_confiar'),
   }));
   if (propia) { await p.keyboard.press('Escape'); await p.waitForTimeout(400); }
   else await ctx.close();
   return out;
 }
 
+/* El cierre es común a los DOS caminos (con ML-DSA y sin él): el contrato del
+   localizador y «ningún error de página» no dependen de que el navegador sepa
+   firmar, y duplicarlos sería dejar que uno de los dos se quedara atrás. */
+async function cierra() {
+  /* 15 · El contrato del localizador, porque yo mismo lo rompí.
+     Cuatro suites (integridad, importar, respaldo-sesion, respaldo-estudio) abren
+     «Opciones de respaldo» con «#panelDatos > .settings-details:not([open])». Ese
+     selector no es una casualidad: promete que en este panel hay UN solo details
+     suelto. Al añadir el panel de llaves colgado directo de la sección pasaron a
+     ser dos, y Playwright en modo estricto tiró las cuatro de golpe — no con un
+     fallo, con una excepción. Por eso el panel de llaves va dentro de un <div>, y
+     por eso esto se mide aquí: quien añada el siguiente details se encuentra un
+     rojo con el motivo escrito, en vez de cuatro suites caídas sin explicación. */
+  console.log('\n═══ 15 · el panel de Datos sigue teniendo UN solo details suelto ═══');
+  const { ctx: c15, p: p15 } = await pagina();
+  const sueltos = await p15.locator('#panelDatos > .settings-details').count();
+  ok(sueltos === 1, 'el localizador que usan otras cuatro suites sigue siendo único', `${sueltos} details suelto(s) en #panelDatos`);
+  ok(await p15.locator('#pqcPanel').count() === 1, 'y el panel de llaves sigue existiendo, sólo que envuelto');
+  /* Había DOS formas frágiles, no una. `demo-aislamiento` usaba la variante por
+     DESCENDENCIA —«#panelDatos .settings-details»—, que el <div> no arregla:
+     el panel de llaves sigue siendo descendiente. Se arregló allí nombrando el
+     panel por el botón que se va a pulsar, y eso es el patrón que vale para
+     quien venga: `:has(#bkPaste)` no puede volverse ambiguo nunca. */
+  const porBoton = await p15.locator('#panelDatos .settings-details:has(#bkPaste)').count();
+  ok(porBoton === 1, 'y nombrar el panel por su botón sigue dando uno solo: el patrón que no se rompe', String(porBoton));
+  await c15.close();
+
+  console.log('\n═══ 10 · ningún error de página ═══');
+  ok(errs.length === 0, 'sin errores de JavaScript', errs.join(' | ') || 'ninguno');
+
+  await nav.close(); srv.close();
+  console.log(`\n  fallos: ${fallos.length}${fallos.length ? ' → ' + fallos.join(' · ') : ''}`);
+  process.exit(fallos.length ? 1 : 0);
+}
+
 console.log('\n═══ 1 · este navegador trae ML-DSA ═══');
-/* Se EXIGE, no se tolera: sin el algoritmo, las secciones 2–7 pasarían en verde
-   sobre una función que devuelve null, y «8/8 en verde» no querría decir nada.
-   El producto degrada con elegancia —`bkFirmaNota` lo dice y el respaldo sale
-   igual—, pero la SUITE tiene que correr donde la firma de verdad ocurre. */
+/* Escribí aquí que el algoritmo «se EXIGE, no se tolera», con el argumento de
+   que sin él las secciones 2–7 pasarían en verde sobre una función que devuelve
+   null. El argumento es bueno; la conclusión era mala, y CI me lo cobró: su
+   Chromium NO trae ML-DSA —`{"ML-DSA-44":false,"ML-DSA-65":false,"ML-DSA-87":false}`—
+   y la suite entera se puso roja por el navegador, no por el código.
+
+   Peor: exigirlo contradice al módulo que prueba. `no_disponible` es uno de los
+   SIETE estados de `verifica` precisamente porque este caso es legítimo y hoy es
+   el de la mayoría de los navegadores. Una suite que declara imposible lo que su
+   propio módulo trata como normal no está midiendo el producto.
+
+   El remedio para un verde vacío no es exigir la capacidad: es medir el OTRO
+   camino con la misma dureza y DECIR cuál se corrió. Si hay ML-DSA, corren las
+   secciones 2–14 y se firma de verdad. Si no, corre la 1b, que exige que no
+   firmar sea honesto — y que no se oculte el agujero que queda abierto. */
 const { ctx: c1, p: p1 } = await pagina();
 const cap = await p1.evaluate(async () => {
   const q = window.CabinaPQC;
@@ -147,8 +208,66 @@ const cap = await p1.evaluate(async () => {
 });
 ok(cap.modulo, 'el módulo CabinaPQC carga en la página');
 ok(cap.seguro, 'en contexto seguro, que es lo que crypto.subtle pide');
-ok(cap.hay && cap.hay[cap.alg] === true, `${cap.alg} está disponible`, cap.hay && JSON.stringify(cap.hay));
+ok(!!cap.hay && cap.algs.every(a => typeof cap.hay[a] === 'boolean'), 'disponible() contesta sí o no para los tres, sin lanzar', cap.hay && JSON.stringify(cap.hay));
 ok(cap.algs && cap.algs.length === 3, 'y los tres niveles de FIPS 204 están en el allowlist', cap.algs && cap.algs.join(' '));
+
+const HAY = !!(cap.hay && cap.hay[cap.alg] === true);
+/* Se dice en voz alta y en las dos direcciones. Un «fallos: 0» de este archivo
+   NO significa lo mismo en los dos casos, y quien lea el log tiene que poder
+   saber cuál leyó sin ir a contar secciones. */
+console.log(`\n  ── ML-DSA-65 en este navegador: ${HAY ? 'SÍ · se firma de verdad (secciones 2–14)' : 'NO · se mide el camino sin firma (sección 1b)'} ──`);
+
+if (!HAY) {
+  console.log('\n═══ 1b · SIN ML-DSA: que no firmar sea honesto, y que el agujero no se oculte ═══');
+
+  const id1b = await p1.evaluate(async () => {
+    try { const y = await window.CabinaPQC.identidad(); return y === null ? null : 'devolvió algo'; }
+    catch (e) { return 'lanzó: ' + e.message; }
+  });
+  ok(id1b === null, 'identidad() devuelve null en vez de inventar una llave', String(id1b));
+
+  const txtS = await exporta(p1);
+  let rawS = null; try { rawS = JSON.parse(txtS); } catch (e) { }
+  ok(!!rawS, 'el respaldo SALE IGUAL: un diario sin firmar se recupera, uno que no se descargó no');
+  ok(!!(rawS && rawS.checksum), 'y conserva el checksum FNV, que es el sello que sí funciona aquí');
+  ok(!!(rawS && rawS.counts), 'y los counts');
+  ok(!!rawS && !('firma' in rawS), 'y NO trae un campo `firma` de adorno: ausente es más honesto que vacío');
+
+  const notaS = await p1.evaluate(() => (document.getElementById('bkNote') || {}).textContent || '');
+  ok(/SIN firmar/.test(notaS) && /ML-DSA/.test(notaS), 'y al exportar se DICE que no va firmado, y por qué', notaS.replace(/\s+/g, ' ').slice(0, 130));
+
+  const vS = await vistaPrevia(txtS);
+  ok(/anterior a la firma/.test(vS.resumen), 'al importarlo se lee «sin firma», no «roto»', (vS.resumen.match(/Firma:[^]*?viene\./) || [''])[0].slice(0, 120));
+  ok(!/NO CUADRA/.test(vS.aviso), 'y no sube al aviso rojo: no llevar sello no es una acusación');
+
+  /* Un respaldo firmado en OTRO navegador que sí tenía ML-DSA. Los bytes no
+     importan —aquí no se puede verificar nada, que es justo lo que se mide—,
+     pero llevan el tamaño real para que no cuele por `malformada`. */
+  const conFirma = JSON.parse(txtS);
+  conFirma.firma = { alg: 'ML-DSA-65', pub: Buffer.alloc(1952, 7).toString('base64'), sig: Buffer.alloc(3309, 9).toString('base64'), firmadoEn: new Date().toISOString() };
+  const vN = await vistaPrevia(JSON.stringify(conFirma));
+  ok(/NO se puede comprobar aquí/.test(vN.resumen) && /desconocida/.test(vN.resumen), 'un respaldo FIRMADO se lee «no se sabe»: ni válido ni roto', (vN.resumen.match(/Firma:[^]*?desconocida\./) || [''])[0].slice(0, 150));
+  ok(!/NO CUADRA/.test(vN.aviso), 'y tampoco en rojo: este navegador no está en posición de acusar a nadie');
+  ok(vN.confiar === false, 'y NO se ofrece CONFIAR: no se avala una firma que no se puede comprobar');
+
+  /* La aserción incómoda. Sin ML-DSA, la falsificación de la §4 —cambiar un
+     número y recalcular el FNV— SIGUE COLANDO, porque el único sello que queda
+     es una huella sin llave. La suite lo mide en vez de dejarlo en prosa: si
+     algún día esto se pone verde al revés, es que alguien añadió una defensa
+     real aquí, y entonces esta aserción es la que hay que reescribir. */
+  const forjadaS = JSON.parse(txtS);
+  forjadaS.trades.t1.exit = 99999;
+  forjadaS.checksum = checksumDe(forjadaS);
+  const vF = await vistaPrevia(JSON.stringify(forjadaS));
+  ok(!/NO CUADRA/.test(vF.aviso) && !/NO CUADRA/.test(vF.resumen), 'SIN firma el agujero de la §4 sigue abierto, y esta suite lo mide en vez de prometerlo', (vF.resumen.match(/Integridad:[^]*?\./) || [''])[0].slice(0, 110));
+
+  const l1b = await panelLlaves(p1);
+  ok(/ML-DSA/.test(l1b.propia) && !/Esta cabina firma/.test(l1b.propia), 'y el panel de llaves dice que este navegador no puede firmar, sin fingir una llave', l1b.propia.replace(/\s+/g, ' ').slice(0, 130));
+  ok(l1b.botones === 0, 'y no lista ninguna llave confiable que no podría comprobar', String(l1b.botones));
+
+  await c1.close();
+  await cierra();
+}
 
 console.log('\n═══ 2 · el respaldo que produce la app SALE FIRMADO ═══');
 const txt = await exporta(p1);
@@ -383,25 +502,4 @@ ok(/de una llave que nunca has visto/.test(f14.resumen), 'el respaldo vuelve a l
 ok(f14.hayConfiar, 'y se puede volver a confiar: olvidar no es irreversible');
 await c11.close(); await c12.close();
 
-/* 15 · El contrato del localizador, porque yo mismo lo rompí.
-   Cuatro suites (integridad, importar, respaldo-sesion, respaldo-estudio) abren
-   «Opciones de respaldo» con «#panelDatos > .settings-details:not([open])». Ese
-   selector no es una casualidad: promete que en este panel hay UN solo details
-   suelto. Al añadir el panel de llaves colgado directo de la sección pasaron a
-   ser dos, y Playwright en modo estricto tiró las cuatro de golpe — no con un
-   fallo, con una excepción. Por eso el panel de llaves va dentro de un <div>, y
-   por eso esto se mide aquí: quien añada el siguiente details se encuentra un
-   rojo con el motivo escrito, en vez de cuatro suites caídas sin explicación. */
-console.log('\n═══ 15 · el panel de Datos sigue teniendo UN solo details suelto ═══');
-const { ctx: c15, p: p15 } = await pagina();
-const sueltos = await p15.locator('#panelDatos > .settings-details').count();
-ok(sueltos === 1, 'el localizador que usan otras cuatro suites sigue siendo único', `${sueltos} details suelto(s) en #panelDatos`);
-ok(await p15.locator('#pqcPanel').count() === 1, 'y el panel de llaves sigue existiendo, sólo que envuelto');
-await c15.close();
-
-console.log('\n═══ 10 · ningún error de página ═══');
-ok(errs.length === 0, 'sin errores de JavaScript', errs.join(' | ') || 'ninguno');
-
-await nav.close(); srv.close();
-console.log(`\n  fallos: ${fallos.length}${fallos.length ? ' → ' + fallos.join(' · ') : ''}`);
-process.exit(fallos.length ? 1 : 0);
+await cierra();
