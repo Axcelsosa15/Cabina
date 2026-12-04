@@ -77,8 +77,8 @@ npm run compuerta    # todas las pruebas + la tabla de la cadena (lo que corre C
 
 | | |
 |---|---|
-| suites | **61**, 1.866 aserciones de navegador y guardianes en 58 archivos + 383 del motor |
-| compuerta | **35 PASS · 0 FAIL · 5 UNKNOWN** de 40 filas (4 fronteras de plataforma —una, que un teléfono real instale la app— y 1 que depende de un CSV real del bróker) |
+| suites | **138**, 4.233 aserciones de navegador y guardianes en 130 archivos, más las 383 del motor, que imprime su propio recuento y no entra en esa suma |
+| compuerta | **51 PASS · 0 FAIL · 6 UNKNOWN** de 57 filas (4 fronteras de plataforma —una, que un teléfono real instale la app—, 1 que depende del navegador de quien exporta —si trae ML-DSA para firmar el respaldo— y 1 que depende de un CSV real del bróker) |
 | despliegue | GitHub Pages, sólo tras `pruebas` en verde, con comparación byte a byte |
 
 ## Darle Cabina a otra persona
