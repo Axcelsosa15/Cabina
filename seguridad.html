@@ -87,11 +87,22 @@ entrada de usuario hasta el fallo.</p>
   <li><strong>Sólo la clave pública</strong> del proyecto está en la página; la
       clave secreta, que saltaría la RLS, no existe en el repositorio.</li>
 </ul>
-<p>Y lo que <strong>no</strong> hace, porque conviene saberlo: el código de la
-aplicación es <em>inline</em>, así que la política de contenido
-<strong>no</strong> impediría que se ejecutara código inyectado. Lo que impide
-es que ese código hable con alguien. Separar el código de la página para cerrar
-también esa puerta es trabajo pendiente y está escrito como tal.</p>
+<p>Esta página decía hasta ahora que el código de la aplicación era
+<em>inline</em> y que por eso la política <strong>no</strong> impediría que
+corriera código inyectado, y que separarlo era trabajo pendiente. Eso ya no es
+cierto: el código vive en <code>app.js</code> y la política lleva
+<code>script-src 'self'</code> <strong>sin</strong> <code>'unsafe-inline'</code>,
+así que un <code>&lt;script&gt;</code> metido en el DOM no se ejecuta.
+<code>test/seguridad.mjs</code> afirma que esa directiva es exactamente
+<code>'self'</code>, para que no vuelva a abrirse esa puerta por comodidad.
+Se corrige aquí porque una página de seguridad que describe una versión vieja
+del programa es tan inútil si se queda corta como si se pasa de larga.</p>
+<p>Lo que <strong>sigue</strong> sin estar cerrado, dicho sin adornos:
+<code>style-src</code> lleva <code>'unsafe-inline'</code> —los estilos de la
+página van en la propia página—, así que la política no impediría que se
+inyectara CSS; y una <code>&lt;meta&gt;</code> no protege lo que el navegador ya
+parseó antes de leerla, algo que una cabecera HTTP sí haría y que GitHub Pages
+no deja poner.</p>
 
 <h2>Cómo se comprueba</h2>
 <p>Las propiedades de arriba no son promesas: son pruebas que corren en cada

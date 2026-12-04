@@ -157,6 +157,129 @@ así que el paquete reconstruido ya no es el fichero que se firmó.
   por un desconocido—. Una lista sin tope crecería con cada importación hasta
   dejar de significar «las que elegí».
 
+### Añadir una llave a mano, y la validación que faltaba
+
+Esto estaba en «qué queda pendiente» con el argumento de que «pegar 1952 bytes
+a mano no es una interfaz». El argumento era malo: sin esa vía, dos cabinas de
+la misma persona no pueden reconocerse hasta que una le pasa un respaldo a la
+otra, y eso es justo el momento en que menos ganas hay de andar importando.
+
+Ahora está, plegada bajo la lista (Datos → «Firma de los respaldos» → «Añadir
+una llave a mano»), y al lado va el botón que copia **tu** pública, porque sin
+poder leer la tuya la de enfrente no tiene nada que pegar. El camino normal
+sigue siendo la vista previa de una importación, con el respaldo delante: ahí se
+ve *qué* firma esa llave antes de decidir, y aquí no. Está escrito en la propia
+pantalla.
+
+**Lo que apareció al construirlo, y era peor que el hueco:** `confia()` no
+validaba **nada**. Hacía `String(pub)` y al IndexedDB, así que cualquier cadena
+entraba en la lista de confianza. Con el único camino siendo un respaldo la
+llave venía siempre de `exportKey`, así que no había cómo colar basura; con un
+campo de texto, sí. Y una lista de confianza con basura dentro deja de poder
+leerse como «las que elegí», que es lo único que convierte una firma válida en
+«es mía».
+
+`algDePub(pub)` resuelve las dos cosas con una medida: la **longitud en bytes**
+de la pública, que en FIPS 204 vale 1312 / 1952 / 2592 para los niveles 44 / 65
+/ 87. No se le pide a nadie que elija el nivel —se deduce— y lo que no mida una
+de esas tres cosas no se guarda. Los tres tamaños están **medidos** contra
+`crypto.subtle.exportKey('raw-public')` en Chromium 158, no copiados de memoria:
+si estuvieran mal, la validación nueva rechazaría la llave propia y rompería la
+firma entera. La §16 de la prueba los comprueba en el navegador.
+
+Lo que `algDePub` **no** hace, y conviene decirlo: no prueba que la llave sea
+válida criptográficamente. Mide una longitud. Lo otro lo dirá `verifica` al
+importarla, y si la llave es basura del tamaño correcto el resultado será que
+ninguna firma le cuadra, que es la respuesta honesta.
+
+El `alg` que llega desde un respaldo se trata como una **pista**: si contradice
+a la longitud manda la longitud, porque un fichero ajeno puede decir lo que
+quiera y los bytes no.
+
+Dos negativas más, escritas porque «no se pudo» sobre una pantalla de confianza
+no le sirve a nadie: la etiqueta `esta cabina` está **reservada** —es con la que
+el panel identifica la llave propia, y dársela a una ajena haría que la pantalla
+dijera que esta cabina firma con una llave que no tiene— y pegar dos veces la
+misma llave dice con qué nombre ya estaba en vez de duplicarla.
+
+**Y en un navegador sin ML-DSA el formulario sale desactivado**, con el motivo
+escrito: añadir una llave ahí se guardaría y no compraría nada, porque ninguna
+firma se puede comprobar. Un botón que parece hacer algo y no lo hace es
+exactamente lo que este módulo dice que no se construye.
+
+## Lo que encontró el chequeo de seguridad, y no una prueba
+
+Las cuatro cosas de abajo salieron de **leer el módulo entero** después de
+construir el formulario de añadir llaves. Ninguna la destapó una prueba: tres
+estaban desde el primer commit de `pqc.js` y la cuarta la introdujo el arreglo
+de la segunda. Se dejan escritas porque el valor de un chequeo está en lo que
+encontró, no en que se hiciera. La §17 de la prueba las mide todas.
+
+### 1 · Una pública con espacios verificaba y no se podía confiar
+
+`atob` **ignora** los espacios en blanco, así que una llave copiada de un correo
+—troceada en líneas— pasaba `verifica` perfectamente. Pero la lista de
+confiables se compara con `===` sobre la cadena, así que esa misma llave no
+coincidía con su propia copia guardada: se escribía `CONFIAR`, la cabina
+contestaba *«NO se pudo guardar la confianza»*, y no había nada roto que
+arreglar. Una firma que se lee bien y cuya llave no se puede confiar.
+
+Arreglo: `normPub()` quita el espacio en blanco en **un** sitio, y todo el
+módulo habla de esa forma —`confia`, `olvida`, `huellaDe`, y la búsqueda y el
+`pub` que devuelve `verifica`—. Una pública, una forma.
+
+### 2 · La lista llena desalojaba a la más vieja, en silencio, y decía que sí
+
+`confia` hacía `unshift` y luego `slice(0, 32)`, **devolviendo `true`**. Al
+llegar la 33ª llave caía la que llevaba más tiempo en la lista —la más
+establecida, probablemente la de tu otro dispositivo— y sus respaldos pasaban de
+`propia` a `ajena` sin que nadie lo pidiera. Un módulo cuyo único valor es que
+la lista signifique *«las llaves que elegí»* no puede des-elegir una en
+silencio: eso es justo la alarma que esto existe para que signifique algo.
+
+Arreglo: llena es llena. Se niega y devuelve `false`; quien llama lo cuenta.
+Re-confiar en una que ya está sigue valiendo, porque renombrar no es añadir.
+
+### 3 · Tu propia llave dependía de estar en la lista —y esto lo creé yo
+
+Consecuencia directa del arreglo anterior, y el ejemplo de por qué un arreglo se
+revisa igual que el código que arregla: `verifica` reconocía la llave propia
+porque la encontraba en confiables, donde entra al crearse. Con `confia`
+negándose con la lista llena, 32 llaves ajenas dejarían la propia fuera y **tus
+propios respaldos se leerían como «de una llave que nunca has visto»**.
+
+Arreglo: se compara contra el registro guardado, que no necesita la lista para
+nada. La lista dice en quién confías; no quién eres.
+
+### 4 · El panel identificaba su propia llave por una cadena de texto
+
+La pantalla buscaba `etiqueta === "esta cabina"`. Una identidad basada en un
+nombre miente en cuanto algo escribe ese nombre en otra llave —y el formulario
+nuevo es exactamente «algo que escribe nombres»—. `verifica` ya lo hacía bien,
+comparando la pública; el panel no podía, porque la única forma de leer la
+llave propia era `identidad()`, que **minta una** si no hay, y abrir una
+pantalla no debe darte una identidad.
+
+Arreglo: `miPublica()`, que lee el registro y no escribe. Devuelve `alg`, `pub` y
+`creada`, y **nada más**: la privada no asoma por la superficie nueva, y la §17
+lo comprueba campo por campo. La etiqueta pasa a ser lo que debía haber sido
+siempre: texto para leer. Como cinturón, `esta cabina` queda reservada en el
+formulario.
+
+### Y lo que se revisó y estaba bien
+
+- **Qué cubre la firma:** `bkMensajeFirma` toma **todos** los campos del paquete
+  menos `firma` —`version`, `exportedAt`, `source`, `settings`, `days`, todas las
+  colecciones, `checksum` y `counts`—. No hay campo fuera del mensaje firmado, así
+  que no hay nada que cambiar sin romperla.
+- **La canonicalización:** claves ordenadas y pasadas por `JSON.stringify` —así
+  que una clave no puede disfrazarse de valor— y `undefined` fuera. Las
+  colisiones teóricas (dos `Date` distintas → `{}`, `NaN` e `Infinity` → `null`)
+  **no pueden darse**: todo pasa por `clone()`, que es un viaje por JSON, y el
+  lado que importa viene de `JSON.parse`. Sólo llegan valores JSON planos.
+- **Ningún `innerHTML`** en el código nuevo: el panel se construye con nodos y
+  `textContent`, que es la regla que este repositorio ya se puso tras el #154.
+
 ## Dónde no está disponible
 
 `crypto.subtle` pide **contexto seguro**, y ML-DSA en WebCrypto es reciente: hay
@@ -220,14 +343,6 @@ el diario—. No está hecho y no está prometido.
 
 ## Qué queda pendiente
 
-- **Nombrar una llave sin importar nada.** La pantalla de llaves ya existe
-  (Datos → «Firma de los respaldos»): dice la huella de tu llave, lista las
-  confiables y deja olvidar cualquiera. Y al importar un respaldo firmado por una
-  llave que no conoces, el diálogo ofrece un campo opcional: escribes `CONFIAR` y
-  esa llave entra a tus confiables, así que `ajena` ya no es un callejón sin
-  salida. Lo que no hay es forma de añadir una llave *suelta*, sin un respaldo
-  suyo delante: pegar 1952 bytes a mano no es una interfaz, y la única manera
-  honesta sería leerla de un respaldo que ya tienes.
 - **Confiables entre dispositivos.** Viven en el IndexedDB de cada navegador y no
   viajan con la cuenta. Meterlos en `settings` los sincronizaría, con el cuidado
   de que una lista que llega *dentro* de un respaldo no puede avalarse a sí misma.

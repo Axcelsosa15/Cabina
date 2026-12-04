@@ -1335,6 +1335,19 @@
     "Restaurar una copia": "Restore backup", "Abrir demo": "Open demo", "Salir de demo": "Exit demo",
     "Explorar la demo": "Explore demo", "Entrar en demo": "Enter demo", "Opciones avanzadas": "Advanced options",
     "Opciones de respaldo": "Backup options", "Qué se traduce": "What gets translated",
+    /* EL PANEL DE LLAVES, QUE SE QUEDÓ FUERA DE AQUÍ AL AÑADIRLO. `I18N_SEL`
+       recorre summary, label y button, así que estas seis cadenas se traducen
+       solas en cuanto están en la tabla —y sin estarlo el panel entero salía en
+       español con la app en inglés. No se vio porque `idioma.mjs` vigila la
+       barra de pestañas y nada más; ahora también vigila este panel.
+       Lo que NO se traduce, y es de toda la app, no de aquí: los `placeholder`,
+       porque `traduce()` escribe en nodos de TEXTO y no en atributos. */
+    "Firma de los respaldos": "Backup signature",
+    "Añadir una llave a mano": "Add a key by hand",
+    "Copiar mi llave pública": "Copy my public key",
+    "Nombre para recordarla": "A name to remember it by",
+    "Llave pública (base64)": "Public key (base64)",
+    "Confiar en esta llave": "Trust this key",
     "Versión y actualizaciones": "Version and updates",
     "Esta copia": "This copy",
     "Buscar una versión nueva": "Check for a new version",
@@ -19279,6 +19292,15 @@
       const pqc = bkPQC();
       const en = idioma() === "en";
       lista.textContent = "";
+      /* Se esconde al EMPEZAR cada pintada y sólo lo reaparece el ramo que tiene
+         llave. Si no, olvidar la llave dejaría un botón que copia una llave que
+         ya no está. */
+      const bcOff = $("pqcCopiar");
+      if (bcOff) { bcOff.hidden = true; bcOff.removeAttribute("data-pqc-pub"); }
+      /* El botón de añadir se REHABILITA al empezar cada pintada. Sin esto, una
+         sola pintada sin ML-DSA lo dejaría muerto el resto de la sesión. */
+      const baOn = $("pqcAnadir");
+      if (baOn) baOn.disabled = false;
       if (!pqc) { zonaPropia.textContent = en ? "The signing module did not load, so backups go out unsigned." : "El módulo de firma no cargó, así que los respaldos salen sin firmar."; return; }
       /* NO se llama a `identidad()` aquí: crearía una llave sólo por abrir el
          panel. La llave nace al firmar el primer respaldo, que es cuando hace
@@ -19286,11 +19308,32 @@
       let hay = false;
       try { hay = await pqc.disponible(pqc.ALG); } catch (e) { hay = false; }
       const confiables = await pqc.confiables().catch(() => []);
-      const propia = confiables.find(k => k && k.etiqueta === "esta cabina");
+      /* SE IDENTIFICA POR LA LLAVE, NO POR SU NOMBRE. Esto buscaba
+         `etiqueta === "esta cabina"`, y una identidad basada en una cadena
+         miente en cuanto algo escribe esa cadena en otra llave. `miPublica()`
+         lee el registro guardado y NO crea ninguna —que es la razón por la que
+         aquí no se puede llamar a `identidad()`— así que ahora se compara la
+         pública, igual que hace `verifica`. La etiqueta pasa a ser lo que
+         siempre debía haber sido: texto para leer. */
+      const mia = pqc.miPublica ? await pqc.miPublica().catch(() => null) : null;
+      const esMia = k => !!(k && mia && k.pub === mia.pub);
+      const propia = confiables.find(esMia) || (mia ? { pub: mia.pub, alg: mia.alg, etiqueta: "esta cabina" } : null);
       if (!hay) {
         zonaPropia.textContent = en
           ? `This browser has no ${pqc.ALG}, so backups go out unsigned. They are still valid; they just carry no signature.`
           : `Este navegador no trae ${pqc.ALG}, así que los respaldos salen sin firmar. Son válidos igual, sólo que sin firma.`;
+        /* SIN ML-DSA, añadir una llave de confianza no compra NADA: este
+           navegador no puede comprobar ninguna firma, así que la llave se
+           guardaría y seguiría sin poder decir «es tuyo» de nada. Se desactiva
+           el formulario y se dice por qué, en vez de dejar un botón que parece
+           hacer algo. Ocultarlo diría menos: así se entiende que existe y de
+           qué depende. */
+        const ap = $("pqcAnadirPanel"), av = $("pqcAnadirAviso"), ba = $("pqcAnadir");
+        if (av) av.textContent = en
+          ? `Adding a key here would change nothing: without ${pqc.ALG} this browser cannot check any signature, so no key could ever prove a backup is yours. The form comes back on a browser that has it.`
+          : `Añadir una llave aquí no cambiaría nada: sin ${pqc.ALG} este navegador no puede comprobar ninguna firma, así que ninguna llave podría probar que un respaldo es tuyo. El formulario vuelve en un navegador que lo traiga.`;
+        if (ba) ba.disabled = true;
+        if (ap) ap.open = false;
       } else if (!propia) {
         zonaPropia.textContent = en
           /* NO dice «al exportar tu primer respaldo»: lo decía, y era falso. La
@@ -19305,8 +19348,14 @@
         zonaPropia.textContent = en
           ? `This cabina signs with ${propia.alg || pqc.ALG} ${h || ""}. The private key stays in this browser and cannot be exported — not even by this page.`
           : `Esta cabina firma con ${propia.alg || pqc.ALG} ${h || ""}. La llave privada se queda en este navegador y no se puede exportar — ni esta página puede.`;
+        /* La PÚBLICA sí se puede dar, y hay que poder darla: es lo que otra
+           cabina necesita para que tus respaldos no le salgan como «de una
+           llave que nunca has visto». El botón sólo aparece cuando hay llave;
+           sin ella no habría nada que copiar y un botón muerto es peor. */
+        const bc = $("pqcCopiar");
+        if (bc) { bc.hidden = false; bc.setAttribute("data-pqc-pub", propia.pub); }
       }
-      const ajenas = confiables.filter(k => k && k.etiqueta !== "esta cabina");
+      const ajenas = confiables.filter(k => k && !esMia(k));
       if (!ajenas.length) {
         const p = document.createElement("p");
         p.className = "settings-meta";
@@ -19360,6 +19409,75 @@
        una llave cuesta, y casi nadie abre esto. */
     const panel = $("pqcPanel");
     if (panel) panel.addEventListener("toggle", () => { if (panel.open) renderPQCLlaves(); });
+
+    /* COPIAR LA PÚBLICA. Si el portapapeles no deja —permiso denegado, o un
+       contexto que no lo ofrece— se dice y se deja el texto seleccionable en la
+       nota, en vez de un «copiado» que no pasó. */
+    const bcop = $("pqcCopiar");
+    if (bcop) bcop.addEventListener("click", async () => {
+      const pub = bcop.getAttribute("data-pqc-pub") || "";
+      const nota = $("pqcNote"); const en = idioma() === "en";
+      if (!pub) return;
+      try {
+        await navigator.clipboard.writeText(pub);
+        if (nota) nota.textContent = en
+          ? "Public key copied. Give it to the other cabina together with its fingerprint, so it can check it matches."
+          : "Llave pública copiada. Dásela a la otra cabina junto con su huella, para que pueda comprobar que cuadra.";
+      } catch (e) {
+        if (nota) nota.textContent = en
+          ? "The clipboard refused. The key is in the field below — select it and copy it by hand."
+          : "El portapapeles no dejó. La llave queda en el campo de abajo: selecciónala y cópiala a mano.";
+        const campo = $("pqcPub"); if (campo) campo.value = pub;
+        const ap = $("pqcAnadirPanel"); if (ap) ap.open = true;
+      }
+    });
+
+    /* AÑADIR UNA LLAVE A MANO. Cada negativa dice QUÉ pasa, porque «no se pudo»
+       sobre una pantalla de confianza no le sirve a nadie: o la llave no tiene
+       forma de llave, o ya está, o es la propia, o la lista está llena. */
+    const bad = $("pqcAnadir");
+    if (bad) bad.addEventListener("click", async () => {
+      const pqc = bkPQC(); const nota = $("pqcNote"); const en = idioma() === "en";
+      const di = t => { if (nota) nota.textContent = t; };
+      if (!pqc) return di(en ? "The signing module did not load." : "El módulo de firma no cargó.");
+      const campo = $("pqcPub"), eti = $("pqcEtiqueta");
+      /* Se quita TODO el espacio en blanco, saltos incluidos: una llave pegada
+         desde un correo llega troceada en líneas y rechazarla por eso sería
+         rechazarla por el formato del correo. */
+      const pub = String((campo && campo.value) || "").replace(/\s+/g, "");
+      if (!pub) return di(en ? "Paste the public key first." : "Pega primero la llave pública.");
+      const alg = pqc.algDePub(pub);
+      if (!alg) return di(en
+        ? `That is not an ML-DSA public key: it must be base64 and measure ${pqc.PUB_BYTES[pqc.ALG]} bytes for ${pqc.ALG} (or 1312 / 2592 for the other two levels). Nothing was saved.`
+        : `Eso no es una llave pública ML-DSA: tiene que ser base64 y medir ${pqc.PUB_BYTES[pqc.ALG]} bytes para ${pqc.ALG} (o 1312 / 2592 para los otros dos niveles). No se guardó nada.`);
+      const ya = await pqc.confiables().catch(() => []);
+      const dup = ya.find(k => k && k.pub === pub);
+      if (dup) return di(en
+        ? `Already trusted, as «${dup.etiqueta}». Nothing changed.`
+        : `Ya está en la lista, como «${dup.etiqueta}». No se cambió nada.`);
+      /* La lista llena se dice AQUÍ y también la niega `confia`. Las dos, porque
+         este aviso puede explicar por qué y la función sólo puede negarse. */
+      if (ya.length >= pqc.MAX_CONFIABLES) return di(en
+        ? `The list is full (${pqc.MAX_CONFIABLES}) and no key is dropped to make room — un-trusting one you did not choose to un-trust would be worse. Forget one you no longer use first.`
+        : `La lista está llena (${pqc.MAX_CONFIABLES}) y no se tira ninguna para hacer sitio —dejar de confiar en una que no elegiste quitar sería peor. Olvida antes alguna que ya no uses.`);
+      const nom = String((eti && eti.value) || "").trim();
+      if (!nom) return di(en ? "Give it a name you will recognise later." : "Dale un nombre que vayas a reconocer después.");
+      /* «esta cabina» es la etiqueta con la que el panel y las pruebas
+         identifican la llave PROPIA. Dejársela poner a mano a una llave ajena
+         haría que el panel dijera que esta cabina firma con una llave que no
+         tiene. Se reserva, y se dice por qué. */
+      if (/^esta cabina$|^this cabina$/i.test(nom)) return di(en
+        ? "That name is reserved for this cabina's own key. Use another."
+        : "Ese nombre está reservado para la llave de esta cabina. Usa otro.");
+      const ok = await pqc.confia(pub, nom, alg).catch(() => false);
+      if (!ok) return di(en ? "The key could not be saved." : "No se pudo guardar la llave.");
+      const h = await pqc.huellaDe(pub).catch(() => null);
+      if (campo) campo.value = ""; if (eti) eti.value = "";
+      di(en
+        ? `Trusted: «${nom}» · ${alg} ${h || ""}. Check that fingerprint against the one the other cabina shows. Backups it signs will now read as yours.`
+        : `Confiada: «${nom}» · ${alg} ${h || ""}. Comprueba esa huella contra la que enseña la otra cabina. Los respaldos que firme se leerán ahora como tuyos.`);
+      renderPQCLlaves();
+    });
   })();
   /* Repintar el panel SÓLO si está abierto, desde un único sitio. Existe porque
      firmar el primer respaldo CREA la llave, y un panel abierto que siguiera

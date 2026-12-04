@@ -69,6 +69,36 @@
      importación de un fichero firmado por otro, y el día que importe
      cualquier cosa la lista deja de significar «las que elegí». */
   const MAX_CONFIABLES = 32;
+  /* EL TAMAÑO DE LA PÚBLICA DE CADA NIVEL, en bytes, según FIPS 204. No es
+     decoración: es lo que permite RECHAZAR una llave pegada a mano antes de
+     guardarla, y además deducir de qué nivel es sin pedirle a nadie que lo
+     elija. `confia` no validaba NADA —hacía String(pub) y al IndexedDB— así que
+     pegar cualquier texto metía basura en la lista de confianza, y una lista de
+     confianza con basura dentro deja de poder leerse como «las que elegí». */
+  const PUB_BYTES = Object.freeze({ 'ML-DSA-44': 1312, 'ML-DSA-65': 1952, 'ML-DSA-87': 2592 });
+  /* UNA pública, UNA forma. `atob` IGNORA los espacios en blanco, así que una
+     llave que llegue troceada en líneas —copiada de un correo, por ejemplo—
+     VERIFICA perfectamente en `verifica`, pero no coincidía con su propia copia
+     guardada, porque la lista de confiables se compara con `===` sobre la
+     cadena. El resultado era que una firma se leía bien y aun así no se podía
+     confiar en su llave: se escribía CONFIAR y la cabina contestaba que no
+     pudo. Se normaliza aquí, y TODO el módulo usa esta forma: confia, olvida,
+     huellaDe, y la búsqueda de `verifica`. */
+  const normPub = pub => (typeof pub === 'string' ? pub.replace(/\s+/g, '') : '');
+  /* De qué nivel es esta pública, o null si no es ninguna. Se mide por LONGITUD
+     en bytes, que es lo único que distingue a las tres sin WebCrypto: no prueba
+     que la llave sea válida criptográficamente —eso lo dirá `verifica` al
+     importarla— y se dice así en vez de venderlo como verificación. */
+  function algDePub(pub) {
+    const t = normPub(pub);
+    if (!t) return null;
+    /* base64 estricto DESPUÉS de normalizar: lo que no lo sea no llega a atob. */
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(t)) return null;
+    let u;
+    try { u = deB64(t); } catch (e) { return null; }
+    for (const a of ALGS) if (PUB_BYTES[a] === u.length) return a;
+    return null;
+  }
 
   function sub() {
     try { return (root.crypto && root.crypto.subtle) || null; } catch (e) { return null; }
@@ -157,7 +187,7 @@
     const s = sub();
     if (!s) return null;
     try {
-      const d = await s.digest('SHA-256', deB64(pub));
+      const d = await s.digest('SHA-256', deB64(normPub(pub)));
       const u = new Uint8Array(d); let out = '';
       for (let i = 0; i < 4; i++) out += ('0' + u[i].toString(16)).slice(-2);
       return out;
@@ -204,19 +234,54 @@
     const r = await leeReg(CONFIABLES);
     return (r && Array.isArray(r.lista)) ? r.lista.slice() : [];
   }
+  /* Devuelve true si quedó guardada. RECHAZA —false, sin lanzar— lo que no sea
+     una pública de uno de los tres niveles: antes aceptaba cualquier cadena. El
+     `alg` que se pasa es una PISTA (viene del respaldo); si contradice a la
+     longitud manda la longitud, porque un fichero ajeno puede decir lo que
+     quiera y los bytes no. */
   async function confia(pub, etiqueta, alg) {
     if (!pub) return false;
+    const t = normPub(pub);
+    const real = algDePub(t);
+    if (!real) return false;
     const lista = await confiables();
-    const i = lista.findIndex(k => k && k.pub === pub);
-    const reg = { pub: String(pub), etiqueta: String(etiqueta || 'sin nombre').slice(0, 80),
-      alg: ALGS.includes(alg) ? alg : null, visto: new Date().toISOString() };
+    const i = lista.findIndex(k => k && normPub(k.pub) === t);
+    const reg = { pub: t, etiqueta: String(etiqueta || 'sin nombre').slice(0, 80),
+      alg: real, visto: new Date().toISOString() };
+    /* LLENA ES LLENA, y antes no lo era. Hacía `unshift` y luego
+       `slice(0, MAX_CONFIABLES)`, así que al llegar la 33ª llave se CAÍA la que
+       llevaba más tiempo en la lista —la más establecida— y la función
+       devolvía true. Un módulo cuyo único valor es que la lista signifique «las
+       llaves que elegí» no puede des-elegir una en silencio: eso convierte un
+       `propia` en `ajena` sin que nadie lo pida, que es la alarma que esto
+       existe para que signifique algo. Se niega y quien llama lo cuenta. */
+    if (i < 0 && lista.length >= MAX_CONFIABLES) return false;
     if (i >= 0) lista[i] = Object.assign({}, lista[i], reg); else lista.unshift(reg);
     try { await guardaReg({ id: CONFIABLES, lista: lista.slice(0, MAX_CONFIABLES) }); return true; }
     catch (e) { return false; }
   }
+  /* Devuelve true si REALMENTE había algo que olvidar. Antes devolvía true
+     siempre, así que `olvida('basura')` contestaba que sí y la pantalla decía
+     «Llave olvidada» sobre una llave que nunca estuvo. Es el mismo defecto que
+     el resto del módulo evita: contestar por el resultado que se esperaba y no
+     por el que hubo. */
   async function olvida(pub) {
-    const lista = (await confiables()).filter(k => k && k.pub !== pub);
+    const t = normPub(pub);
+    const antes = await confiables();
+    const lista = antes.filter(k => k && normPub(k.pub) !== t);
+    if (lista.length === antes.length) return false;
     try { await guardaReg({ id: CONFIABLES, lista }); return true; } catch (e) { return false; }
+  }
+  /* LA PÚBLICA DE ESTA CABINA, SIN CREAR NINGUNA. `identidad()` MINTA una llave
+     si no hay, y por eso el panel no podía llamarla: abrir una pantalla no debe
+     darte una identidad. La consecuencia fue que el panel identificaba su propia
+     llave por la ETIQUETA —la cadena «esta cabina»— mientras `verifica` lo hace
+     bien, comparando la pública. Una identidad basada en una etiqueta miente en
+     cuanto algo escribe esa etiqueta en otra llave. Esto lee y no escribe. */
+  async function miPublica() {
+    const hay = await leeReg(PROPIA).catch(() => null);
+    if (!hay || !hay.pub || !ALGS.includes(hay.alg)) return null;
+    return { alg: hay.alg, pub: normPub(hay.pub), creada: hay.creada || null };
   }
 
   /* Firma un mensaje ya canonicalizado. Devuelve null —y no lanza— cuando no se
@@ -270,19 +335,32 @@
     }
     const huella = await huellaDe(fir.pub);
     if (!ok) return { estado: 'rota', alg, huella };
+    /* Se compara y se DEVUELVE la forma normalizada, no la del fichero: lo que
+       salga de aquí va derecho a `confia`, y las dos tienen que hablar de la
+       misma cadena o se confiará en una llave que luego no se encuentra. */
+    const pubN = normPub(fir.pub);
     const lista = await confiables();
-    const conocida = lista.find(k => k && k.pub === fir.pub);
+    const conocida = lista.find(k => k && normPub(k.pub) === pubN);
     const yo = await leeReg(PROPIA);
+    /* TU PROPIA LLAVE ES TUYA, ESTÉ O NO EN LA LISTA. Esto dependía de
+       encontrarla en confiables, y entra ahí al crearse —pero desde que `confia`
+       se NIEGA con la lista llena en vez de desalojar a la más vieja, una lista
+       de 32 ajenas dejaría la propia fuera y tus propios respaldos se leerían
+       como «de una llave que nunca has visto». Comparar contra el registro
+       guardado no necesita la lista para nada, y es lo correcto además de lo
+       robusto: la lista dice en quién confías, no quién eres. */
+    const esMia = !!(yo && yo.pub && normPub(yo.pub) === pubN);
     /* `pub` VIAJA EN EL RESULTADO. La huella de 4 bytes sirve para que un humano
        compare dos llaves de un vistazo; NO sirve para identificar una llave en
        `confia` ni en `olvida`, porque son 32 bits y dos llaves distintas pueden
        compartirlos. Quien ofrezca «confiar en esta llave» necesita la llave, no
        su resumen, o acabaría confiando en otra. */
-    if (conocida) {
-      return { estado: 'propia', alg, huella, pub: fir.pub, etiqueta: conocida.etiqueta,
-        estaCabina: !!(yo && yo.pub === fir.pub), firmadoEn: fir.firmadoEn || null };
+    if (conocida || esMia) {
+      return { estado: 'propia', alg, huella, pub: pubN,
+        etiqueta: (conocida && conocida.etiqueta) || 'esta cabina',
+        estaCabina: esMia, firmadoEn: fir.firmadoEn || null };
     }
-    return { estado: 'ajena', alg, huella, pub: fir.pub, firmadoEn: fir.firmadoEn || null };
+    return { estado: 'ajena', alg, huella, pub: pubN, firmadoEn: fir.firmadoEn || null };
   }
 
   /* El texto que ve la persona, junto al del checksum y nunca en su lugar.
@@ -312,6 +390,7 @@
     })[e] || '';
   }
 
-  root.CabinaPQC = Object.freeze({ ALGS, ALG, MAX_CONFIABLES,
-    disponible, identidad, firma, verifica, explica, huellaDe, confiables, confia, olvida });
+  root.CabinaPQC = Object.freeze({ ALGS, ALG, MAX_CONFIABLES, PUB_BYTES,
+    disponible, identidad, miPublica, firma, verifica, explica, huellaDe,
+    algDePub, confiables, confia, olvida });
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -99,9 +99,14 @@ for (const [pat, nom] of [['window.postMessage', 'postMessage a una ventana'],
 
 console.log('\n═══ ENLACES CON DATOS DEL USUARIO · esc() no mira el esquema ═══');
 /* esc() escapa & < > " ' y NADA MAS. Un href cuyo esquema no sea http o https
-   ejecuta codigo al pulsarlo, y la CSP de esta pagina no lo impide: script-src
-   lleva 'unsafe-inline'. Lo que la CSP limita es con quien habla ese codigo, y
-   ahi esta justo el proyecto Supabase donde vive la cabina.
+   ejecuta codigo al pulsarlo, y la CSP NO lo impide tampoco hoy: script-src es
+   'self' y eso para un <script> inyectado, no un javascript: en un href, que no
+   es un script del documento sino una navegacion. Lo que la CSP limita en ese
+   caso es con quien habla ese codigo, y ahi esta justo el proyecto Supabase
+   donde vive la cabina. (Este comentario decia que script-src llevaba
+   'unsafe-inline'. Dejo de ser verdad cuando la app salio a app.js, y la
+   asercion de mas abajo lo contradecia: un comentario que miente sobre lo que
+   comprueba la linea siguiente es peor que no tenerlo.)
 
    Se comprueba la CLASE, no el caso: cualquier href que interpole algo tiene que
    pasar por la lista blanca. El unico que hay hoy es el enlace «contrato» de una
@@ -282,11 +287,16 @@ ok(errs.length === 0, 'la pagina no lanzo ningun error', errs.length ? errs.join
 await b.close(); srv.close();
 
 console.log('\n═══ CSP · aunque entrara código ajeno, no puede sacar nada ═══');
-/* La política va en un <meta> porque Pages no deja poner cabeceras. El script
-   de la app es inline, así que script-src lleva 'unsafe-inline': la CSP NO
-   impide que corra código inyectado. Lo que impide es que ese código hable con
-   nadie que no sea el proyecto Supabase (connect-src) o se chive pidiendo una
-   imagen (img-src sólo data: y blob:). Ese es su valor aquí, y no se vende otro. */
+/* La política va en un <meta> porque Pages no deja poner cabeceras. Con el
+   script de la app en app.js, script-src es 'self' SIN 'unsafe-inline': la CSP
+   sí impide que corra código inyectado en el documento, y además impide que
+   cualquier código hable con nadie que no sea el proyecto Supabase
+   (connect-src) o se chive pidiendo una imagen (img-src sólo data: y blob:).
+   Lo que NO cubre, y se dice: style-src sigue con 'unsafe-inline' porque los
+   estilos van en la página. (Este comentario afirmaba lo contrario —app inline,
+   'unsafe-inline', CSP que no impide nada— mientras la asercion de 20 lineas
+   mas abajo exige script-src == 'self'. Se corrige el comentario, no la
+   asercion.) */
 const csp = (html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/) || [])[1] || '';
 const dir = Object.fromEntries(csp.split(';').map(x => x.trim()).filter(Boolean).map(x => { const [k, ...v] = x.split(/\s+/); return [k, v]; }));
 ok(!!csp, 'la página declara una CSP', csp ? csp.length + ' caracteres' : 'no hay <meta> de CSP');
@@ -303,6 +313,59 @@ ok(!(dir['script-src'] || []).some(x => /^https?:|\*/.test(x)), 'script-src no a
 ok(JSON.stringify(dir['script-src']) === `["'self'"]`,
    "script-src es exactamente 'self': ni inline, ni eval, ni nadie mas",
    (dir['script-src'] || []).join(' '));
+
+console.log('\n═══ LA PÁGINA DE SEGURIDAD · atada a la política MEDIDA ═══');
+/* POR QUÉ EXISTE ESTE BLOQUE.
+   `seguridad.html` describe la postura de seguridad, y se podrió DOS VECES en
+   la misma sesión de trabajo: primero prometiendo que el respaldo va firmado
+   sin decir que la mayoría de navegadores no trae ML-DSA, y después —al revés—
+   afirmando que el código de la app era inline y que la CSP no impedía código
+   inyectado, cuando la línea de arriba de este mismo archivo exige
+   `script-src 'self'` desde que la app vive en app.js.
+
+   `pwa.mjs` ya comprueba que esa página no traiga <script> ni recursos
+   externos. Nadie comprobaba que lo que DICE sea verdad, y por eso pudo decir
+   dos cosas falsas en direcciones opuestas. Una página de seguridad que
+   describe una versión vieja del programa es inútil si se queda corta y
+   peligrosa si se pasa de larga; estas aserciones la atan a la política que
+   este archivo acaba de MEDIR, no a lo que alguien recuerde. */
+const seg = readFileSync(join(raiz, 'seguridad.html'), 'utf8');
+const inlineScript = (dir['script-src'] || []).includes("'unsafe-inline'");
+/* Lo que la página NO puede decir cuando script-src es 'self'. Se busca la
+   AFIRMACIÓN, no la palabra: la página sí puede contar que ANTES era inline. */
+const segPlano = seg.replace(/\s+/g, ' ');
+const dicePermisiva = /la política de contenido <strong>no<\/strong> impediría/i.test(segPlano)
+  || /aplicación es <em>inline<\/em>, así que la política/i.test(segPlano);
+ok(!(!inlineScript && dicePermisiva),
+   inlineScript
+     ? 'script-src admite inline, así que la página puede decir que no impide código inyectado'
+     : "script-src es 'self': la página NO afirma que la CSP permita código inyectado",
+   `script-src=${(dir['script-src'] || []).join(' ')} · la página lo afirma: ${dicePermisiva}`);
+/* Y al revés: si `style-src` SÍ lleva 'unsafe-inline' —hoy lo lleva, porque los
+   estilos van en la página— la página tiene que DECIRLO. Lo que no se nombra
+   se lee como cerrado. */
+const inlineEstilo = (dir['style-src'] || []).includes("'unsafe-inline'");
+ok(!inlineEstilo || /style-src/.test(seg),
+   inlineEstilo
+     ? "style-src lleva 'unsafe-inline' y la página lo nombra en vez de callarlo"
+     : 'style-src no admite inline, así que no hay nada que nombrar',
+   `style-src=${(dir['style-src'] || []).join(' ')}`);
+/* LA FIRMA, QUE ES LA PROMESA MÁS FÁCIL DE INFLAR. ML-DSA no está en la mayoría
+   de los navegadores —el Chromium de CI contesta false a los tres niveles— así
+   que si la página menciona la firma tiene que mencionar también esa condición
+   en la misma frase. Decir «el respaldo va firmado» a secas es lo que decía. */
+const mencionaFirma = /ML-DSA|FIPS 204/.test(seg);
+const condiciona = /si tu navegador|donde el navegador|si el navegador|la mayoría todavía no|no lo trae/i.test(seg);
+ok(!mencionaFirma || condiciona,
+   mencionaFirma
+     ? 'si la página habla de la firma post-cuántica, dice también que depende del navegador'
+     : 'la página no menciona la firma, así que no hay promesa que condicionar',
+   `menciona=${mencionaFirma} condiciona=${condiciona}`);
+/* Y que no venda el FNV como lo que no es, ahí donde explica qué queda sin
+   firma: una huella sin llave detecta daño, no manipulación. */
+ok(!/huella FNV/.test(seg) || /no<\/em>\s*manipulación|no manipulación/.test(seg),
+   'y si nombra la huella FNV, dice que NO detecta manipulación',
+   /huella FNV/.test(seg) ? 'la nombra y lo aclara' : 'no la nombra');
 
 /* Y que la política no rompa la app: todas las pestañas, incluida ESTUDIO, sin una sola violación. */
 const csrv = sirvePublicado(documento);

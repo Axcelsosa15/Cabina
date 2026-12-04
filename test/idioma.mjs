@@ -128,6 +128,38 @@ console.log('\n═══ 2 · traducir no se lleva por delante lo que había den
     .map(b => { const n = [...b.childNodes].find(x => x.nodeType === 3 && x.data.trim()); return n ? n.data.trim() : ''; })
     .filter(t => /[áéíóúñÁÉÍÓÚÑ]/.test(t) || t === 'Operaciones' || t === 'Inversiones' || t === 'Calculadora' || t === 'Cuentas' || t === 'Historial' || t === 'Ajustes' || t === 'Calendario'));
   ok(pend.length === 0, 'ninguna de las once pestañas se queda en español', pend.join(' | ') || 'ninguna');
+
+  /* Y EL PANEL DE LLAVES, PORQUE ESTA PRUEBA VIGILABA LA BARRA Y NADA MÁS.
+     El panel de la firma post-cuántica se añadió a Ajustes → Datos sin meter
+     una sola de sus cadenas en la tabla de inglés, así que con la app en
+     inglés el panel entero salía en español. Nada se puso rojo: lo único que
+     esta suite miró durante toda su vida fueron las pestañas. Se vigila el
+     panel entero —summary, labels y botones— en vez de cadena por cadena, para
+     que añadir un control nuevo sin traducir vuelva a ponerlo rojo.
+     ALCANCE, dicho sin adornos: esto cubre ESTE panel. El resto de los paneles
+     de Ajustes sigue sin vigilancia de idioma, y los `placeholder` de toda la
+     app no se traducen porque `traduce()` escribe en nodos de texto. */
+  /* La app YA está en inglés aquí: `pulsa(p)`, arriba en este mismo bloque, es
+     lo que la cambió. La primera versión volvía a cambiarla con un
+     selectOption sobre #idiomaBtn —que puede no estar visible— y además la
+     habría devuelto al español. */
+  const llaves = await p.evaluate(() => {
+    const panel = document.getElementById('pqcPanel');
+    if (!panel) return { falta: true };
+    for (const d of [panel, document.getElementById('pqcAnadirPanel')]) if (d) d.open = true;
+    const txt = [...panel.querySelectorAll('summary, label, button')]
+      .map(e => { const n = [...e.childNodes].find(x => x.nodeType === 3 && x.data.trim()); return n ? n.data.trim() : ''; })
+      .filter(Boolean);
+    return { falta: false, txt };
+  });
+  ok(!llaves.falta, 'el panel de llaves existe para poder medirlo');
+  /* Se caza por las cadenas EXACTAS que trae el HTML estático. Un filtro por
+     tildes dejaría pasar «Confiar en esta llave», que no lleva ninguna. */
+  const ESP = ['Firma de los respaldos', 'Añadir una llave a mano', 'Copiar mi llave pública',
+    'Nombre para recordarla', 'Llave pública (base64)', 'Confiar en esta llave'];
+  const quedan = (llaves.txt || []).filter(t => ESP.includes(t));
+  ok(quedan.length === 0, 'con la app en inglés, ningún control del panel de llaves se queda en español',
+    quedan.length ? quedan.join(' | ') : `${(llaves.txt || []).length} controles, todos traducidos`);
   await ctx.close();
 }
 

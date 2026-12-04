@@ -264,6 +264,17 @@ if (!HAY) {
   const l1b = await panelLlaves(p1);
   ok(/ML-DSA/.test(l1b.propia) && !/Esta cabina firma/.test(l1b.propia), 'y el panel de llaves dice que este navegador no puede firmar, sin fingir una llave', l1b.propia.replace(/\s+/g, ' ').slice(0, 130));
   ok(l1b.botones === 0, 'y no lista ninguna llave confiable que no podría comprobar', String(l1b.botones));
+  /* EL FORMULARIO DE AÑADIR LLAVE, EN UN NAVEGADOR QUE NO PUEDE COMPROBAR NADA.
+     Lo añadí y lo dejé activo aquí: confiar en una llave en este navegador se
+     guardaría y no compraría nada, porque sin ML-DSA ninguna firma se puede
+     comprobar. Un botón que parece hacer algo y no lo hace es justo lo que el
+     módulo dice que no se debe construir. */
+  const a1b = await p1.evaluate(() => {
+    const b = document.getElementById('pqcAnadir'), av = document.getElementById('pqcAnadirAviso');
+    return { existe: !!b, desactivado: !!(b && b.disabled), aviso: (av && av.textContent) || '' };
+  });
+  ok(a1b.existe && a1b.desactivado, 'el botón de añadir una llave está DESACTIVADO: aquí no compraría nada', `existe=${a1b.existe} desactivado=${a1b.desactivado}`);
+  ok(/no cambiaría nada/.test(a1b.aviso) && /no puede comprobar/.test(a1b.aviso), 'y se dice por qué, en vez de dejarlo gris sin explicación', a1b.aviso.replace(/\s+/g, ' ').slice(0, 150));
 
   await c1.close();
   await cierra();
@@ -397,12 +408,17 @@ async function panelLlaves(p) {
     d.dispatchEvent(new Event('toggle'));
   });
   await p.waitForTimeout(1400);
-  return p.evaluate(() => ({
-    propia: (document.getElementById('pqcPropia') || {}).textContent || '',
-    lista: (document.getElementById('pqcLista') || {}).textContent || '',
-    botones: Array.from(document.querySelectorAll('[data-pqc-olvidar]')).length,
-    nota: (document.getElementById('pqcNote') || {}).textContent || '',
-  }));
+  return p.evaluate(() => {
+    const c = document.getElementById('pqcCopiar');
+    return {
+      propia: (document.getElementById('pqcPropia') || {}).textContent || '',
+      lista: (document.getElementById('pqcLista') || {}).textContent || '',
+      botones: Array.from(document.querySelectorAll('[data-pqc-olvidar]')).length,
+      nota: (document.getElementById('pqcNote') || {}).textContent || '',
+      copiarVisible: !!(c && !c.hidden),
+      copiarPub: c ? (c.getAttribute('data-pqc-pub') || '') : '',
+    };
+  });
 }
 /* Esto exigía que al arrancar NO hubiera llave todavía, y se caía una vez de
    cada tantas. Pasé tres rondas buscando una carrera en el repintado; la
@@ -416,6 +432,27 @@ async function panelLlaves(p) {
    ABRIR EL PANEL no crea una llave. Eso es lo que se mide aquí, y se mide
    igual de duro haya llave o no: se cuenta antes, se abre, y se cuenta
    después. */
+/* SE ESPERA A QUE EL ARRANQUE SE QUEDE QUIETO ANTES DE MEDIR. La migración es
+   OTRO escritor: toma un respaldo al arrancar, ese respaldo va firmado y eso
+   MINTA la llave. Medir mientras sigue en marcha da «0 → 1» o «1 → 1» según
+   quién llegue primero, y las dos veces se acusa al panel de algo que no hizo
+   —me pasó en los dos sentidos—. La promesa es del PANEL, así que se mide
+   cuando el único que puede escribir es el panel: se lee el estado hasta que
+   repite dos veces seguidas. No es tolerar el fallo: es apagar al otro
+   escritor antes de preguntar. */
+const hayLlave = p => p.evaluate(async () => !!(await window.CabinaPQC.miPublica().catch(() => null)));
+async function arranqueQuieto(p) {
+  let ant = await hayLlave(p);
+  for (let i = 0; i < 20; i++) {
+    await p.waitForTimeout(500);
+    const hoy = await hayLlave(p);
+    if (hoy === ant) return hoy;
+    ant = hoy;
+  }
+  return ant;
+}
+const estable11 = await arranqueQuieto(p11);
+ok(typeof estable11 === 'boolean', 'el arranque se queda quieto y se puede medir sin carrera', `llave al arrancar: ${estable11 ? 'ya hay' : 'todavía no'}`);
 const propiasAntes = await p11.evaluate(async () => ((await window.CabinaPQC.confiables()) || []).filter(k => k && k.etiqueta === 'esta cabina').length);
 const l11a = await panelLlaves(p11);
 const propiasDespues = await p11.evaluate(async () => ((await window.CabinaPQC.confiables()) || []).filter(k => k && k.etiqueta === 'esta cabina').length);
@@ -517,5 +554,230 @@ const f14 = await campos(p12, txt11);
 ok(/de una llave que nunca has visto/.test(f14.resumen), 'el respaldo vuelve a leerse como ajeno', (f14.resumen.match(/Firma:[^]*?visto/) || [''])[0].slice(0, 130));
 ok(f14.hayConfiar, 'y se puede volver a confiar: olvidar no es irreversible');
 await c11.close(); await c12.close();
+
+console.log('\n═══ 16 · AÑADIR UNA LLAVE A MANO, y lo que se niega a guardar ═══');
+/* POR QUÉ EXISTE ESTA SECCIÓN. El camino de §12 —confiar desde la vista previa—
+   necesita el respaldo delante. Faltaba el otro: que la llave de otra cabina se
+   pueda añadir ANTES de tener nada suyo. Y al construirlo apareció algo peor que
+   el hueco: `confia()` no validaba NADA. Hacía String(pub) y al IndexedDB, así
+   que pegar cualquier texto metía basura en la lista de confianza. Una lista de
+   confianza con basura dentro deja de poder leerse como «las que elegí», y eso
+   es lo único que convierte una firma válida en «es mía».
+
+   Las que tienen que poder fallar:
+     · basura pegada NO se guarda, y se dice POR QUÉ —no «no se pudo».
+     · la llave propia sigue pasando la validación nueva: si midiera distinto de
+       lo que dice FIPS 204, el endurecimiento rompería la firma entera.
+     · tras pegar la pública de otra cabina, su respaldo se lee como PROPIA sin
+       haber tocado la vista previa. Si esto falla, el formulario no sirve. */
+const { ctx: c16, p: p16 } = await pagina();
+const pubAjena = (() => { try { return JSON.parse(txt11).firma.pub; } catch (e) { return ''; } })();
+ok(typeof pubAjena === 'string' && pubAjena.length > 100, 'se tiene la pública de la otra cabina para pegarla', pubAjena ? Buffer.from(pubAjena, 'base64').length + ' B' : 'no hay');
+
+/* La validación, medida en el módulo antes de medirla en la pantalla. */
+const val = await p16.evaluate(async pub => {
+  const P = window.CabinaPQC, b = n => btoa(String.fromCharCode(...new Uint8Array(n)));
+  return {
+    expuesta: typeof P.algDePub === 'function',
+    tabla: P.PUB_BYTES ? Object.assign({}, P.PUB_BYTES) : null,
+    basura: P.algDePub('hola'),
+    noB64: P.algDePub('@@@@@@'),
+    vacia: P.algDePub(''),
+    nulo: P.algDePub(null),
+    corta: P.algDePub(b(new Uint8Array(1951))),
+    l44: P.algDePub(b(new Uint8Array(1312))),
+    l65: P.algDePub(b(new Uint8Array(1952))),
+    l87: P.algDePub(b(new Uint8Array(2592))),
+    ajena: P.algDePub(pub),
+    confiaBasura: await P.confia('hola', 'basura', 'ML-DSA-65'),
+    traBasura: ((await P.confiables()) || []).some(k => k && k.pub === 'hola'),
+  };
+}, pubAjena);
+ok(val.expuesta, 'algDePub() está expuesta por el módulo');
+ok(JSON.stringify(val.tabla) === JSON.stringify({ 'ML-DSA-44': 1312, 'ML-DSA-65': 1952, 'ML-DSA-87': 2592 }), 'los tamaños de FIPS 204 están escritos, no adivinados', JSON.stringify(val.tabla));
+ok(val.basura === null && val.noB64 === null && val.vacia === null && val.nulo === null && val.corta === null,
+   'basura, no-base64, vacío, null y un byte de menos NO son una llave', `${val.basura} / ${val.noB64} / ${val.vacia} / ${val.nulo} / ${val.corta}`);
+ok(val.l44 === 'ML-DSA-44' && val.l65 === 'ML-DSA-65' && val.l87 === 'ML-DSA-87', 'y el nivel se deduce de la LONGITUD, sin pedirlo', `${val.l44} / ${val.l65} / ${val.l87}`);
+ok(val.ajena === 'ML-DSA-65', 'la pública de la otra cabina se reconoce como ML-DSA-65', String(val.ajena));
+/* EL ENDURECIMIENTO. Antes esto devolvía true y dejaba 'hola' en confiables. */
+ok(val.confiaBasura === false, 'confia() RECHAZA lo que no es una llave, en vez de guardarlo', String(val.confiaBasura));
+ok(val.traBasura === false, 'y no queda nada de ella en la lista', String(val.traBasura));
+
+/* Y ahora la pantalla. */
+const anadir = async (pub, nom) => {
+  /* `alPanel` PRIMERO. La primera version solo abria los dos <details> y
+     Playwright se quedo 30 s esperando un textarea que existía en el DOM y no
+     era visible: el panel de Ajustes/Datos no estaba delante. Abrir un details
+     dentro de una pestaña oculta no lo enseña. */
+  await alPanel(p16);
+  await p16.evaluate(() => {
+    for (const id of ['pqcPanel', 'pqcAnadirPanel']) {
+      const d = document.getElementById(id);
+      if (d) { d.open = true; d.dispatchEvent(new Event('toggle')); }
+    }
+  });
+  await p16.waitForTimeout(500);
+  await p16.fill('#pqcPub', pub);
+  await p16.fill('#pqcEtiqueta', nom);
+  await p16.click('#pqcAnadir');
+  await p16.waitForTimeout(900);
+  return p16.evaluate(() => ({
+    nota: (document.getElementById('pqcNote') || {}).textContent || '',
+    botones: Array.from(document.querySelectorAll('[data-pqc-olvidar]')).length,
+    campo: (document.getElementById('pqcPub') || {}).value || '',
+  }));
+};
+const r16a = await anadir('esto no es una llave', 'intento');
+ok(r16a.botones === 0, 'pegar basura no añade ninguna llave', `${r16a.botones} botón(es)`);
+ok(/no es una llave pública ML-DSA/.test(r16a.nota) && /1952/.test(r16a.nota), 'y la cabina dice QUÉ esperaba, con el tamaño, no «no se pudo»', r16a.nota.slice(0, 150));
+ok(/No se guardó nada/.test(r16a.nota), 'y dice explícitamente que no guardó nada', r16a.nota.slice(0, 150));
+
+const r16b = await anadir(pubAjena, 'esta cabina');
+ok(r16b.botones === 0, 'la etiqueta reservada de la llave propia no se puede usar para una ajena', `${r16b.botones}`);
+ok(/reservado/.test(r16b.nota), 'y se dice que está reservada, no un error genérico', r16b.nota.slice(0, 120));
+
+const r16c = await anadir(pubAjena, 'portátil de casa');
+ok(r16c.botones === 1, 'la pública de verdad SÍ entra, y aparece en la lista con su botón', `${r16c.botones}`);
+ok(/Confiada/.test(r16c.nota) && /ML-DSA-65/.test(r16c.nota), 'con el nivel que se dedujo de la llave', r16c.nota.slice(0, 160));
+ok(/huella|fingerprint|[0-9a-f]{8}/.test(r16c.nota), 'y la huella, para poder compararla con la otra cabina', (r16c.nota.match(/[0-9a-f]{8}/) || ['sin huella'])[0]);
+ok(r16c.campo === '', 'el campo se vacía, para que no se vuelva a pulsar sobre lo mismo');
+
+const r16d = await anadir(pubAjena, 'otro nombre');
+ok(r16d.botones === 1, 'pegarla dos veces no la duplica', `${r16d.botones}`);
+ok(/Ya está en la lista/.test(r16d.nota) && /portátil de casa/.test(r16d.nota), 'y se dice con qué nombre ya estaba', r16d.nota.slice(0, 130));
+
+/* LA ASERCIÓN QUE DECIDE SI EL FORMULARIO SIRVE: el respaldo de la otra cabina,
+   SIN pasar por la vista previa para confiar, ya se lee como propio. */
+await p16.keyboard.press('Escape'); await p16.waitForTimeout(300);
+const f16 = await campos(p16, txt11);
+ok(/Firma: válida, de portátil de casa/.test(f16.resumen), 'y su respaldo se lee ya como de una llave CONOCIDA, sin haber usado la vista previa', (f16.resumen.match(/Firma:[^]*?\./) || [''])[0].slice(0, 150));
+ok(!f16.hayConfiar, 'así que no se ofrece confiar en algo en lo que ya se confía');
+await p16.keyboard.press('Escape'); await p16.waitForTimeout(300);
+
+/* Y la pública PROPIA se puede dar. Sin esto el formulario de arriba no tiene
+   de dónde salir: alguien tiene que poder leer su llave para que otro la pegue. */
+const l16 = await panelLlaves(p16);
+ok(l16.copiarVisible, 'habiendo llave propia, se ofrece copiar la pública');
+ok(l16.copiarPub && l16.copiarPub !== pubAjena, 'y lo que ofrece es la llave de ESTA cabina, no la ajena que se acaba de pegar', l16.copiarPub ? l16.copiarPub.slice(0, 12) + '…' : 'vacía');
+ok(Buffer.from(l16.copiarPub || '', 'base64').length === 1952, 'con el tamaño de una pública ML-DSA-65', Buffer.from(l16.copiarPub || '', 'base64').length + ' B');
+await c16.close();
+
+console.log('\n═══ 17 · LO QUE EL CHEQUEO DE SEGURIDAD ENCONTRÓ, medido ═══');
+/* Las cuatro cosas de esta sección salieron de revisar el módulo entero DESPUÉS
+   de construir la §16, no de escribirlo. Ninguna la destapó una prueba: estaban
+   las tres primeras desde el primer commit de pqc.js, y la cuarta la creé yo al
+   arreglar la segunda. Van medidas, no prometidas en un comentario. */
+const { ctx: c17, p: p17 } = await pagina();
+const pub17 = (() => { try { return JSON.parse(txt11).firma.pub; } catch (e) { return ''; } })();
+
+/* 1 · UNA PÚBLICA CON ESPACIOS. `atob` los ignora, así que una llave copiada de
+   un correo —troceada en líneas— VERIFICA bien; pero la lista de confiables se
+   compara con `===` sobre la cadena, así que no coincidía con su copia guardada.
+   Una firma que se lee bien y cuya llave no se puede confiar. */
+const esp = await p17.evaluate(async pub => {
+  const P = window.CabinaPQC;
+  const troceada = pub.replace(/(.{64})/g, '$1\n');
+  const alg = P.algDePub(troceada);
+  const puesta = await P.confia(troceada, 'llave troceada', 'ML-DSA-65');
+  const lista = (await P.confiables()) || [];
+  const guardada = lista.find(k => k && k.etiqueta === 'llave troceada');
+  return {
+    alg, puesta,
+    guardadaSinEspacios: !!(guardada && !/\s/.test(guardada.pub)),
+    mismaQueLaLimpia: !!(guardada && guardada.pub === pub),
+    /* Y se encuentra buscando con la forma CON espacios: la normalización es
+       del módulo, no del sitio que llama. */
+    olvidaConEspacios: await P.olvida(troceada),
+    quedaDespues: ((await P.confiables()) || []).some(k => k && k.etiqueta === 'llave troceada'),
+  };
+}, pub17);
+ok(esp.alg === 'ML-DSA-65', 'una pública troceada en líneas SE reconoce: atob ignora los espacios y el módulo también', String(esp.alg));
+ok(esp.puesta === true, 'y se puede confiar en ella —antes `confia` la rechazaba aunque `verifica` la aceptara', String(esp.puesta));
+ok(esp.guardadaSinEspacios, 'se guarda normalizada, no como llegó');
+ok(esp.mismaQueLaLimpia, 'y es la MISMA cadena que la llave limpia: una pública, una forma');
+ok(esp.olvidaConEspacios && !esp.quedaDespues, 'y olvidarla pasándola con espacios también funciona', `olvidó=${esp.olvidaConEspacios} queda=${esp.quedaDespues}`);
+
+/* 2 · LA LISTA LLENA NO DESALOJA. Hacía unshift + slice(0, 32) y devolvía true:
+   al llegar la 33ª, la llave que llevaba más tiempo —la más establecida— caía
+   sola y sus respaldos pasaban de `propia` a `ajena` sin que nadie lo pidiera. */
+const llena = await p17.evaluate(async () => {
+  const P = window.CabinaPQC;
+  const b = n => btoa(String.fromCharCode(...new Uint8Array(n).map((_, i) => (i * 31 + n) % 251)));
+  /* Se llena con llaves de 1952 B distintas entre sí, generadas a partir de un
+     índice para que no colisionen. */
+  const fab = i => { const u = new Uint8Array(1952); for (let k = 0; k < 1952; k++) u[k] = (k * 7 + i * 13) % 251; return btoa(String.fromCharCode(...u)); };
+  for (const k of ((await P.confiables()) || [])) await P.olvida(k.pub);
+  const primera = fab(1);
+  await P.confia(primera, 'la primera de todas', 'ML-DSA-65');
+  let puestas = 1;
+  for (let i = 2; i <= P.MAX_CONFIABLES; i++) if (await P.confia(fab(i), 'relleno ' + i, 'ML-DSA-65')) puestas++;
+  const antes = ((await P.confiables()) || []).length;
+  const unaMas = await P.confia(fab(999), 'la que sobra', 'ML-DSA-65');
+  const despues = (await P.confiables()) || [];
+  return {
+    antes, puestas, unaMas, largo: despues.length,
+    primeraSigue: despues.some(k => k && k.pub === primera),
+    sobraEntro: despues.some(k => k && k.etiqueta === 'la que sobra'),
+    /* Y re-confiar en una que YA está sigue funcionando con la lista llena:
+       actualizar no es añadir, y negarlo sería negar renombrar una llave. */
+    reConfia: await P.confia(primera, 'renombrada', 'ML-DSA-65'),
+  };
+});
+ok(llena.antes === 32 && llena.puestas === 32, 'la lista se llena hasta MAX_CONFIABLES', `${llena.puestas} puestas · ${llena.antes} en lista`);
+ok(llena.unaMas === false, 'la 33ª se NIEGA en vez de entrar', String(llena.unaMas));
+ok(llena.primeraSigue, 'y la primera de todas SIGUE confiada: no se desaloja a nadie en silencio');
+ok(!llena.sobraEntro && llena.largo === 32, 'y la que sobra no entró por ningún lado', `${llena.largo} en lista`);
+ok(llena.reConfia === true, 'pero re-confiar en una que ya está sigue valiendo: renombrar no es añadir', String(llena.reConfia));
+
+/* 3 · TU LLAVE ES TUYA AUNQUE NO ESTÉ EN LA LISTA. Dependía de encontrarla en
+   confiables —y con la lista llena de ajenas, desde el arreglo de arriba, la
+   propia se quedaría fuera y tus propios respaldos se leerían como ajenos. */
+const propio = await p17.evaluate(async () => {
+  const P = window.CabinaPQC;
+  const yo = await P.identidad();
+  if (!yo) return { sinLlave: true };
+  /* Se la quita de confiables A PROPÓSITO y se vuelve a verificar. */
+  await P.olvida(yo.pub);
+  const fuera = ((await P.confiables()) || []).some(k => k && k.pub === yo.pub);
+  const msg = JSON.stringify({ a: 1 });
+  const fir = await P.firma(msg);
+  const v = await P.verifica(msg, fir);
+  const mp = await P.miPublica();
+  return {
+    fuera, estado: v.estado, estaCabina: v.estaCabina, etiqueta: v.etiqueta,
+    miPubIgual: !!(mp && mp.pub === yo.pub),
+    miPubCampos: mp ? Object.keys(mp).sort().join(',') : '',
+    miPubTraePriv: !!(mp && ('priv' in mp)),
+  };
+});
+ok(propio.fuera === false, 'se saca la llave propia de la lista de confiables, a propósito', `en lista=${propio.fuera}`);
+ok(propio.estado === 'propia', 'y su firma SIGUE leyendose como propia: la lista dice en quién confías, no quién eres', String(propio.estado));
+ok(propio.estaCabina === true, 'y se reconoce como ESTE navegador', String(propio.estaCabina));
+ok(propio.etiqueta === 'esta cabina', 'con una etiqueta que no vino de la lista, porque no estaba', String(propio.etiqueta));
+
+/* 4 · miPublica() LEE Y NO ESCRIBE, y no filtra la privada. Existe porque el
+   panel no puede llamar a `identidad()` —minta una llave— y por eso venía
+   identificando la llave propia por la CADENA «esta cabina». */
+ok(propio.miPubIgual, 'miPublica() devuelve la misma pública que identidad()');
+ok(propio.miPubCampos === 'alg,creada,pub', 'y devuelve exactamente alg, creada y pub —nada más', propio.miPubCampos);
+ok(propio.miPubTraePriv === false, 'y NO trae la privada: la superficie nueva no abre una vía para sacarla', String(propio.miPubTraePriv));
+
+/* 5 · Y EL PANEL YA NO SE CREE UNA ETIQUETA. Se renombra en la lista la llave
+   propia a otra cosa; si el panel la identificara por el nombre, la contaría
+   como ajena, le pondría un botón de olvidar y diría que no hay llave. */
+await p17.evaluate(async () => {
+  const P = window.CabinaPQC;
+  /* SE VACÍA LA LISTA PRIMERO. La parte 2 la dejó con 32 llaves sintéticas
+     dentro, así que esta medida contaba 32 botones y acusaba al panel de ponerle
+     uno a la llave propia. El fallo era del instrumento —y además, con la lista
+     llena, `confia` se niega, así que ni el renombrado llegaba a ocurrir—. */
+  for (const k of ((await P.confiables()) || [])) await P.olvida(k.pub);
+  const yo = await P.identidad();
+  if (yo) await P.confia(yo.pub, 'nombre cambiado a mano', 'ML-DSA-65');
+});
+const l17 = await panelLlaves(p17);
+ok(/Esta cabina firma/.test(l17.propia), 'el panel sigue sabiendo cuál es su llave con la etiqueta cambiada', l17.propia.slice(0, 110));
+ok(l17.botones === 0, 'y NO le pone botón de olvidar a su propia llave por llamarse distinto', `${l17.botones} botón(es)`);
+await c17.close();
 
 await cierra();

@@ -6059,7 +6059,21 @@ html[data-cabina-visual-theme] .view-prefs-item input{accent-color:var(--accent)
     <div>
       <details class="settings-details" id="pqcPanel"><summary>Firma de los respaldos</summary>
         <p class="settings-meta" id="pqcPropia">Comprobando…</p>
+        <div class="settings-inline-actions"><button type="button" class="btn ghost" id="pqcCopiar" hidden>Copiar mi llave pública</button></div>
         <div id="pqcLista"></div>
+        <!-- CONFIAR EN UNA LLAVE SIN TENER SU RESPALDO DELANTE. El camino normal es
+             la vista previa de una importación, donde se ve QUÉ firma esa llave
+             antes de decidir. Este camino no enseña nada de eso, y por eso va
+             plegado, por debajo de la lista, y con el aviso escrito: una lista de
+             confianza vale lo que valga el peor momento en que se añadió algo. -->
+        <details class="settings-details" id="pqcAnadirPanel"><summary>Añadir una llave a mano</summary>
+          <p class="settings-meta" id="pqcAnadirAviso">Confiar en una llave significa que los respaldos que firme se leerán como «tuyos» en vez de «de una llave que nunca has visto». Pégala sólo si la huella te la dio la otra cabina por un canal en el que confías; aquí no se ve qué firma. Lo normal es confiar desde la vista previa de la importación, con el respaldo delante.</p>
+          <label for="pqcEtiqueta">Nombre para recordarla</label>
+          <input type="text" id="pqcEtiqueta" maxlength="80" autocomplete="off" placeholder="portátil de casa">
+          <label for="pqcPub">Llave pública (base64)</label>
+          <textarea id="pqcPub" rows="3" maxlength="4000" spellcheck="false" autocomplete="off" placeholder="1952 bytes en base64"></textarea>
+          <div class="settings-inline-actions"><button type="button" class="btn ghost" id="pqcAnadir">Confiar en esta llave</button></div>
+        </details>
         <p class="settings-status" id="pqcNote" role="status" aria-live="polite"></p>
       </details>
     </div>
