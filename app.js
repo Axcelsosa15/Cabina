@@ -19293,8 +19293,13 @@
           : `Este navegador no trae ${pqc.ALG}, así que los respaldos salen sin firmar. Son válidos igual, sólo que sin firma.`;
       } else if (!propia) {
         zonaPropia.textContent = en
-          ? `No key yet: it is created when you export your first backup, signed with ${pqc.ALG}.`
-          : `Todavía no hay llave: se crea al exportar tu primer respaldo, firmado con ${pqc.ALG}.`;
+          /* NO dice «al exportar tu primer respaldo»: lo decía, y era falso. La
+             migración automática toma un respaldo ANTES de tocar nada, y ese
+             respaldo va firmado como cualquier otro, así que la llave puede
+             nacer en el primer arranque tras actualizar, sin que nadie pulse
+             Exportar. Se dice como es. */
+          ? `No key yet: it is created the first time Cabina writes a backup — the automatic copy it takes before a migration included — signed with ${pqc.ALG}.`
+          : `Todavía no hay llave: se crea la primera vez que Cabina escribe un respaldo —incluida la copia automática que toma antes de una migración—, firmado con ${pqc.ALG}.`;
       } else {
         const h = await pqc.huellaDe(propia.pub).catch(() => null);
         zonaPropia.textContent = en

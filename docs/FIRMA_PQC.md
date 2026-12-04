@@ -131,6 +131,16 @@ así que el paquete reconstruido ya no es el fichero que se firmó.
   (`cabina-pqc` › `llaves` › `propia`). IndexedDB la clona y la devuelve usable,
   pero `exportKey` falla sobre ella en los cuatro formatos. La §9 de la prueba lo
   exige, y exige también que siga firmando: cerrada, no inútil.
+- **Cuándo nace, de verdad:** la primera vez que la cabina **escribe** un
+  respaldo, no la primera vez que tú pulsas Exportar. Son distintas: la
+  migración al motor nuevo toma una copia de seguridad *antes de tocar nada*, y
+  esa copia va firmada como cualquier otra, así que en el primer arranque tras
+  actualizar la llave puede nacer sin que nadie haya pedido un respaldo. Es
+  deliberado —ese fichero es exactamente el archivo largo que el sello
+  protege— pero conviene decirlo, porque la pantalla decía «se crea al exportar
+  tu primer respaldo» y era falso. Lo que **no** la crea es abrir la pantalla de
+  llaves: mirar no es pedir una identidad, y la §11 de la prueba lo mide
+  contando antes y después de abrir el panel.
 - **El precio, asumido:** la llave **no se puede copiar a otro dispositivo**.
   Cada cabina firma con la suya. Un respaldo del teléfono restaurado en el
   portátil se lee como `ajena` — íntegro, de una llave que ese navegador no

@@ -404,9 +404,25 @@ async function panelLlaves(p) {
     nota: (document.getElementById('pqcNote') || {}).textContent || '',
   }));
 }
+/* Esto exigía que al arrancar NO hubiera llave todavía, y se caía una vez de
+   cada tantas. Pasé tres rondas buscando una carrera en el repintado; la
+   carrera era otra y era de la app: la MIGRACIÓN automática toma un respaldo
+   antes de tocar nada, ese respaldo va firmado como cualquier otro, y por
+   tanto la llave puede nacer durante el arranque sin que nadie pulse
+   Exportar. «Al arrancar no hay llave» no es una propiedad del producto:
+   depende de si la migración llegó antes que la prueba.
+
+   La promesa de verdad —la que está escrita en el módulo y en el doc— es que
+   ABRIR EL PANEL no crea una llave. Eso es lo que se mide aquí, y se mide
+   igual de duro haya llave o no: se cuenta antes, se abre, y se cuenta
+   después. */
+const propiasAntes = await p11.evaluate(async () => ((await window.CabinaPQC.confiables()) || []).filter(k => k && k.etiqueta === 'esta cabina').length);
 const l11a = await panelLlaves(p11);
-ok(/[Tt]odavía no hay llave/.test(l11a.propia), 'antes de firmar: no hay llave, y abrir el panel NO la crea', l11a.propia.slice(0, 110));
-ok(l11a.botones === 0, 'y ninguna llave ajena de confianza', String(l11a.botones));
+const propiasDespues = await p11.evaluate(async () => ((await window.CabinaPQC.confiables()) || []).filter(k => k && k.etiqueta === 'esta cabina').length);
+ok(propiasDespues === propiasAntes, 'abrir el panel de llaves NO crea una llave: el mismo estado antes y después', `${propiasAntes} → ${propiasDespues}`);
+ok(propiasAntes === 0 ? /[Tt]odavía no hay llave/.test(l11a.propia) : /Esta cabina firma/.test(l11a.propia), 'y el panel dice la verdad sobre si hay llave o no', l11a.propia.slice(0, 110));
+const ajenasAntes = await p11.evaluate(async () => ((await window.CabinaPQC.confiables()) || []).filter(k => k && k.etiqueta !== 'esta cabina').length);
+ok(l11a.botones === ajenasAntes, 'y hay un botón de olvidar por llave ajena de confianza, ni uno más', `${l11a.botones} botón(es) · ${ajenasAntes} ajena(s)`);
 const txt11 = await exporta(p11);
 await alPanel(p11);
 const l11b = await panelLlaves(p11);
