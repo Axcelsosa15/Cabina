@@ -470,7 +470,7 @@ fila('pages', 'El CDN de GitHub sirve el payload verificado', 'UNKNOWN',
    false a los tres niveles, y es por eso que la suite se bifurca en vez de
    exigirlo. Mientras eso no cambie, el valor real del sello para la mayoria es
    CERO HOY y una garantia a futuro, y esta fila existe para que una compuerta
-   con 46 filas verdes no se pueda leer como «el respaldo esta protegido». */
+   con 51 filas verdes no se pueda leer como «el respaldo esta protegido». */
 fila('persistencia', 'El navegador de quien exporta sabe firmar (ML-DSA)', 'UNKNOWN',
   'disponible() se mide en el navegador de cada persona, no aqui. El Chromium de este CI devuelve {"ML-DSA-44":false,"ML-DSA-65":false,"ML-DSA-87":false}, asi que en CI el respaldo sale SIN FIRMAR y lo que firma-pqc mide en esa rama es precisamente que se diga. Un navegador con ML-DSA si firma —medido en Chromium 158 local— pero eso no se puede afirmar del navegador de nadie mas desde una compuerta. docs/FIRMA_PQC.md');
 /* Y UNA FRONTERA QUE NO ES DE LA PLATAFORMA: es del dueño de la cuenta. Se pone

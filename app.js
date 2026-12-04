@@ -1329,7 +1329,7 @@
     "Antes de Asia": "Before Asia",
     "Apariencia": "Appearance", "Preferencias": "Preferences", "Datos": "Data",
     "Ayuda y atajos": "Help and shortcuts", "Tu espacio de trabajo": "Your workspace",
-    "Fuente": "Font", "Texto": "Text", "Pequeño": "Small", "Normal": "Normal", "Grande": "Large",
+    "Texto": "Text", "Pequeño": "Small", "Normal": "Normal", "Grande": "Large",
     "Equilibrada": "Balanced", "Aplicar": "Apply", "Datos y respaldos": "Data and backups",
     "Exportar copia": "Export backup", "Incluir capturas": "Include screenshots",
     "Restaurar una copia": "Restore backup", "Abrir demo": "Open demo", "Salir de demo": "Exit demo",
@@ -1465,13 +1465,11 @@
     "Desde plantilla": "From template",
     "Desglose": "Breakdown",
     "Deshacer la importación": "Undo the import",
-    "Diario": "Journal",
     "Dirección": "Direction",
     "Distribución de R": "R distribution",
     "Dominado / revisado": "Mastered / reviewed",
     "Día": "Day",
     "Edge": "Edge",
-    "Estadísticas": "Statistics",
     "Editar": "Edit",
     "El orden no importa y nada se adivina por la posición: lo que no lleve marca y no se reconozca sale nombrado en la vista previa, sin guardarse.": "Order does not matter and nothing is guessed from position: anything without a marker that is not recognised is named in the preview and not saved.",
     "El protocolo, ¿paga?": "Does the protocol pay?",
@@ -1506,7 +1504,6 @@
     "Fuente": "Source",
     "Fuentes": "Sources",
     "Futuros": "Futures",
-    "Cuentas": "Accounts",
     "La caja": "The till",
     "Cada cuenta, de la compra al final": "Every account, from purchase to end",
     "Lo que se repite entre tus quemadas": "What repeats across your blown accounts",
@@ -1543,7 +1540,6 @@
     "Repasar · 1 día": "Review again · 1 day",
     "Recordé · 3 días": "Recalled · 3 days",
     "Tema": "Topic",
-    "Etiqueta": "Tag",
     "Especulación": "Speculation",
     "Todos los temas": "All topics",
     "Todas las etiquetas": "All tags",
@@ -1573,7 +1569,6 @@
     "Nota · qué hice bien, qué rompí, qué cambia mañana": "Note · what I did well, what I broke, what changes tomorrow",
     "Nuevo documento de estudio": "New study document",
     "Olvidé mi contraseña": "I forgot my password",
-    "Operaciones": "Trades",
     "Operaciones de inversión": "Investment trades",
     "Operación": "Trade",
     "Operación por operación": "Trade by trade",
@@ -1607,7 +1602,6 @@
     "Research brief / tesis": "Research brief / thesis",
     "Research briefs": "Research briefs",
     "Resolver conflicto": "Resolve conflict",
-    "Resultado": "Result",
     "Resumen": "Summary",
     "Retiro mensual (% de la ganancia)": "Monthly withdrawal (% of profit)",
     "Revelar respuesta": "Reveal answer",
@@ -1673,7 +1667,6 @@
     "mi riesgo medio real por operación": "my real average risk per trade",
     "pérdida diaria máx. de la cuenta": "account max daily loss",
     "todas las categorías": "all categories",
-    "todas las cuentas": "all accounts",
     "todas las estrategias": "all strategies",
     "todas las sesiones": "all sessions",
     "todo el historial": "all history",
@@ -1725,10 +1718,28 @@
         /* El español original se guarda la primera vez que se ve el nodo, para
            que volver a español sea exacto y no una traducción inversa. */
         const cur = n.data.trim();
+        /* LA TRADUCCION DE **ESTE** NODO, CUANDO EL DICCIONARIO NO PUEDE SABERLA.
+           El diccionario se indexa por la cadena española sola, y eso no
+           distingue homonimos: «Fuente» es Font en Apariencia y Source en
+           Estudio. La tabla llevaba las DOS entradas, `"Fuente": "Font"` y
+           `"Fuente": "Source"`, en el mismo literal de objeto — donde gana la
+           ultima—, asi que la etiqueta de tipografia salia en ingles como
+           «Source». No es un valor mal elegido: es que una cadena tiene que dar
+           dos palabras segun donde este, y una tabla con una sola clave no
+           puede. `data-en` lo resuelve en el nodo, que es el unico sitio que
+           conoce el contexto, y de paso cierra la CLASE: el siguiente homonimo
+           se arregla con un atributo en vez de rompiendo el otro sentido.
+           Sigue siendo una capa que no puede tocar datos: un nodo con `data-en`
+           se traduce igual que cualquier otro, y §3 —que mete datos del usuario
+           identicos a claves— no cambia, porque el atributo lo pone el markup
+           estatico, no un render. */
+        const propia = el.getAttribute('data-en');
         if (!i18nOrig.has(el)) {
-          if (!(cur in I18N_EN)) continue;   /* no es cromo conocido: no se toca */
+          /* no es cromo conocido y no trae su propia traduccion: no se toca */
+          if (!(cur in I18N_EN) && !propia) continue;
           i18nOrig.set(el, cur);
-        } else if (cur !== i18nOrig.get(el) && cur !== (I18N_EN[i18nOrig.get(el)] || i18nOrig.get(el))) {
+        } else if (cur !== i18nOrig.get(el)
+          && cur !== (propia || I18N_EN[i18nOrig.get(el)] || i18nOrig.get(el))) {
           /* EL NODO DEJÓ DE SER CROMO Y AHORA LLEVA UN DATO. SE SUELTA.
              Qué falló: la coincidencia con el diccionario se comprobaba sólo la
              PRIMERA vez que se veía el nodo, y después se confiaba en el
@@ -1746,7 +1757,8 @@
           continue;
         }
         const es = i18nOrig.get(el);
-        const quiere = lang === "en" ? (I18N_EN[es] || es) : es;
+        /* `data-en` manda sobre el diccionario: es lo mas especifico que hay. */
+        const quiere = lang === "en" ? (propia || I18N_EN[es] || es) : es;
         if (n.data.trim() !== quiere) n.data = n.data.replace(n.data.trim(), quiere);
       }
       /* TODA ESCRITURA VA GUARDADA, Y ESTA ES LA LÍNEA QUE LO ENSEÑÓ.
