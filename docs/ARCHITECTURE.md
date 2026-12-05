@@ -44,7 +44,7 @@ test/                          pruebas de navegador (Playwright) y guardianes
 | si un respaldo llegó entero | `bkSellos` al exportar · `bkVerifica` al importar | `integridad` |
 | edge, Sharpe, drawdown, Monte Carlo | `QE.analizarEdge` · `metricasCurva` · `simularCuenta` | `edge`, `radiografia` |
 | dónde se guarda un dato | `almacen()` con `nubeDb()` o `localDb()` | `guardado`, `primer`, `cuentas` |
-| las imágenes | bucket privado `capturas` | `capturas`, `supabase/pruebas/capturas.sql` |
+| las imágenes | bucket privado `capturas` o IndexedDB `cabina-capturas` sin cuenta | `capturas`, `capturas-locales`, `supabase/pruebas/capturas.sql` |
 | en qué estado está la sesión y qué transición vale | `CabinaSession` (`session-state.js`, puro) · `sesionAccion` es la única puerta en la app | `sesion-modelo`, `sesion-flujo` |
 | si lo registrado alcanzó un tope del día | `sesionEvalLimite` · P&L y racha de `dayRuleCheck` (motor), comparados con el plan congelado | `sesion-flujo` |
 | **qué operaciones entran en un filtro** | `ventanaDe` + `tradeFiltro`, expuestos como `FUT.filtered(spec)` · el preset de rango se **resuelve** a desde/hasta, así que las dos gramáticas de fecha no pueden divergir | `filtros`, `unificado` |
@@ -104,7 +104,7 @@ Debajo hay uno de dos backends, elegido al arrancar:
 | dónde | `localStorage["cabina-mnq:v1"]` (o memoria si no hay) | Supabase, tabla `cabina_docs` |
 | contesta | en el acto (síncrono) | por red; los render esperan a `state.listo` |
 | entre dispositivos | no | sí, al volver a la pestaña (no en vivo) |
-| capturas | no | bucket privado `capturas` |
+| capturas | IndexedDB `cabina-capturas` (mismo `{ id }` en el documento) | bucket privado `capturas` |
 
 No hay un `if (nube) … else …` en las puertas de escritura: `coll().set`,
 `persistSettings` y `persistDay` hablan con `state.db` y nada más.
