@@ -37,7 +37,7 @@ Postgres local; el estado actual del proyecto Supabase real queda explícitament
 | **Registro rápido** | `NQ L +185` y guardar; lo que no se sabe se queda vacío, no se inventa |
 | **Importar un CSV** | del bróker, con **tú** diciendo qué columna es qué: no se adivina la cabecera de nadie. Lo ambiguo se pregunta, lo ilegible no entra y se dice por qué, nada se escribe antes de la vista previa, y se deshace entero |
 | **Respaldo** | JSON descargable con recuento y huella, con las capturas dentro si se quiere; importación con vista previa que dice si la copia llegó entera. Y **algo que la recuerda**: cuando hay trabajo que no está en ninguna copia, Inicio lo dice con la cifra —cuántos registros llegaron después de la última— y lleva a hacerla. Sin fecha guardada dice «no consta», no una antigüedad inventada; lo que no se puede medir sale con su razón y nunca como un cero; y «Ahora no» se puede vaciar y vuelve cuando el trabajo crece |
-| **Idioma** | botón **EN/ES**: el español es la fuente y vive en el markup, el inglés es una capa de 246 cadenas del cromo. Un nodo sólo se traduce si su texto está literalmente en el diccionario, así que ningún dato tuyo puede reescribirse; la ausencia de preferencia significa «no elegido», no «español» |
+| **Idioma** | botón **EN/ES**: el español es la fuente y vive en el markup, el inglés es una capa de 357 cadenas del cromo. Un nodo sólo se traduce si su texto está literalmente en el diccionario, así que ningún dato tuyo puede reescribirse; la ausencia de preferencia significa «no elegido», no «español» |
 | **Sin conexión** | se instala en el teléfono y en el escritorio, y **abre sin red**: el casco —la página, el manifiesto y los iconos— se guarda en la primera visita. Con cuenta, lo que escribas sin red entra en una cola por usuario guardada en ese dispositivo (IndexedDB) y se envía al volver, condicionado a la versión que leíste: si el documento cambió entretanto se levanta un conflicto, no se pisa. La barra dice cuántos cambios esperan; en modo privado la cola vive sólo en memoria y también lo dice (`test/cola.mjs`). El código va primero a la red siempre: una copia en caché que ganara dejaría operando con reglas viejas |
 | **Dos dispositivos** | cada documento lleva versión: el que escribe tarde ve un conflicto con las dos versiones delante, y elige. Nunca se pisa en silencio |
 
@@ -92,7 +92,7 @@ queda es configuración en GitHub y en Supabase, y sólo el dueño puede hacerla
   está hecho es que dos dispositivos **no se pisen**: cada documento lleva versión y
   toda escritura va condicionada, así que el que llega tarde ve un conflicto en vez de
   destruir el cambio del otro ([docs/MULTIUSUARIO.md](docs/MULTIUSUARIO.md))
-- el inglés sólo cubre el **cromo estático** (246 cadenas: pestañas, encabezados,
+- el inglés sólo cubre el **cromo estático** (357 cadenas: pestañas, encabezados,
   labels, botones, opciones). Los ~1.377 literales de texto que el JavaScript
   genera —mensajes, avisos y errores— siguen en español, y traducirlos es una
   fase aparte por su VOLUMEN, no por riesgo sobre las pruebas: medido, de 808

@@ -1329,7 +1329,15 @@
     "Antes de Asia": "Before Asia",
     "Apariencia": "Appearance", "Preferencias": "Preferences", "Datos": "Data",
     "Ayuda y atajos": "Help and shortcuts", "Tu espacio de trabajo": "Your workspace",
-    "Fuente": "Font", "Texto": "Text", "Pequeño": "Small", "Normal": "Normal", "Grande": "Large",
+    /* «Tipografía» y no «Fuente» A PROPÓSITO, y no es cosmética: el diccionario se
+       indexa por el texto ESPAÑOL, así que dos sentidos del mismo término no caben
+       en una clave. «Fuente» es la tipografía aquí y la procedencia en Estudio
+       («Fuente»: "Source", más abajo), y como un objeto literal deja ganar a la
+       última, la etiqueta de Apariencia se leía «Source» en inglés: medido en el
+       navegador, no deducido. Renombrar el español las separa de raíz y deja las
+       dos traducciones correctas. Si vuelve a aparecer un homónimo, `idioma.mjs`
+       lo caza antes de que llegue a la pantalla. */
+    "Tipografía": "Font", "Texto": "Text", "Pequeño": "Small", "Normal": "Normal", "Grande": "Large",
     "Equilibrada": "Balanced", "Aplicar": "Apply", "Datos y respaldos": "Data and backups",
     "Exportar copia": "Export backup", "Incluir capturas": "Include screenshots",
     "Restaurar una copia": "Restore backup", "Abrir demo": "Open demo", "Salir de demo": "Exit demo",
