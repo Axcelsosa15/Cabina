@@ -10,6 +10,15 @@ import { SEMILLA, asentado } from '../test/espera.mjs';
 import { writeFileSync } from 'node:fs';
 
 const salida = process.argv[2];
+/* CON Y SIN SEMILLA. Sembrar no amplía la cobertura de forma monótona: el
+   playbook y la idea de test/semilla.json hacen medible `.cards .card` (0 -> 2)
+   y a la vez SUSTITUYEN sus estados vacíos, con lo que `.empty` baja de 7 a 5
+   instancias visibles a 1366px y desaparece el único `padding-top: 20px` que
+   tenía. Consolidar `.empty` midiendo sólo con semilla sería consolidar una
+   regla que no se puede ver — el mismo error que sembrar venía a evitar, con el
+   signo cambiado. test/vacios.mjs ya corre los dos modos; esto hace lo mismo.
+   Uso: node medir-estilo.mjs <salida.json> [--sin-semilla] */
+const sinSemilla = process.argv.includes('--sin-semilla');
 if (!salida) { console.error('falta la ruta de salida'); process.exit(2); }
 
 const TABS = ['cabina','futuros','cuentas','edge','invest','historial','playbook','ideas','estudio','calc','ajustes','calendario','diario','estadisticas','correlaciones','insights'];
@@ -63,8 +72,8 @@ async function escenario(etqTema, prefs, densidad, ancho, claveDada) {
   const pg = await ctx.newPage();
   await pg.addInitScript(([p, d, s]) => {
     localStorage.setItem('cabina-appearance:v1', JSON.stringify({ ...p, density: d }));
-    localStorage.setItem('cabina-mnq:v1', s);
-  }, [prefs, densidad, SEMILLA]);
+    if (s) localStorage.setItem('cabina-mnq:v1', s);
+  }, [prefs, densidad, sinSemilla ? null : SEMILLA]);
   await pg.goto(BASE);
   await pg.waitForFunction(() => typeof window.FUT !== 'undefined', null, { timeout: 25000 });
   const acc = {};
@@ -182,5 +191,6 @@ await b.close();
 srv.close();
 writeFileSync(salida, JSON.stringify(out, null, 1));
 console.log(`\nescrito ${salida}`);
+console.log(`\nMODO: ${sinSemilla ? 'SIN semilla (arranque en vacio)' : 'con semilla (test/semilla.json)'}`);
 console.log('\nDIVERGENCIAS por escenario (propiedad con más de un valor computado):');
 for (const [k, d] of resumen) console.log(`  ${k}: ${d.length ? d.join(', ') : 'ninguna'}`);
