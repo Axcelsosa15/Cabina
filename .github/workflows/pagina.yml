@@ -81,6 +81,7 @@ jobs:
           cp experience.js sitio/experience.js
           cp labs.js sitio/labs.js
           cp coach.js sitio/coach.js
+          cp pqc.js sitio/pqc.js
           cp .nojekyll sitio/.nojekyll
           cp og.png sitio/og.png
           # EL CASCO SIN CONEXION. index.html dejo de ser autosuficiente el dia

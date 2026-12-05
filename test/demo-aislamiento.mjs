@@ -104,7 +104,13 @@ try {
     const p = await cloud.newPage(); await ready(p);
     await p.locator('#tabnav [data-tab="ajustes"]').click();
     await p.locator('#settingsTabData').click();
-    await p.locator('#panelDatos .settings-details > summary').click();
+    /* Se nombra el panel POR EL BOTÓN QUE SE VA A PULSAR, no por su posición.
+       Antes decía «el .settings-details de #panelDatos» y eso valía sólo
+       mientras hubiera uno: al añadirse «Firma de los respaldos» pasaron a ser
+       dos y Playwright en modo estricto no falló la asercion, tiró la suite con
+       una excepcion. `:has(#bkPaste)` no puede volverse ambiguo, y dice para
+       qué se abre. */
+    await p.locator('#panelDatos .settings-details:has(#bkPaste) > summary').click();
     await p.locator('#bkPaste').click();
     await p.locator('#ef_j').fill(backup); await p.locator('#edSave').click();
     await p.locator('#ef_ok').waitFor();

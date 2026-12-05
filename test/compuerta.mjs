@@ -440,6 +440,13 @@ dice('humo', 'suite', 'Smoke test de producción: el payload de Pages sobre HTTP
   dice('respaldo-sesion', 'suite', 'Un respaldo restaurado en un navegador vacío devuelve la sesión, las operaciones y las reglas idénticas', 'persistencia');
   dice('layout-datos', 'suite', 'La distribución es presentación: guardarla, cancelarla o restablecerla no toca datos, y rota no tumba el arranque', 'sesión');
   dice('diagnostico', 'suite', 'El diagnóstico dice guardado, pendientes y último error, y se exporta sin datos del diario', 'instalación');
+  /* LA FIRMA DEL RESPALDO. Esta fila dice exactamente lo que la suite demuestra
+     y nada más: que el sello FUNCIONA donde el navegador trae ML-DSA, y que
+     donde no lo trae el respaldo sale sin firmar y la cabina lo DICE en vez de
+     pintar un verde vacío. Lo que esta fila NO dice es que un respaldo esté
+     protegido contra manipulación: eso depende del navegador de quien exporta,
+     y tiene su propia frontera más abajo. Separarlas es el punto. */
+  dice('firma-pqc', 'suite', 'El respaldo se firma con ML-DSA donde el navegador lo trae, y donde no lo trae sale sin firmar y se dice', 'persistencia');
 }
 
 /* ── LO QUE LA PLATAFORMA NO PERMITE COMPROBAR ───────────────────────────────
@@ -456,6 +463,16 @@ fila('pages', 'Un teléfono real instala la app y la conserva', 'UNKNOWN',
   'pwa.mjs mide Chromium de escritorio por HTTP local: registro, casco en caché y recarga sin red. El prompt de instalación de Android, el icono de iOS y la persistencia de la caché entre sesiones los decide el sistema operativo, no el payload');
 fila('pages', 'El CDN de GitHub sirve el payload verificado', 'UNKNOWN',
   'humo.mjs verifica el MISMO payload en el MISMO protocolo, no el CDN de GitHub ni su configuración');
+/* Y LA FRONTERA DE LA FIRMA, QUE ES LA MAS INCOMODA DE LA TABLA. `firma-pqc` en
+   verde demuestra que el sello funciona. NO demuestra que los respaldos de
+   quien usa la cabina esten firmados, porque ML-DSA es reciente y el navegador
+   de la mayoria todavia no lo trae: el Chromium de este propio CI contesta
+   false a los tres niveles, y es por eso que la suite se bifurca en vez de
+   exigirlo. Mientras eso no cambie, el valor real del sello para la mayoria es
+   CERO HOY y una garantia a futuro, y esta fila existe para que una compuerta
+   con 51 filas verdes no se pueda leer como «el respaldo esta protegido». */
+fila('persistencia', 'El navegador de quien exporta sabe firmar (ML-DSA)', 'UNKNOWN',
+  'disponible() se mide en el navegador de cada persona, no aqui. El Chromium de este CI devuelve {"ML-DSA-44":false,"ML-DSA-65":false,"ML-DSA-87":false}, asi que en CI el respaldo sale SIN FIRMAR y lo que firma-pqc mide en esa rama es precisamente que se diga. Un navegador con ML-DSA si firma —medido en Chromium 158 local— pero eso no se puede afirmar del navegador de nadie mas desde una compuerta. docs/FIRMA_PQC.md');
 /* Y UNA FRONTERA QUE NO ES DE LA PLATAFORMA: es del dueño de la cuenta. Se pone
    aquí, y no se calla, porque `mapeador.mjs` en verde puede leerse como «el
    importador está comprobado» y no lo está del todo: lo que falta es

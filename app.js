@@ -1329,12 +1329,25 @@
     "Antes de Asia": "Before Asia",
     "Apariencia": "Appearance", "Preferencias": "Preferences", "Datos": "Data",
     "Ayuda y atajos": "Help and shortcuts", "Tu espacio de trabajo": "Your workspace",
-    "Fuente": "Font", "Texto": "Text", "Pequeño": "Small", "Normal": "Normal", "Grande": "Large",
+    "Texto": "Text", "Pequeño": "Small", "Normal": "Normal", "Grande": "Large",
     "Equilibrada": "Balanced", "Aplicar": "Apply", "Datos y respaldos": "Data and backups",
     "Exportar copia": "Export backup", "Incluir capturas": "Include screenshots",
     "Restaurar una copia": "Restore backup", "Abrir demo": "Open demo", "Salir de demo": "Exit demo",
     "Explorar la demo": "Explore demo", "Entrar en demo": "Enter demo", "Opciones avanzadas": "Advanced options",
     "Opciones de respaldo": "Backup options", "Qué se traduce": "What gets translated",
+    /* EL PANEL DE LLAVES, QUE SE QUEDÓ FUERA DE AQUÍ AL AÑADIRLO. `I18N_SEL`
+       recorre summary, label y button, así que estas seis cadenas se traducen
+       solas en cuanto están en la tabla —y sin estarlo el panel entero salía en
+       español con la app en inglés. No se vio porque `idioma.mjs` vigila la
+       barra de pestañas y nada más; ahora también vigila este panel.
+       Lo que NO se traduce, y es de toda la app, no de aquí: los `placeholder`,
+       porque `traduce()` escribe en nodos de TEXTO y no en atributos. */
+    "Firma de los respaldos": "Backup signature",
+    "Añadir una llave a mano": "Add a key by hand",
+    "Copiar mi llave pública": "Copy my public key",
+    "Nombre para recordarla": "A name to remember it by",
+    "Llave pública (base64)": "Public key (base64)",
+    "Confiar en esta llave": "Trust this key",
     "Versión y actualizaciones": "Version and updates",
     "Esta copia": "This copy",
     "Buscar una versión nueva": "Check for a new version",
@@ -1452,13 +1465,11 @@
     "Desde plantilla": "From template",
     "Desglose": "Breakdown",
     "Deshacer la importación": "Undo the import",
-    "Diario": "Journal",
     "Dirección": "Direction",
     "Distribución de R": "R distribution",
     "Dominado / revisado": "Mastered / reviewed",
     "Día": "Day",
     "Edge": "Edge",
-    "Estadísticas": "Statistics",
     "Editar": "Edit",
     "El orden no importa y nada se adivina por la posición: lo que no lleve marca y no se reconozca sale nombrado en la vista previa, sin guardarse.": "Order does not matter and nothing is guessed from position: anything without a marker that is not recognised is named in the preview and not saved.",
     "El protocolo, ¿paga?": "Does the protocol pay?",
@@ -1493,7 +1504,6 @@
     "Fuente": "Source",
     "Fuentes": "Sources",
     "Futuros": "Futures",
-    "Cuentas": "Accounts",
     "La caja": "The till",
     "Cada cuenta, de la compra al final": "Every account, from purchase to end",
     "Lo que se repite entre tus quemadas": "What repeats across your blown accounts",
@@ -1530,7 +1540,6 @@
     "Repasar · 1 día": "Review again · 1 day",
     "Recordé · 3 días": "Recalled · 3 days",
     "Tema": "Topic",
-    "Etiqueta": "Tag",
     "Especulación": "Speculation",
     "Todos los temas": "All topics",
     "Todas las etiquetas": "All tags",
@@ -1560,7 +1569,6 @@
     "Nota · qué hice bien, qué rompí, qué cambia mañana": "Note · what I did well, what I broke, what changes tomorrow",
     "Nuevo documento de estudio": "New study document",
     "Olvidé mi contraseña": "I forgot my password",
-    "Operaciones": "Trades",
     "Operaciones de inversión": "Investment trades",
     "Operación": "Trade",
     "Operación por operación": "Trade by trade",
@@ -1594,7 +1602,6 @@
     "Research brief / tesis": "Research brief / thesis",
     "Research briefs": "Research briefs",
     "Resolver conflicto": "Resolve conflict",
-    "Resultado": "Result",
     "Resumen": "Summary",
     "Retiro mensual (% de la ganancia)": "Monthly withdrawal (% of profit)",
     "Revelar respuesta": "Reveal answer",
@@ -1660,7 +1667,6 @@
     "mi riesgo medio real por operación": "my real average risk per trade",
     "pérdida diaria máx. de la cuenta": "account max daily loss",
     "todas las categorías": "all categories",
-    "todas las cuentas": "all accounts",
     "todas las estrategias": "all strategies",
     "todas las sesiones": "all sessions",
     "todo el historial": "all history",
@@ -1712,10 +1718,28 @@
         /* El español original se guarda la primera vez que se ve el nodo, para
            que volver a español sea exacto y no una traducción inversa. */
         const cur = n.data.trim();
+        /* LA TRADUCCION DE **ESTE** NODO, CUANDO EL DICCIONARIO NO PUEDE SABERLA.
+           El diccionario se indexa por la cadena española sola, y eso no
+           distingue homonimos: «Fuente» es Font en Apariencia y Source en
+           Estudio. La tabla llevaba las DOS entradas, `"Fuente": "Font"` y
+           `"Fuente": "Source"`, en el mismo literal de objeto — donde gana la
+           ultima—, asi que la etiqueta de tipografia salia en ingles como
+           «Source». No es un valor mal elegido: es que una cadena tiene que dar
+           dos palabras segun donde este, y una tabla con una sola clave no
+           puede. `data-en` lo resuelve en el nodo, que es el unico sitio que
+           conoce el contexto, y de paso cierra la CLASE: el siguiente homonimo
+           se arregla con un atributo en vez de rompiendo el otro sentido.
+           Sigue siendo una capa que no puede tocar datos: un nodo con `data-en`
+           se traduce igual que cualquier otro, y §3 —que mete datos del usuario
+           identicos a claves— no cambia, porque el atributo lo pone el markup
+           estatico, no un render. */
+        const propia = el.getAttribute('data-en');
         if (!i18nOrig.has(el)) {
-          if (!(cur in I18N_EN)) continue;   /* no es cromo conocido: no se toca */
+          /* no es cromo conocido y no trae su propia traduccion: no se toca */
+          if (!(cur in I18N_EN) && !propia) continue;
           i18nOrig.set(el, cur);
-        } else if (cur !== i18nOrig.get(el) && cur !== (I18N_EN[i18nOrig.get(el)] || i18nOrig.get(el))) {
+        } else if (cur !== i18nOrig.get(el)
+          && cur !== (propia || I18N_EN[i18nOrig.get(el)] || i18nOrig.get(el))) {
           /* EL NODO DEJÓ DE SER CROMO Y AHORA LLEVA UN DATO. SE SUELTA.
              Qué falló: la coincidencia con el diccionario se comprobaba sólo la
              PRIMERA vez que se veía el nodo, y después se confiaba en el
@@ -1733,7 +1757,8 @@
           continue;
         }
         const es = i18nOrig.get(el);
-        const quiere = lang === "en" ? (I18N_EN[es] || es) : es;
+        /* `data-en` manda sobre el diccionario: es lo mas especifico que hay. */
+        const quiere = lang === "en" ? (propia || I18N_EN[es] || es) : es;
         if (n.data.trim() !== quiere) n.data = n.data.replace(n.data.trim(), quiere);
       }
       /* TODA ESCRITURA VA GUARDADA, Y ESTA ES LA LÍNEA QUE LO ENSEÑÓ.
@@ -18559,7 +18584,15 @@
      dependería del orden en que el navegador recorrió un objeto, que no es una
      propiedad del contenido. Los sellos se excluyen: una huella no puede
      incluirse a sí misma. */
-  const BK_SELLOS = ["checksum", "counts"];
+  /* `firma` entra en esta lista por la misma razón que las otras dos: el
+     checksum no puede cubrir un campo que se calcula DESPUÉS de él. La relación
+     entre los tres sellos es deliberada y va en un solo sentido —
+       checksum  cubre  los datos                (no a sí mismo, no a counts, no a firma)
+       firma     cubre  los datos + checksum + counts  (todo menos a sí misma)
+     — así que la firma avala también el checksum: cambiar un número y recalcular
+     el FNV para que cuadre rompe la firma, que es exactamente el agujero que la
+     firma existe para cerrar. */
+  const BK_SELLOS = ["checksum", "counts", "firma"];
   function bkCanon(v) {
     if (Array.isArray(v)) return "[" + v.map(bkCanon).join(",") + "]";
     if (v && typeof v === "object") {
@@ -18644,7 +18677,62 @@
     /* Los sellos SE PONEN AL FINAL, cuando el paquete ya está completo: una
        huella calculada antes de meter las capturas describiría otro fichero. */
     Object.assign(b, bkSellos(b));
+    /* Y LA FIRMA DESPUÉS DE LOS SELLOS, por lo que dice BK_SELLOS: firma el
+       paquete entero, checksum y counts incluidos. Si no se puede firmar
+       —navegador sin ML-DSA, página abierta como fichero suelto, IndexedDB
+       cerrado— el respaldo sale IGUAL y sin el campo. Un diario sin firmar se
+       recupera; uno que no se pudo descargar porque falló el sello, no. */
+    const fir = await bkFirma(b);
+    if (fir) b.firma = fir;
     return b;
+  }
+  /* El mensaje que se firma y que se verifica: el JSON canónico del paquete sin
+     el campo `firma`. Una sola función para los dos lados — si el exportador y
+     el importador canonicalizaran por caminos distintos, toda firma válida se
+     leería como rota y nadie sabría por qué. */
+  function bkMensajeFirma(o) {
+    const sinFirma = {};
+    Object.keys(o || {}).forEach(k => { if (k !== "firma") sinFirma[k] = o[k]; });
+    return bkCanon(sinFirma);
+  }
+  function bkPQC() { return (typeof window !== "undefined" && window.CabinaPQC) || null; }
+  async function bkFirma(b) {
+    const pqc = bkPQC();
+    if (!pqc) return null;
+    try { return await pqc.firma(bkMensajeFirma(b)); } catch (e) { return null; }
+  }
+  /* Lo que se le cuenta a quien acaba de descargar la copia. Cuando NO hay
+     firma se dice por qué en vez de callarlo: un silencio se lee como «salió
+     firmada» y no lo estaría. */
+  async function bkFirmaNota(b) {
+    const pqc = bkPQC();
+    const en = idioma() === "en";
+    if (b && b.firma && b.firma.pub) {
+      let h = null;
+      try { h = pqc ? await pqc.huellaDe(b.firma.pub) : null; } catch (e) { h = null; }
+      return en
+        ? ` Signed with your ${b.firma.alg} key${h ? " " + h : ""}: editing a number in this file breaks the signature.`
+        : ` Firmado con tu llave ${b.firma.alg}${h ? " " + h : ""}: cambiar un número de este archivo rompe la firma.`;
+    }
+    if (!pqc) return en ? " NOT signed: the signing module did not load." : " SIN firmar: el módulo de firma no cargó.";
+    let hay = false;
+    try { hay = await pqc.disponible(pqc.ALG); } catch (e) { hay = false; }
+    return hay
+      ? (en ? " NOT signed: the key could not be created in this browser." : " SIN firmar: no se pudo crear la llave en este navegador.")
+      : (en ? ` NOT signed: this browser has no ${pqc.ALG}. The copy is valid; it just carries no signature.` : ` SIN firmar: este navegador no trae ${pqc.ALG}. La copia es válida, sólo que no lleva firma.`);
+  }
+  /* Nunca rechaza: su resultado se queda colgado en el paquete y una promesa
+     rechazada sin dueño ensuciaría la consola de quien sólo abrió la vista
+     previa. Sin el módulo, la respuesta es «no se puede comprobar», que es la
+     verdad y no un verde. */
+  function bkVerificaFirma(raw) {
+    const pqc = bkPQC();
+    if (!raw || typeof raw !== "object") return Promise.resolve({ estado: "sin_firma" });
+    if (raw.firma == null) return Promise.resolve({ estado: "sin_firma" });
+    if (!pqc) return Promise.resolve({ estado: "no_disponible" });
+    let msg;
+    try { msg = bkMensajeFirma(raw); } catch (e) { return Promise.resolve({ estado: "malformada" }); }
+    return pqc.verifica(msg, raw.firma).catch(() => ({ estado: "malformada" }));
   }
   /* Las capturas no viven dentro del dato: están en el bucket de tu cuenta. Para que viajen hay que meterlas dentro como
      data URI; si no, la copia llega con las operaciones pero sin los gráficos. */
@@ -18742,7 +18830,12 @@
         try { localStorage.setItem(bkLastKey(), new Date().toISOString()); } catch (_) { /* Download completed; the date is optional local metadata. */ }
         renderBackup();
       }
-      bkSay(`Archivo ${how} · ${bkSize(txt)} · ${st.text}.` + (withImgs ? ` ${plu(st.inlined, "captura va dentro", "capturas van dentro")}${perdidas ? `, ${plu(perdidas, "no se pudo leer", "no se pudieron leer")}. Copia incompleta: reintenta para incluirlas` : ""}.` : st.images ? ` ${plu(st.images, "captura se queda", "capturas se quedan")} en esta cabina.` : ""), !!perdidas);
+      /* Que el archivo salió firmado —o que NO salió firmado— se dice aquí, en
+         el mismo renglón que su tamaño. Un sello que sólo se ve al reimportar
+         no informa a quien está guardando la copia, que es quien tiene que
+         saber qué se lleva. */
+      const firmaNota = await bkFirmaNota(b);
+      bkSay(`Archivo ${how} · ${bkSize(txt)} · ${st.text}.` + (withImgs ? ` ${plu(st.inlined, "captura va dentro", "capturas van dentro")}${perdidas ? `, ${plu(perdidas, "no se pudo leer", "no se pudieron leer")}. Copia incompleta: reintenta para incluirlas` : ""}.` : st.images ? ` ${plu(st.images, "captura se queda", "capturas se quedan")} en esta cabina.` : "") + firmaNota, !!perdidas);
     } catch (err) { bkSay("Error: " + bkDownloadErr(err), true); $("bkRetry").hidden = false; }
     bkExporting = false; btn.disabled = false; btn.textContent = $("bkRetry").hidden ? "Descargar copia" : "Reintentar";
   });
@@ -18755,7 +18848,12 @@
       const st = bundleStats(b);
       let copiado = false;
       try { await navigator.clipboard.writeText(txt); copiado = true; } catch { copiado = false; }
-      bkSay(`${copiado ? "Copiado al portapapeles" : "Copia el texto del cuadro"} · ${bkSize(txt)} · ${st.text}.`);
+      /* «Ver el texto» produce EXACTAMENTE el mismo fichero que «Descargar
+         copia», firma incluida, así que tiene que decir lo mismo sobre ella.
+         Lo decía sólo el botón de descargar, y quien copia al portapapeles se
+         llevaba un fichero firmado sin saberlo. */
+      bkSay(`${copiado ? "Copiado al portapapeles" : "Copia el texto del cuadro"} · ${bkSize(txt)} · ${st.text}.` + await bkFirmaNota(b));
+      pqcRepinta();
       openEditor({ title: "Copia de Cabina · " + bkName(), fields: [{ key: "j", label: copiado ? "Ya está en el portapapeles. Pégalo donde quieras guardarlo." : "Selecciona todo y cópialo", type: "textarea", w: 6, rows: 14 }], values: { j: txt }, onSave: () => { } });
     } catch (err) {
       bkSay(err && err.code === "backup_source_unavailable"
@@ -18901,6 +18999,12 @@
     /* Los sellos se comprueban AQUÍ, antes de que el paquete llegue a la vista
        previa, para que lo que falte se vea antes de teclear IMPORTAR. */
     b.integridad = bkVerifica(raw, b);
+    /* La firma se comprueba sobre `raw` —el JSON tal como llegó— y no sobre `b`,
+       por lo mismo que el checksum: `bkMap` repara y descarta registros, así que
+       el paquete reconstruido ya no es el fichero que se firmó. Va como PROMESA
+       porque verificar ML-DSA es asíncrono y `bkParse` es síncrono: lo espera
+       `bkConfirmImport`, que es quien pinta la vista previa. */
+    b.firmaPendiente = bkVerificaFirma(raw);
     const st = bundleStats(b);
     if (!st.parts.length && !b.settings) return { err: "La copia está vacía: no trae nada que importar." };
     return { bundle: b, stats: st };
@@ -18942,11 +19046,18 @@
   function demoImportMessage() { return dp("Sal de la demo para importar una copia. Tus registros reales no se modificaron.", "Leave the demo before importing a backup. Your real records were not changed."); }
   function blockDemoImport() { if (!state.demo) return false; bkSay(demoImportMessage(), true); return true; }
   function bkMode() { const r = document.querySelector('input[name="bkmode"]:checked'); return r ? r.value : "replace"; }
-  function bkConfirmImport(txt, nombre) {
+  async function bkConfirmImport(txt, nombre) {
     if (blockDemoImport()) return;
     const r = bkParse(txt);
     if (r.csv) { bkDerivaCsv(bkLimpia(txt), nombre); return; }
     if (r.err) { bkSay(r.err, true); return; }
+    /* Se ESPERA la firma antes de abrir la vista previa, no después: el panel
+       existe para que todo lo que se sabe del archivo esté delante ANTES de
+       teclear IMPORTAR. Una línea que apareciera un segundo más tarde, o
+       después de confirmar, no serviría para decidir. */
+    bkSay("Comprobando la firma…");
+    let firma = { estado: "sin_firma" };
+    try { firma = (await r.bundle.firmaPendiente) || firma; } catch (e) { firma = { estado: "malformada" }; }
     const modo = state.nube ? "merge" : bkMode();
     const cuando = r.bundle.exportedAt ? dmy(String(r.bundle.exportedAt).slice(0, 10)) : "fecha desconocida";
     const inte = r.bundle.integridad || { estado: "sin_sellos" };
@@ -18958,6 +19069,30 @@
           + ((inte.faltan && inte.faltan.length) ? inte.faltan.join("; ") + ". Puede estar truncada: lo que falte NO se importará porque no está en el archivo."
              : "La huella no coincide: o se editó a mano, o se dañó al copiarla.")
           + " Se puede importar igual —es tu única copia y bloquearla sería peor— pero mira el recuento de arriba antes de confirmar.";
+    /* La frase de la firma la redacta el módulo, no esta función: el estado y su
+       texto tienen que salir del mismo sitio o un día dirán cosas distintas. */
+    const pqc = bkPQC();
+    const firmaTxt = pqc ? pqc.explica(firma, idioma() === "en") : "";
+    /* CONFIAR SÓLO SE OFRECE PARA `ajena`, y esto es la decisión de seguridad
+       de todo el panel.
+
+       `ajena` significa: la firma CUADRA y la llave no está en tu lista. El
+       fichero está íntegro y lo único que falta es que una persona diga «esa
+       llave es mía» — que es el caso normal al restaurar en un navegador nuevo,
+       y es un juicio que sólo puede hacer quien conoce sus dispositivos.
+
+       Para `rota` NO se ofrece, nunca: la firma no cuadra, así que confiar en la
+       llave no arreglaría nada y haría creer que sí. Tampoco para `malformada`
+       ni `alg_desconocido`, donde no hay llave comprobada en la que confiar, ni
+       para `no_disponible`, donde no se ha comprobado nada. Una lista de
+       confiables que se puede ampliar sobre una firma que no verifica no es una
+       lista de confiables.
+
+       Es confianza al primer uso, como la de un servidor SSH: se decide sobre
+       una llave que presenta el propio fichero. Eso basta mientras la pantalla
+       no finja otra cosa, y por eso el campo dice «si es tuya» y es OPCIONAL —
+       dejarlo vacío importa igual y no confía en nada. */
+    const puedeConfiar = !!(pqc && firma.estado === "ajena" && firma.pub);
     const aviso = state.nube
       ? "Se escribe encima por id en " + baseDe() + ". No se borra nada que no venga en la copia."
       : modo === "replace"
@@ -18969,17 +19104,40 @@
       title: "Importar copia de Cabina",
       fields: [
         { key: "resumen", label: "Qué trae la copia", type: "textarea", w: 6, rows: 4 },
+        ...(puedeConfiar ? [{ key: "confiar", w: 6, ph: "CONFIAR",
+          label: `Opcional · escribe CONFIAR si la llave ${firma.huella || ""} es tuya` }] : []),
         { key: "ok", label: `Escribe IMPORTAR para confirmar`, w: 6, ph: "IMPORTAR" },
       ],
       /* El estado de los sellos va en su propia línea y en mayúsculas cuando no
          cuadra: dentro de la lista de avisos se lee como un detalle más. */
-      values: { resumen: `Exportada el ${cuando} desde ${r.bundle.source || "una cabina"}.\n${r.stats.text}.\n${r.stats.images ? plu(r.stats.images, "captura", "capturas") + (r.stats.inlined ? `, ${r.stats.inlined} dentro del archivo` : ", ninguna dentro del archivo (se verán rotas)") + "." : "Sin capturas."}\n${sello}\n\n${aviso}` },
+      values: { resumen: `Exportada el ${cuando} desde ${r.bundle.source || "una cabina"}.\n${r.stats.text}.\n${r.stats.images ? plu(r.stats.images, "captura", "capturas") + (r.stats.inlined ? `, ${r.stats.inlined} dentro del archivo` : ", ninguna dentro del archivo (se verán rotas)") + "." : "Sin capturas."}\n${sello}${firmaTxt ? "\n" + firmaTxt : ""}\n\n${aviso}` },
       validate: v => (String(v.ok || "").trim().toUpperCase() === "IMPORTAR" ? null : "Escribe IMPORTAR para confirmar"),
-      onSave: async () => {
-        confirmed = true; bkSay("Importando…");
+      onSave: async v => {
+        confirmed = true;
+        /* La confianza se guarda ANTES de escribir nada, y a propósito: es una
+           decisión sobre la LLAVE, no sobre este fichero. Si la importación
+           falla a mitad, la llave sigue siendo tuya y no hay que volver a
+           decirlo. Que falle el guardado de la confianza NO detiene la
+           importación: lo que el usuario pidió es recuperar sus datos. */
+        /* La frase de la llave viaja hasta el mensaje FINAL en vez de salir
+           sola. La primera versión la enseñaba antes de importar y la tapaba
+           «Importando…» unos cien milisegundos después: un rótulo que nadie
+           llega a leer no ha informado a nadie. La confianza se GUARDA aquí
+           —antes de escribir, porque es una decisión sobre la llave y no sobre
+           este fichero— y lo que se cuenta se cuenta al final. */
+        let notaLlave = "";
+        if (puedeConfiar && String((v && v.confiar) || "").trim().toUpperCase() === "CONFIAR") {
+          const puesta = await pqc.confia(firma.pub, "llave de un respaldo importado", firma.alg).catch(() => false);
+          /* Que no se pueda guardar la confianza NO detiene la importación: lo
+             que la persona pidió es recuperar sus datos. Se dice y se sigue. */
+          notaLlave = puesta
+            ? ` · llave ${firma.huella || ""} añadida a tus confiables`
+            : " · NO se pudo guardar la confianza en la llave";
+        }
+        bkSay("Importando…");
         try {
           const res = await applyBundle(r.bundle, modo);
-          bkSay(`Importado: ${plu(res.escritos, "registro escrito", "registros escritos")}${res.fallos ? `, ${res.fallos} con error` : ""}. Recargando…`);
+          bkSay(`Importado: ${plu(res.escritos, "registro escrito", "registros escritos")}${res.fallos ? `, ${res.fallos} con error` : ""}${notaLlave}. Recargando…`);
           setTimeout(() => location.reload(), 1200);
         } catch (e) { bkSay("No se pudo importar: " + ((e && e.message) || "error desconocido") + ".", true); }
       },
@@ -18987,7 +19145,15 @@
     const summary = document.getElementById('ef_resumen');
     if (summary) { summary.readOnly = true; summary.setAttribute("aria-label", "Contenido y advertencias de la copia"); }
     const warning = document.createElement("p"); warning.className = "settings-alert";
-    warning.textContent = aviso + (inte.estado === "no_cuadra" ? " Atención: la copia está incompleta o alterada; revisa su integridad en el resumen." : ""); warning.id = "bkImportWarning";
+    warning.textContent = aviso
+      + (inte.estado === "no_cuadra" ? " Atención: la copia está incompleta o alterada; revisa su integridad en el resumen." : "")
+      /* Una firma ROTA sube al aviso en rojo; una `ajena` NO. La diferencia no
+         es de grado: «rota» dice que el contenido cambió después de firmarse, y
+         «ajena» sólo dice que la llave no la conoces, lo cual es lo normal al
+         restaurar en un navegador nuevo. Pintar las dos de rojo enseñaría a la
+         persona a ignorar el rojo. */
+      + (firma.estado === "rota" ? " Atención: la firma post-cuántica NO cuadra; el contenido cambió después de firmarse." : "");
+    warning.id = "bkImportWarning";
     $("edFields").prepend(warning);
     const sv = $("edSave"); sv.textContent = "Importar";
     const obs = new MutationObserver(() => { if (!ov.classList.contains("open")) { sv.textContent = "Guardar"; if (!confirmed) bkSay("Importación cancelada. No se modificaron datos."); obs.disconnect(); } });
@@ -19129,8 +19295,221 @@
   }
 
   function bkLastKey() { return "cabina:last-backup:v1:" + (state.nube && nube.ses ? nube.ses.uid : "local"); }
+  /* EL PANEL DE LLAVES. Se construye con nodos y `textContent`, NO con
+     innerHTML: la etiqueta de una llave es texto que entró por un campo y el
+     repositorio ya tiene un arreglo (#154) por haber metido claves e ids en
+     innerHTML sin escapar. Aquí no hay nada que escapar porque no se concatena
+     marcado.
+
+     Va PLEGADO. Quien nunca haya mirado una firma no tiene por qué encontrarse
+     1.952 bytes de criptografía al abrir Ajustes; quien la necesite la tiene a
+     un clic. */
+  let pqcPintando = false;
+  async function renderPQCLlaves() {
+    const zonaPropia = $("pqcPropia"), lista = $("pqcLista");
+    if (!zonaPropia || !lista || pqcPintando) return;
+    pqcPintando = true;
+    try {
+      const pqc = bkPQC();
+      const en = idioma() === "en";
+      lista.textContent = "";
+      /* Se esconde al EMPEZAR cada pintada y sólo lo reaparece el ramo que tiene
+         llave. Si no, olvidar la llave dejaría un botón que copia una llave que
+         ya no está. */
+      const bcOff = $("pqcCopiar");
+      if (bcOff) { bcOff.hidden = true; bcOff.removeAttribute("data-pqc-pub"); }
+      /* El botón de añadir se REHABILITA al empezar cada pintada. Sin esto, una
+         sola pintada sin ML-DSA lo dejaría muerto el resto de la sesión. */
+      const baOn = $("pqcAnadir");
+      if (baOn) baOn.disabled = false;
+      if (!pqc) { zonaPropia.textContent = en ? "The signing module did not load, so backups go out unsigned." : "El módulo de firma no cargó, así que los respaldos salen sin firmar."; return; }
+      /* NO se llama a `identidad()` aquí: crearía una llave sólo por abrir el
+         panel. La llave nace al firmar el primer respaldo, que es cuando hace
+         falta, y hasta entonces el panel dice la verdad: todavía no hay. */
+      let hay = false;
+      try { hay = await pqc.disponible(pqc.ALG); } catch (e) { hay = false; }
+      const confiables = await pqc.confiables().catch(() => []);
+      /* SE IDENTIFICA POR LA LLAVE, NO POR SU NOMBRE. Esto buscaba
+         `etiqueta === "esta cabina"`, y una identidad basada en una cadena
+         miente en cuanto algo escribe esa cadena en otra llave. `miPublica()`
+         lee el registro guardado y NO crea ninguna —que es la razón por la que
+         aquí no se puede llamar a `identidad()`— así que ahora se compara la
+         pública, igual que hace `verifica`. La etiqueta pasa a ser lo que
+         siempre debía haber sido: texto para leer. */
+      const mia = pqc.miPublica ? await pqc.miPublica().catch(() => null) : null;
+      const esMia = k => !!(k && mia && k.pub === mia.pub);
+      const propia = confiables.find(esMia) || (mia ? { pub: mia.pub, alg: mia.alg, etiqueta: "esta cabina" } : null);
+      if (!hay) {
+        zonaPropia.textContent = en
+          ? `This browser has no ${pqc.ALG}, so backups go out unsigned. They are still valid; they just carry no signature.`
+          : `Este navegador no trae ${pqc.ALG}, así que los respaldos salen sin firmar. Son válidos igual, sólo que sin firma.`;
+        /* SIN ML-DSA, añadir una llave de confianza no compra NADA: este
+           navegador no puede comprobar ninguna firma, así que la llave se
+           guardaría y seguiría sin poder decir «es tuyo» de nada. Se desactiva
+           el formulario y se dice por qué, en vez de dejar un botón que parece
+           hacer algo. Ocultarlo diría menos: así se entiende que existe y de
+           qué depende. */
+        const ap = $("pqcAnadirPanel"), av = $("pqcAnadirAviso"), ba = $("pqcAnadir");
+        if (av) av.textContent = en
+          ? `Adding a key here would change nothing: without ${pqc.ALG} this browser cannot check any signature, so no key could ever prove a backup is yours. The form comes back on a browser that has it.`
+          : `Añadir una llave aquí no cambiaría nada: sin ${pqc.ALG} este navegador no puede comprobar ninguna firma, así que ninguna llave podría probar que un respaldo es tuyo. El formulario vuelve en un navegador que lo traiga.`;
+        if (ba) ba.disabled = true;
+        if (ap) ap.open = false;
+      } else if (!propia) {
+        zonaPropia.textContent = en
+          /* NO dice «al exportar tu primer respaldo»: lo decía, y era falso. La
+             migración automática toma un respaldo ANTES de tocar nada, y ese
+             respaldo va firmado como cualquier otro, así que la llave puede
+             nacer en el primer arranque tras actualizar, sin que nadie pulse
+             Exportar. Se dice como es. */
+          ? `No key yet: it is created the first time Cabina writes a backup — the automatic copy it takes before a migration included — signed with ${pqc.ALG}.`
+          : `Todavía no hay llave: se crea la primera vez que Cabina escribe un respaldo —incluida la copia automática que toma antes de una migración—, firmado con ${pqc.ALG}.`;
+      } else {
+        const h = await pqc.huellaDe(propia.pub).catch(() => null);
+        zonaPropia.textContent = en
+          ? `This cabina signs with ${propia.alg || pqc.ALG} ${h || ""}. The private key stays in this browser and cannot be exported — not even by this page.`
+          : `Esta cabina firma con ${propia.alg || pqc.ALG} ${h || ""}. La llave privada se queda en este navegador y no se puede exportar — ni esta página puede.`;
+        /* La PÚBLICA sí se puede dar, y hay que poder darla: es lo que otra
+           cabina necesita para que tus respaldos no le salgan como «de una
+           llave que nunca has visto». El botón sólo aparece cuando hay llave;
+           sin ella no habría nada que copiar y un botón muerto es peor. */
+        const bc = $("pqcCopiar");
+        if (bc) { bc.hidden = false; bc.setAttribute("data-pqc-pub", propia.pub); }
+      }
+      const ajenas = confiables.filter(k => k && !esMia(k));
+      if (!ajenas.length) {
+        const p = document.createElement("p");
+        p.className = "settings-meta";
+        p.textContent = en
+          ? "No other keys trusted. A backup signed elsewhere reads as «a key you have never seen» — which is correct, and you can trust it from the import preview."
+          : "Ninguna otra llave de confianza. Un respaldo firmado en otro sitio se lee como «una llave que nunca has visto» —que es correcto— y puedes confiar en ella desde la vista previa de la importación.";
+        lista.appendChild(p);
+      } else {
+        for (const k of ajenas) {
+          const h = await pqc.huellaDe(k.pub).catch(() => null);
+          const fila = document.createElement("div");
+          fila.className = "setting-row";
+          const txt = document.createElement("span");
+          txt.textContent = `${k.etiqueta} · ${k.alg || "?"} ${h || ""}`;
+          const btn = document.createElement("button");
+          btn.type = "button"; btn.className = "btn ghost";
+          btn.textContent = en ? "Forget" : "Olvidar";
+          /* La pública completa va en un `data-`, no en el texto: es lo que
+             `olvida` necesita y la huella no basta para identificarla. */
+          btn.setAttribute("data-pqc-olvidar", k.pub);
+          fila.appendChild(txt); fila.appendChild(btn);
+          lista.appendChild(fila);
+        }
+      }
+    } catch (e) {
+      zonaPropia.textContent = idioma() === "en" ? "The key panel could not be read." : "No se pudo leer el panel de llaves.";
+    } finally { pqcPintando = false; }
+  }
+  /* Delegado, porque las filas se repintan: un listener por botón se quedaría
+     colgando de nodos que ya no están en el documento. */
+  (function pqcAcciones() {
+    const lista = $("pqcLista"); if (!lista) return;
+    lista.addEventListener("click", async ev => {
+      const btn = ev.target && ev.target.closest ? ev.target.closest("[data-pqc-olvidar]") : null;
+      if (!btn) return;
+      const pub = btn.getAttribute("data-pqc-olvidar");
+      const pqc = bkPQC(); if (!pqc || !pub) return;
+      /* `armed`, la doble pulsación que esta cabina usa para los borrados, para
+         que un roce no quite una confianza. No es irreversible —la llave vuelve
+         confiando otra vez en ella desde la vista previa de cualquier respaldo
+         que firmara— y por eso no se pide escribir nada. */
+      if (typeof armed === "function" && !armed(btn)) return;
+      const ok = await pqc.olvida(pub).catch(() => false);
+      const nota = $("pqcNote");
+      if (nota) nota.textContent = ok
+        ? (idioma() === "en" ? "Key forgotten. Its backups now read as «a key you have never seen»." : "Llave olvidada. Sus respaldos vuelven a leerse como «una llave que nunca has visto».")
+        : (idioma() === "en" ? "The key could not be forgotten." : "No se pudo olvidar la llave.");
+      renderPQCLlaves();
+    });
+    /* Se pinta al DESPLEGAR y no al cargar la página: leer IndexedDB y resumir
+       una llave cuesta, y casi nadie abre esto. */
+    const panel = $("pqcPanel");
+    if (panel) panel.addEventListener("toggle", () => { if (panel.open) renderPQCLlaves(); });
+
+    /* COPIAR LA PÚBLICA. Si el portapapeles no deja —permiso denegado, o un
+       contexto que no lo ofrece— se dice y se deja el texto seleccionable en la
+       nota, en vez de un «copiado» que no pasó. */
+    const bcop = $("pqcCopiar");
+    if (bcop) bcop.addEventListener("click", async () => {
+      const pub = bcop.getAttribute("data-pqc-pub") || "";
+      const nota = $("pqcNote"); const en = idioma() === "en";
+      if (!pub) return;
+      try {
+        await navigator.clipboard.writeText(pub);
+        if (nota) nota.textContent = en
+          ? "Public key copied. Give it to the other cabina together with its fingerprint, so it can check it matches."
+          : "Llave pública copiada. Dásela a la otra cabina junto con su huella, para que pueda comprobar que cuadra.";
+      } catch (e) {
+        if (nota) nota.textContent = en
+          ? "The clipboard refused. The key is in the field below — select it and copy it by hand."
+          : "El portapapeles no dejó. La llave queda en el campo de abajo: selecciónala y cópiala a mano.";
+        const campo = $("pqcPub"); if (campo) campo.value = pub;
+        const ap = $("pqcAnadirPanel"); if (ap) ap.open = true;
+      }
+    });
+
+    /* AÑADIR UNA LLAVE A MANO. Cada negativa dice QUÉ pasa, porque «no se pudo»
+       sobre una pantalla de confianza no le sirve a nadie: o la llave no tiene
+       forma de llave, o ya está, o es la propia, o la lista está llena. */
+    const bad = $("pqcAnadir");
+    if (bad) bad.addEventListener("click", async () => {
+      const pqc = bkPQC(); const nota = $("pqcNote"); const en = idioma() === "en";
+      const di = t => { if (nota) nota.textContent = t; };
+      if (!pqc) return di(en ? "The signing module did not load." : "El módulo de firma no cargó.");
+      const campo = $("pqcPub"), eti = $("pqcEtiqueta");
+      /* Se quita TODO el espacio en blanco, saltos incluidos: una llave pegada
+         desde un correo llega troceada en líneas y rechazarla por eso sería
+         rechazarla por el formato del correo. */
+      const pub = String((campo && campo.value) || "").replace(/\s+/g, "");
+      if (!pub) return di(en ? "Paste the public key first." : "Pega primero la llave pública.");
+      const alg = pqc.algDePub(pub);
+      if (!alg) return di(en
+        ? `That is not an ML-DSA public key: it must be base64 and measure ${pqc.PUB_BYTES[pqc.ALG]} bytes for ${pqc.ALG} (or 1312 / 2592 for the other two levels). Nothing was saved.`
+        : `Eso no es una llave pública ML-DSA: tiene que ser base64 y medir ${pqc.PUB_BYTES[pqc.ALG]} bytes para ${pqc.ALG} (o 1312 / 2592 para los otros dos niveles). No se guardó nada.`);
+      const ya = await pqc.confiables().catch(() => []);
+      const dup = ya.find(k => k && k.pub === pub);
+      if (dup) return di(en
+        ? `Already trusted, as «${dup.etiqueta}». Nothing changed.`
+        : `Ya está en la lista, como «${dup.etiqueta}». No se cambió nada.`);
+      /* La lista llena se dice AQUÍ y también la niega `confia`. Las dos, porque
+         este aviso puede explicar por qué y la función sólo puede negarse. */
+      if (ya.length >= pqc.MAX_CONFIABLES) return di(en
+        ? `The list is full (${pqc.MAX_CONFIABLES}) and no key is dropped to make room — un-trusting one you did not choose to un-trust would be worse. Forget one you no longer use first.`
+        : `La lista está llena (${pqc.MAX_CONFIABLES}) y no se tira ninguna para hacer sitio —dejar de confiar en una que no elegiste quitar sería peor. Olvida antes alguna que ya no uses.`);
+      const nom = String((eti && eti.value) || "").trim();
+      if (!nom) return di(en ? "Give it a name you will recognise later." : "Dale un nombre que vayas a reconocer después.");
+      /* «esta cabina» es la etiqueta con la que el panel y las pruebas
+         identifican la llave PROPIA. Dejársela poner a mano a una llave ajena
+         haría que el panel dijera que esta cabina firma con una llave que no
+         tiene. Se reserva, y se dice por qué. */
+      if (/^esta cabina$|^this cabina$/i.test(nom)) return di(en
+        ? "That name is reserved for this cabina's own key. Use another."
+        : "Ese nombre está reservado para la llave de esta cabina. Usa otro.");
+      const ok = await pqc.confia(pub, nom, alg).catch(() => false);
+      if (!ok) return di(en ? "The key could not be saved." : "No se pudo guardar la llave.");
+      const h = await pqc.huellaDe(pub).catch(() => null);
+      if (campo) campo.value = ""; if (eti) eti.value = "";
+      di(en
+        ? `Trusted: «${nom}» · ${alg} ${h || ""}. Check that fingerprint against the one the other cabina shows. Backups it signs will now read as yours.`
+        : `Confiada: «${nom}» · ${alg} ${h || ""}. Comprueba esa huella contra la que enseña la otra cabina. Los respaldos que firme se leerán ahora como tuyos.`);
+      renderPQCLlaves();
+    });
+  })();
+  /* Repintar el panel SÓLO si está abierto, desde un único sitio. Existe porque
+     firmar el primer respaldo CREA la llave, y un panel abierto que siguiera
+     diciendo «todavía no hay llave» justo después de que naciera estaría
+     mintiendo sobre lo único que tiene que contar. Lo llaman los dos caminos
+     que producen un respaldo —descargarlo y ver su texto—, no sólo uno: los dos
+     firman igual. */
+  function pqcRepinta() { const panel = $("pqcPanel"); if (panel && panel.open) renderPQCLlaves(); }
   function renderBackup() {
     const meta = $("bkMeta"); if (!meta) return;
+    pqcRepinta();
     const parts = [];
     BK_PARTS.forEach(([k, one, many]) => { if (k === "days") return; const n = coll(k).items.length; if (n) parts.push(plu(n, one, many)); });
     let imgs = 0;
