@@ -469,6 +469,49 @@ fila('pages', 'El CDN de GitHub sirve el payload verificado', 'UNKNOWN',
 fila('index.html', 'Las cifras importadas cuadran con la plataforma del bróker', 'UNKNOWN',
   'el control que docs/IMPORTAR.md pone a la fase 1 exige un .csv REAL en test/fixtures/ y la fase 0 sigue sin hacerse; los CSV de mapeador.mjs son sintéticos y prueban el mapeador, no la fidelidad al bróker');
 
+/* ── EL README NO PUEDE PROMETER UNA CIFRA QUE NO MIDE ──────────────────────
+   El bloque «Estado» del README decía 61 suites y 1.866 aserciones cuando ya
+   eran 138 y más de 4.100. No fue una errata: es una cifra que cambia con CADA
+   prueba que alguien escribe, así que mantenerla a mano está condenado desde el
+   primer día. En un repositorio cuya tesis es que un número tiene que medir lo
+   que dice, eso no se arregla corrigiéndolo otra vez — se arregla aquí, donde
+   los números YA están medidos, con el mismo patrón que `pwa.mjs` usa con el
+   casco y `publicado.mjs` con el workflow: la cifra no se escribe dos veces, se
+   compara contra la única que se midió.
+
+   LO QUE ESTA FILA NO CUBRE, dicho para que nadie la dé por completa:
+
+     · las 383 del motor — `correr.mjs` no imprime el contador de aserciones de
+       `quant.test.js`, y volver a ejecutarlo aquí daría dos verdades posibles,
+       que es exactamente lo que la cabecera de este archivo prohíbe;
+     · el propio recuento de filas de la compuerta («51 PASS … de 56») — una
+       fila que se cuenta a sí misma cambia el número que comprueba. Las dos se
+       mueven sólo cuando alguien toca el motor o esta tabla a propósito, no con
+       cada prueba nueva, que es el desfase que esto existe para cerrar. */
+{
+  const readme = leer('README.md');
+  const sus = suite.out.match(/^(\d+)\/(\d+) en verde · (\d+) s$/m);
+  const ase = suite.out.match(/^(\d+) aserciones ejecutadas en (\d+) archivos/m);
+  /* El README escribe los miles con punto («4.153»); se comparan los números,
+     no su tipografía. */
+  const n = x => Number(String(x).replace(/\./g, ''));
+  const dicho = readme && readme.match(/\|\s*suites\s*\|\s*\*\*([\d.]+)\*\*,\s*([\d.]+)\s+aserciones[^|]*?en\s+([\d.]+)\s+archivos/);
+  if (!readme) fila('index.html', 'El README mide lo que dice del tamaño de la suite', 'FAIL', 'no se pudo leer README.md');
+  else if (!dicho) fila('index.html', 'El README mide lo que dice del tamaño de la suite', 'FAIL',
+    'la fila «suites» del bloque Estado no tiene la forma esperada («**N**, M aserciones … en K archivos»); si cambió a propósito, actualiza esta comprobación');
+  else if (!sus || !ase) fila('index.html', 'El README mide lo que dice del tamaño de la suite', 'FAIL',
+    'la suite no imprimió sus totales, así que no hay nada contra lo que comparar');
+  else {
+    const mal = [];
+    if (n(dicho[1]) !== n(sus[2])) mal.push(`suites: el README dice ${dicho[1]} y se ejecutan ${sus[2]}`);
+    if (n(dicho[2]) !== n(ase[1])) mal.push(`aserciones: el README dice ${dicho[2]} y se ejecutan ${ase[1]}`);
+    if (n(dicho[3]) !== n(ase[2])) mal.push(`archivos: el README dice ${dicho[3]} y hay ${ase[2]}`);
+    fila('index.html', 'El README mide lo que dice del tamaño de la suite', mal.length ? 'FAIL' : 'PASS',
+      mal.length ? mal.join(' · ')
+        : `${sus[2]} suites · ${ase[1]} aserciones · ${ase[2]} archivos, y el README dice lo mismo`);
+  }
+}
+
 /* ── LA TABLA ── */
 const C = { PASS: '✅', FAIL: '❌', UNKNOWN: '—' };
 const anchoQ = Math.max(...filas.map(f => f.que.length));

@@ -76,8 +76,8 @@ npm run compuerta    # todas las pruebas + la tabla de la cadena (lo que corre C
 
 | | |
 |---|---|
-| suites | **138**, 4.153 aserciones de navegador y guardianes en 130 archivos + 383 del motor |
-| compuerta | **51 PASS · 0 FAIL · 5 UNKNOWN** de 56 filas (4 fronteras de plataforma —una, que un teléfono real instale la app— y 1 que depende de un CSV real del bróker) |
+| suites | **138**, 4.157 aserciones de navegador y guardianes en 130 archivos + 383 del motor |
+| compuerta | **52 PASS · 0 FAIL · 5 UNKNOWN** de 57 filas (4 fronteras de plataforma —una, que un teléfono real instale la app— y 1 que depende de un CSV real del bróker) |
 | despliegue | GitHub Pages, sólo tras `pruebas` en verde, con comparación byte a byte |
 
 ## Darle Cabina a otra persona
