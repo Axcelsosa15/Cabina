@@ -2620,8 +2620,8 @@ a:hover{color:#a4f2e6}
   letter-spacing:.09em;text-transform:uppercase;color:var(--text);
 }
 .tab:not([data-tab="estudio"]) .panel .body{padding:var(--panel-space);min-width:0}
-.tab:not([data-tab="estudio"]) .tiles{border-radius:var(--r-md);overflow:hidden}
-.tab:not([data-tab="estudio"]) .tile{background:var(--surface-2);padding:var(--s3) var(--s4)}
+.tab .tiles{border-radius:var(--r-md);overflow:hidden}
+.tab .tile{background:var(--surface-2);padding:var(--s3) var(--s4)}
 /* EL TILE SIN DATO, UN ESCALÓN POR DETRÁS. Tenía su propio fondo desde que se
    marcaron los guiones, pero escrito como `.tile.sin-dato` — especificidad
    (0,2,0) — y la línea de aquí arriba es (0,3,0), así que desde que existe esta
@@ -2636,10 +2636,9 @@ a:hover{color:#a4f2e6}
    El :hover que la acompañaba NO se rescata: esta misma capa dejó muerto el
    hover de todos los tiles a propósito — un tile no se pulsa — y devolvérselo
    sólo a los vacíos sería justo al revés. Lo vigila test/vacios.mjs §4. */
-.tab:not([data-tab="estudio"]) .tile.sin-dato{background:var(--surface)}
-.tab:not([data-tab="estudio"]) .tile .k,
-.tab:not([data-tab="estudio"]) .tile .l{color:var(--muted)}
-.tab:not([data-tab="estudio"]) .tile .v{font-variant-numeric:tabular-nums;letter-spacing:-.035em}
+.tab .tile.sin-dato{background:var(--surface)}
+.tab .tile .k,
+.tab .tile .l{color:var(--muted)}
 .tab:not([data-tab="estudio"]) .cards{gap:12px}
 .tab:not([data-tab="estudio"]) .cards .card{
   border:1px solid var(--line);border-radius:var(--r-md);
@@ -4866,10 +4865,12 @@ body.editing .topbar .clock #editToggle.editbtn {
   background: var(--surface);
 }
 .tab .tile {
-  padding: 14px 16px;
+  /* padding y fondo los declara UNA sola vez la capa de primitivas de arriba
+     (--s3/--s4 y --surface-2); aquí estaban duplicados y no pintaban. El fondo
+     --surface-2 es el que permite que .tile.sin-dato retroceda a --surface,
+     que es lo que mide test/vacios.mjs §4. */
   border-right: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
-  background: var(--surface);
   min-height: 76px;
   min-width: 0;
   overflow: visible;
