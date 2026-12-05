@@ -2191,8 +2191,14 @@ tbody tr:last-child td{border-bottom:0}
      al 55 %, y un acento saturado al 55 % sobre fondo oscuro se sigue leyendo como
      activo. Aquí pierde el relleno, que es lo que comunica «se puede pulsar».
      Encontrado mirando la captura, no leyendo el CSS. */
-  .qk .btn:disabled, .qk .btn.primary:disabled {
-    background: var(--surface-2); color: var(--dim); border-color: var(--line); opacity: 1; }
+  #quickOv .qk .btn:disabled {
+    background: var(--surface-2) !important;
+    color: var(--dim) !important;
+    border-color: var(--line) !important;
+    box-shadow: none;
+    filter: none;
+    opacity: .65;
+  }
 
   /* ---------- REGISTRO RÁPIDO · REDISEÑO DE CLARIDAD ---------- */
   #quickOv { background: rgba(3, 6, 12, .78); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); padding: clamp(12px, 3vw, 28px); }

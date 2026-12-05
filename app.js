@@ -9972,8 +9972,9 @@
        motivo para escribir la entrada y el stop en la línea; esconderlo hasta
        que llegue el resultado lo deja justo para cuando ya no sirve de nada. */
     const m = qkMotor(rec);
-    $("qkSave").disabled = $("qkDetalles").disabled = !(!falta.length && !p.ambiguo.length);
-    if (p.vacio) { el.innerHTML = `<span class="na">Escribe el instrumento, la dirección y el resultado. La vista previa aparece aquí antes de guardar nada.</span>`; return; }
+    $("qkSave").disabled = falta.length > 0 || p.ambiguo.length > 0;
+    $("qkDetalles").disabled = !p.vacio && $("qkSave").disabled;
+    if (p.vacio) { el.innerHTML = `<span class="na">Escribe la operación para ver la vista previa o pulsa «Añadir detalles» para usar el formulario completo.</span>`; return; }
     const cta = e.accountId ? acctLabel(e.accountId) : null;
     const usd = m && m.pnlEff !== null && m.pnlEff !== undefined ? m.pnlEff : (p.pnl !== null ? p.pnl : pts.usd);
     const filas = [
@@ -10068,6 +10069,14 @@
   function qkGuarda(abrirDetalles) {
     if (qk.guardando) return;
     const p = qkParse($("qkText").value);
+    if (abrirDetalles && p.vacio) {
+      const seed = {};
+      if (qk.cal) seed.quality = qk.cal;
+      if (qk.tags.length) seed.tags = qk.tags.join(", ");
+      qkCierra();
+      openTrade(null, "futuros", seed, qkLimpiarBorrador);
+      return;
+    }
     const pts = qkPuntosADolares(p);
     if (qkFalta(p, pts).length || p.ambiguo.length) return;
     qk.guardando = true;
@@ -10116,7 +10125,8 @@
     $("qkModoOp").setAttribute("aria-selected", String(m === "op"));
     $("qkModoNota").setAttribute("aria-selected", String(m === "nota"));
     $("qkDetalles").hidden = m !== "op";
-    $("qkSave").disabled = m === "nota" ? !$("qkNota").value.trim() : $("qkSave").disabled;
+    if (m === "op") qkPinta();
+    else $("qkSave").disabled = !$("qkNota").value.trim();
     (m === "op" ? $("qkText") : $("qkNota")).focus();
   }
   function qkAbre() {
@@ -10127,8 +10137,7 @@
     $("qkTags").innerHTML = QK_TAGS.map(t => `<button type="button" class="qkchip" data-tag="${esc(t)}" aria-pressed="${String(qk.tags.includes(t))}">${esc(t)}</button>`).join("");
     $("quickOv").classList.add("open");
     $("quickBtn").setAttribute("aria-expanded", "true");
-    qkModo(qk.draftMode || "op"); qkPinta();
-    if (qk.modo === "nota") $("qkSave").disabled = !$("qkNota").value.trim();
+    qkModo(qk.draftMode || "op");
     const focusTarget = qk.modo === "nota" ? $("qkNota") : $("qkText");
     focusTarget.focus({ preventScroll: true });
   }
