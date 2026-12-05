@@ -74,7 +74,7 @@ let st = await p.evaluate(() => ({ abierto: document.getElementById('quickOv').c
   guardar: document.getElementById('qkSave').disabled, detalles: document.getElementById('qkDetalles').disabled,
   prev: document.getElementById('qkPrev').textContent.trim().slice(0, 80) }));
 ok(st.abierto, 'el panel se abre');
-ok(st.guardar && st.detalles, 'con el campo vacio, Guardar y Añadir detalles estan DESHABILITADOS',
+ok(st.guardar && !st.detalles, 'con el campo vacío se puede abrir el editor completo, pero no guardar',
    `guardar=${st.guardar} detalles=${st.detalles}`);
 ok(/vista previa/i.test(st.prev), 'y la vista previa explica que aparecera antes de guardar', `«${st.prev}»`);
 /* Deshabilitado tiene que VERSE deshabilitado. Se comprueba el pixel, no el
@@ -87,6 +87,25 @@ const pinta = await p.evaluate(() => {
 });
 ok(pinta.fondo !== 'rgb(79, 179, 160)', 'y Guardar deshabilitado PIERDE el relleno de acento',
    `fondo ${pinta.fondo}`);
+
+const nSinLinea = await p.evaluate(() => FUT.trades('RAP').length);
+await p.click('#qkCal [data-cal="C"]');
+await p.click('#qkTags [data-tag="fomo"]');
+await p.click('#qkDetalles');
+await p.locator('#ov.open').waitFor();
+ok(!(await p.locator('#quickOv').isVisible()), 'Añadir detalles sin línea abre el editor completo');
+ok(await p.inputValue('#ef_quality') === 'C' && await p.inputValue('#ef_tags') === 'fomo',
+   'el editor conserva la calidad y las etiquetas elegidas');
+await p.click('#edCancel');
+ok(await p.evaluate(() => FUT.trades('RAP').length) === nSinLinea,
+   'abrir y cancelar el editor no crea una operación');
+await p.click('#quickBtn');
+await p.click('#qkModoNota');
+await p.fill('#qkNota', 'Borrador de nota');
+await p.click('#qkModoOp');
+ok(await p.locator('#qkSave').isDisabled(), 'volver a Operación recalcula si Guardar está disponible');
+await p.click('#qkCancel');
+await p.click('#quickBtn');
 
 /* Cerrar accidentalmente conserva el borrador; Cancelar sí lo descarta. */
 await p.fill('#qkText', 'NQ +185');
@@ -145,7 +164,11 @@ const antes = await p.evaluate(() => ({ n: FUT.trades('RAP').length,
   ddUsado: FUT.calculateDrawdown('RAP').used,
   riesgoUsado: FUT.evaluateRules('RAP').risk.used,
   statsN: FUT.calculateTradeStats('RAP').n }));
-await p.click('#qkSave'); await p.waitForTimeout(1200);
+await p.click('#qkDetalles');
+await p.locator('#ov.open').waitFor();
+ok(await p.inputValue('#ef_instrument') === 'NQ' && await p.inputValue('#ef_pnl') === '185',
+   'Añadir detalles con una línea válida abre la operación con los datos escritos');
+await p.click('#edCancel');
 const guardado = await p.evaluate(() => {
   const t = FUT.trades('RAP').find(x => x.source === 'quick_add') || null;
   return { cerrado: !document.getElementById('quickOv').classList.contains('open'),
