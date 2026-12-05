@@ -1847,6 +1847,34 @@ tbody tr:last-child td{border-bottom:0}
   .facct > header .tools { margin-left: auto; }
   .facct .body { padding:16px 16px; display: grid; gap:16px; }
   .facct.off { opacity: 1; }
+
+  /* Cuentas · tarjetas de ciclo (caja/payouts/«sin dato») + profundidad prop. */
+  .cu-list { min-width: 0; }
+  .cu-cards { display: grid; gap: 12px;
+    grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); }
+  .cu-card { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface);
+    padding: 14px 16px; display: grid; gap: 12px; cursor: pointer;
+    transition: border-color var(--mo), box-shadow var(--mo), transform var(--mo); }
+  .cu-card:hover { border-color: var(--line-strong); box-shadow: 0 6px 18px rgba(0,0,0,.08); }
+  .cu-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .cu-card.burned { border-color: color-mix(in srgb, var(--negative, var(--bad)) 28%, var(--line)); }
+  .cu-card-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .cu-card-head .firm { font-family: var(--font-mono); font-size: 10.5px; font-weight: 700;
+    color: var(--dim); letter-spacing: .08em; text-transform: uppercase; }
+  .cu-card-head .name { font-size: 15px; font-weight: 800; letter-spacing: -0.02em; }
+  .cu-card-prop { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .cu-card-prop .mono { font-size: 11.5px; color: var(--muted); }
+  .cu-card-prop .mono.good { color: var(--good); }
+  .cu-card-prop .mono.warn { color: var(--warn); }
+  .cu-card-prop .mono.bad { color: var(--bad); }
+  .cu-card-prop .mono.dim { color: var(--dim); }
+  .cu-card .cu-card-kpis { margin: 0; }
+  .cu-card-meta { display: flex; flex-wrap: wrap; gap: 6px 14px;
+    font-family: var(--font-mono); font-size: 11.5px; color: var(--muted); }
+  .cu-card-meta b { color: var(--text); font-weight: 600; }
+  /* `.dim` fuera de `table.t` no hereda atenuación; el hueco «sin dato» la necesita. */
+  .cu-card .dim { color: var(--dim); font-weight: 400; }
+  @media (prefers-reduced-motion: reduce) { .cu-card { transition: none; } .cu-card:hover { transform: none; } }
   #jStrip .v { white-space: normal; overflow-wrap: anywhere; font-size: clamp(16px, 1.5vw, 21px); }
   .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(126px, 1fr)); gap:8px; background: transparent; }
   .kpis > div { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-sm); padding:8px 12px; min-width: 0; }
@@ -6409,7 +6437,7 @@ html[data-cabina-visual-theme] .view-prefs-item input{accent-color:var(--accent)
     </section>
     <section class="panel" id="cuTablePanel" data-view-key="cuentas:panel:cada-cuenta-de-la-compra-al-final">
       <header><h2>Cuentas registradas</h2><span class="meta" id="cuTablaMeta"></span></header>
-      <div class="body"><div class="twrap" id="cuTabla"></div><div id="cuTablaNota"></div></div>
+      <div class="body"><div id="cuTabla" class="cu-list"></div><div id="cuTablaNota"></div></div>
     </section>
     <details class="ui-disclosure" id="cuAnalysis"><summary>Revisar cuentas quemadas</summary>
     <section class="panel" data-view-key="cuentas:panel:lo-que-se-repite-entre-tus-quemadas">

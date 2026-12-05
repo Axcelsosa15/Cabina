@@ -12919,10 +12919,11 @@
       <td class="r">${x.fees ? money(x.fees) : "—"}</td><td class="r ${x.payouts ? "pos" : ""}">${x.payouts ? money(x.payouts) : "—"}</td>
       <td class="r ${x.payouts - x.fees > 0 ? "pos" : x.payouts - x.fees < 0 ? "neg" : ""}">${money(x.payouts - x.fees)}</td></tr>`).join("")}</tbody></table>`;
   }
-  /* LA TABLA. Una fila por cuenta: qué costó, cuánto duró, cómo acabó y qué
-     dejó. «Duró» se mide del primer al último día OPERADO, no de la compra a la
-     quema: es lo que se puede medir con lo que hay, y se dice así en la
-     cabecera para que no se lea como otra cosa. */
+  /* LAS TARJETAS. Misma fuente que la tabla vieja (`FUT.ciclos` + reglas prop):
+     caja/payouts/«sin dato» con el lenguaje de Bitácora, y encima el veredicto
+     de Cabina (LISTA/AVISO/…, salud, colchón). No es un clon pixel a pixel ni
+     un segundo motor: cada tarjeta reutiliza `evaluateRules` / `accountHealth`.
+     «Duró» se mide del primer al último día OPERADO, no de la compra a la quema. */
   function renderCuTabla(todas) {
     const ciclos = FUT.ciclos().filter(c => cuf.ver === "todas" || (cuf.ver === "quemadas" ? c.quemada : c.viva));
     $("cuN").textContent = `${ciclos.length} de ${todas.length}`;
@@ -12936,29 +12937,50 @@
        aprender de los errores; la cuenta sana no es la noticia. */
     ciclos.sort((a, b) => (b.quemada ? 1 : 0) - (a.quemada ? 1 : 0) ||
       (b.quema.fecha || b.ultimoDia || "").localeCompare(a.quema.fecha || a.ultimoDia || ""));
-    const fila = c => {
+    const tarjeta = c => {
       const dur = c.diasOperados ? plu(c.diasOperados, "día", "días") : CU_SIN;
-      return `<tr data-cu="${esc(c.id)}">
-        <td class="ui"><b>${esc(c.nombre)}</b>${c.firma ? `<span class="dim"> · ${esc(c.firma)}</span>` : ""}</td>
-        <td><span class="chip ${c.cls}">${esc(c.label)}</span></td>
-        <td class="mono">${c.comprada ? esc(c.comprada) : CU_SIN}</td>
-        <td class="mono">${c.quemada ? (c.quema.apuntada ? esc(c.quema.fecha) : CU_SIN) : ""}</td>
-        <td class="r">${dur}</td>
-        <td class="r">${c.ops || "—"}</td>
-        <td class="r">${c.fees ? money(c.fees) : CU_SIN}</td>
-        <td class="r ${c.payouts ? "pos" : ""}">${c.payouts ? money(c.payouts) : "—"}</td>
-        <td class="r ${c.caja > 0 ? "pos" : c.caja < 0 ? "neg" : ""}">${c.fees || c.payouts ? money(c.caja) : CU_SIN}</td></tr>`;
+      const ev = FUT.evaluateRules(c.id);
+      const a = acctById(c.id);
+      const h = a ? accountHealth(a, ev) : null;
+      const hCls = !h ? "dim" : h.muerta ? "bad" : h.score == null ? "dim" : h.score >= 60 ? "good" : h.score >= 30 ? "warn" : "bad";
+      const saludTxt = !h ? "—" : h.score == null ? "sin medir" : h.score + "%";
+      const colchon = ev && ev.dd && ev.dd.ok ? money(ev.dd.buffer) : null;
+      const cajaCls = c.caja > 0 ? "good" : c.caja < 0 ? "bad" : "dim";
+      /* Fechas reales van en <b>; «sin dato» (CU_SIN) no: `.cu-card-meta b`
+         pinta texto primario y taparía el `.dim` del hueco. */
+      const metaDato = v => v ? `<b>${esc(v)}</b>` : CU_SIN;
+      const meta = [
+        `<span>Comprada ${metaDato(c.comprada)}</span>`,
+        c.quemada ? `<span>Quemada ${metaDato(c.quema.apuntada ? c.quema.fecha : "")}</span>` : "",
+        `<span>Ops <b>${c.ops || "—"}</b></span>`,
+      ].filter(Boolean).join("");
+      return `<article class="cu-card${c.quemada ? " burned" : ""}" data-cu="${esc(c.id)}" tabindex="0" role="link" aria-label="Abrir operaciones de ${esc(c.nombre)}">
+        <header class="cu-card-head">
+          <span class="firm">${c.firma ? esc(c.firma) : "sin firma"}</span>
+          <span class="name">${esc(c.nombre)}</span>
+          <span class="chip ${c.cls}">${esc(c.label)}</span>
+        </header>
+        <div class="cu-card-prop">
+          <span class="chip ${ST_CLS[ev.status] || ""}" title="${esc(ev.reason || ev.why || "")}">${ST_ICON[ev.status] || ""} ${ST_LABEL[ev.status] || esc(ev.status || "—")}</span>
+          <span class="mono ${hCls}">salud ${saludTxt}</span>
+          <span class="mono ${colchon == null ? "dim" : (ev.dd.buffer <= 0 ? "bad" : "")}">colchón ${colchon == null ? "sin dato" : colchon}</span>
+        </div>
+        <div class="kpis cu-card-kpis">
+          ${kpi("Costó", c.fees ? money(c.fees) : "—", c.fees ? "bad" : "dim", c.fees ? "evaluación y resets" : "sin dato")}
+          ${kpi("Cobrado", c.payouts ? money(c.payouts) : "—", c.payouts ? "good" : "dim", c.payouts ? "retiros" : "ningún retiro")}
+          ${kpi("Neto", c.fees || c.payouts ? money(c.caja) : "—", c.fees || c.payouts ? cajaCls : "dim", c.fees || c.payouts ? "cobrado − pagado" : "sin dato")}
+          ${kpi("Operados", c.diasOperados ? String(c.diasOperados) : "—", c.diasOperados ? "" : "dim", c.diasOperados ? dur : "sin dato")}
+        </div>
+        <div class="cu-card-meta">${meta}</div>
+      </article>`;
     };
-    $("cuTabla").innerHTML = `<table class="t"><thead><tr>
-      <th>Cuenta</th><th>Estado</th><th>Comprada</th><th>Quemada</th>
-      <th class="r">operados</th><th class="r">ops</th><th class="r">costó</th><th class="r">cobrado</th><th class="r">neto</th>
-      </tr></thead><tbody>${ciclos.map(fila).join("")}</tbody></table>`;
+    $("cuTabla").innerHTML = `<div class="cu-cards">${ciclos.map(tarjeta).join("")}</div>`;
     const sinFecha = ciclos.filter(c => c.quemada && !c.quema.apuntada).length;
     const sinCompra = ciclos.filter(c => !c.comprada).length;
     const avisos = [];
     if (sinCompra) avisos.push(`${plu(sinCompra, "cuenta no tiene", "cuentas no tienen")} un movimiento de costo apuntado, así que no se sabe cuándo se compró ni qué costó`);
     if (sinFecha) avisos.push(`${plu(sinFecha, "quemada no tiene", "quemadas no tienen")} fecha de quema: se apunta en ⚙ Ajustes de la cuenta`);
-    $("cuTablaNota").innerHTML = (avisos.length ? `<p class="ui-status warn">${avisos.join(". ")}.</p>` : "") + `<details class="ui-disclosure"><summary>Qué cuenta como día operado</summary><p>«Operados» son los días con operaciones registradas, del primero al último; no el tiempo entre compra y quema.</p></details>`;
+    $("cuTablaNota").innerHTML = (avisos.length ? `<p class="ui-status warn">${avisos.join(". ")}.</p>` : "") + `<details class="ui-disclosure"><summary>Qué cuenta como día operado</summary><p>«Operados» son los días con operaciones registradas, del primero al último; no el tiempo entre compra y quema. Clic en una tarjeta abre Operaciones filtrada por esa cuenta.</p></details>`;
   }
   /* EL PATRÓN. Lo único de esta pestaña que enseña algo de verdad, porque es lo
      único que mira varias cuentas a la vez. Cuenta en CUÁNTAS cuentas aparece
@@ -13030,11 +13052,21 @@
       : "";
   }
   $("cuFiltro").addEventListener("change", e => { cuf.ver = e.target.value; renderCuentas(); });
-  /* Clic en una fila: lleva al journal filtrado por esa cuenta. Es la pregunta
-     siguiente, siempre: «¿y qué operé ahí?». */
+  /* Clic (o Enter/Espacio) en una tarjeta: lleva al journal filtrado por esa
+     cuenta. Es la pregunta siguiente, siempre: «¿y qué operé ahí?». */
+  function cuAbreOps(id) {
+    if (!id) return;
+    FUT.setSelectedAccount(id); goTo("futuros", { account: id, view: "diario" });
+  }
   $("cuTabla").addEventListener("click", e => {
-    const tr = e.target.closest("tr[data-cu]"); if (!tr) return;
-    FUT.setSelectedAccount(tr.dataset.cu); goTo("futuros", { account: tr.dataset.cu, view: "diario" });
+    const card = e.target.closest("[data-cu]"); if (!card) return;
+    cuAbreOps(card.dataset.cu);
+  });
+  $("cuTabla").addEventListener("keydown", e => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const card = e.target.closest("[data-cu]"); if (!card) return;
+    e.preventDefault();
+    cuAbreOps(card.dataset.cu);
   });
   if ($("cuVerOps")) $("cuVerOps").addEventListener("click", () => {
     const id = FUT.selectedAccountId() || "";
