@@ -17,7 +17,7 @@ manifest.webmanifest           lo que hace instalable la página
 icon-*.png                     generados del MISMO dibujo que el favicon
 privacidad · terminos · seguridad.html   texto, sin <script>, enlazadas desde el pie
 .well-known/security.txt       dónde reportar un fallo (RFC 9116)
-engine/quant/*.js              los 11 módulos FUENTE del motor
+engine/quant/*.js              los 12 módulos FUENTE del motor
 engine/QuantEngine.bundle.js   generado por `npm run bundle`, se incrusta a mano
 supabase/migrations/           el esquema del proyecto «cabina» (tabla + bucket)
 supabase/pruebas/              pruebas de aislamiento que corren contra el proyecto real
@@ -43,6 +43,9 @@ test/                          pruebas de navegador (Playwright) y guardianes
 | con qué versión se queda el usuario en un conflicto | `abreConflicto` · enseña las dos y no elige | `conflicto` |
 | si un respaldo llegó entero | `bkSellos` al exportar · `bkVerifica` al importar | `integridad` |
 | edge, Sharpe, drawdown, Monte Carlo | `QE.analizarEdge` · `metricasCurva` · `simularCuenta` | `edge`, `radiografia` |
+| **MAE y MFE desde barras OHLC** | `QE.excursionDeBarras` (motor) · los extremos son exactos, y lo que la resolucion de la barra no decide sale con su codigo en `ambiguo` | `quant.test.js` |
+| **si un objetivo en R se habria alcanzado** | `QE.objetivoAlcanzable` (motor) · `null` cuando una misma barra contiene stop y objetivo | `quant.test.js` |
+| **una hora de pared en una zona IANA** | `QE.instanteEnZona` (motor) · se niega en el salto de primavera y avisa en el de otoño | `quant.test.js` |
 | dónde se guarda un dato | `almacen()` con `nubeDb()` o `localDb()` | `guardado`, `primer`, `cuentas` |
 | las imágenes | bucket privado `capturas` o IndexedDB `cabina-capturas` sin cuenta | `capturas`, `capturas-locales`, `supabase/pruebas/capturas.sql` |
 | en qué estado está la sesión y qué transición vale | `CabinaSession` (`session-state.js`, puro) · `sesionAccion` es la única puerta en la app | `sesion-modelo`, `sesion-flujo` |

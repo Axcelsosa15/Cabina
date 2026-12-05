@@ -21,6 +21,7 @@ export * from "./curve.js";
 export * from "./survival.js";
 export * from "./compliance.js";
 export * from "./excursion.js";
+export * from "./bars.js";
 export * from "./portfolio.js";
 
 import { isOk, toNum, roundTo, sym } from "./kernel.js";
@@ -30,6 +31,7 @@ import { analizarEdge } from "./edge.js";
 import { construirCurva, metricasCurva, evaluarConsistencia, DD_TIPOS } from "./curve.js";
 import { simularCuenta, barridoDeRiesgo, simularParametrico, probabilidadDeRacha } from "./survival.js";
 import { analizarExcursion, excursionDeOperacion } from "./excursion.js";
+import { normalizarBarras, ventanaDeBarras, excursionDeBarras, objetivoAlcanzable, instanteEnZona, AMBIGUO, COBERTURA } from "./bars.js";
 import { analizarCartera, irr, cagr } from "./portfolio.js";
 
 /** Default options used by calcularTradeApp */
@@ -239,6 +241,7 @@ export const QuantEngine = {
   /* curva     */ construirCurva, metricasCurva, evaluarConsistencia, DD_TIPOS,
   /* riesgo    */ simularCuenta, barridoDeRiesgo, simularParametrico, probabilidadDeRacha,
   /* excursion */ analizarExcursion, excursionDeOperacion,
+  /* barras    */ normalizarBarras, ventanaDeBarras, excursionDeBarras, objetivoAlcanzable, instanteEnZona, AMBIGUO, COBERTURA,
   /* cartera   */ analizarCartera, irr, cagr,
   /* app       */ calcularTradeApp, rRealApp, rPlanApp, desdeTradeApp,
 };

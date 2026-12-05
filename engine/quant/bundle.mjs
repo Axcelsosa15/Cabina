@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const dir = dirname(fileURLToPath(import.meta.url));
-const ORDEN = ["kernel.js", "contracts.js", "trade.js", "stats.js", "edge.js", "curve.js", "survival.js", "compliance.js", "excursion.js", "portfolio.js", "index.js"];
+const ORDEN = ["kernel.js", "contracts.js", "trade.js", "stats.js", "edge.js", "curve.js", "survival.js", "compliance.js", "excursion.js", "bars.js", "portfolio.js", "index.js"];
 
 const PUBLICOS = [
   "QE_VERSION", "Ok", "Err", "isOk", "addWarn", "unwrapOr", "allOk",
@@ -24,6 +24,8 @@ const PUBLICOS = [
   "margenDePerdida", "topeDeGanancia", "margenDeDrawdown",
   "desdeTradeApp", "calcularTradeApp", "rRealApp", "rPlanApp",
   "excursionDeOperacion", "analizarExcursion",
+  "AMBIGUO", "COBERTURA", "instanteEnZona", "normalizarBarras", "ventanaDeBarras",
+  "excursionDeBarras", "objetivoAlcanzable",
   "analizarCartera", "irr", "vpn", "valorCapitalizado", "cagr", "fechaMs", "aniosEntre",
 ];
 
