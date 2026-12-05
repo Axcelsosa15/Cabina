@@ -195,7 +195,7 @@ svg.lab-bars .bar.neu { fill: var(--dim); }
 .stack { display: grid; gap: 10px; }
 :root:not([data-cabina-theme="dark"]) svg.chart text,
 :root:not([data-cabina-theme="dark"]) .chart text {
-  fill: #16181C !important; color: #16181C !important; -webkit-text-fill-color: #16181C !important;
+  fill: #635f56 !important; color: #635f56 !important; -webkit-text-fill-color: #635f56 !important;
 }
 .topbar .save-state.nosave { color: var(--negative); font-weight: 700; }
 .tab .tile.sin-dato .v { font-weight: 400; }
@@ -3181,51 +3181,54 @@ body.editing .check li > .tools button { min-width: 34px; min-height: 34px; }
 
 /* Cabina · interfaz operativa clara. Presentación solamente. */
 
-/* Tema claro activado sólo cuando se elige el Concepto A.
-   La base oscura de arriba queda disponible sin duplicarla ni taparla. */
+/* Tema claro · paridad Bitácora (papel cálido + Geist).
+   La base oscura y Visual Themes V2 siguen intactas; este bloque sólo pinta light. */
 :root:not([data-cabina-theme="dark"]) {
   color-scheme: light !important;
-  /* Concepto A: semantic, accessible tokens. The existing dark values are
-     legacy fallbacks; these are the effective values of the light experience. */
-  /* Cabina Ledger · Concepto A elevado: pizarra fría, cifras claras, acento sobrio. */
+  /* Bitácora warm light: #FAF8F4 / #16915B / #D6483B + Geist. Control borders
+     keep the AA contract from Concepto A so data-entry stays measurable. */
   --bg: #faf8f4 !important;
   --surface: #ffffff !important;
-  --surface-2: #f7f9fc !important;
-  --surface-3: #eef2f7 !important;
-  --line: #dde3ec !important;
-  --line-strong: #c5cedb !important;
+  --surface-2: #f7f6f2 !important;
+  --surface-3: #fbfaf6 !important;
+  --line: #e7e4dc !important;
+  --line-strong: #dcd7cc !important;
   --text: #16181C !important;
-  --muted: #4a5568 !important;
+  --muted: #635f56 !important;
+  /* --dim / P&L: vecinos AA del verde/coral Bitácora; la marca exacta vive en --bitacora-*. */
   --dim: #5b6779 !important;
-  --accent: #1d4ed8 !important;
-  --accent-ink: #f8fafc !important;
+  --accent: #176f65 !important;
+  --accent-ink: #ffffff !important;
   --positive: #157659 !important;
   --negative: #c93e3b !important;
   --warning: #92400e !important;
-  --info: #1d4ed8 !important;
-  --accent-soft: rgba(29,78,216,.08) !important;
-  --good-soft: rgba(22,101,52,.08) !important;
-  --bad-soft: rgba(180,35,24,.07) !important;
-  --warn-soft: rgba(146,64,14,.08) !important;
-  --info-soft: rgba(29,78,216,.07) !important;
-  --sh-1: 0 1px 2px rgba(18,26,38,.05) !important;
-  --sh-2: 0 8px 24px rgba(18,26,38,.07) !important;
+  --info: #3D6FB0 !important;
+  --accent-soft: rgba(23,111,101,.10) !important;
+  --good-soft: rgba(21,118,89,.08) !important;
+  --bad-soft: rgba(214,72,59,.07) !important;
+  --warn-soft: rgba(184,121,25,.08) !important;
+  --info-soft: rgba(61,111,176,.07) !important;
+  --font-ui: Geist, "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+  --font-display: Geist, "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+  --sh-1: 0 1px 2px rgba(22,24,28,.035) !important;
+  --sh-2: 0 8px 22px -16px rgba(22,24,28,.18) !important;
   --r-sm: 6px !important;
   --r-md: 10px !important;
   --r-lg: 14px !important;
   --ui-glow: transparent !important;
   --ui-panel: #ffffff !important;
-  --ui-panel-raised: #f8fafc !important;
-  --ui-focus: 0 0 0 3px rgba(29,78,216,.16) !important;
+  --ui-panel-raised: #f7f6f2 !important;
+  --ui-focus: 0 0 0 3px rgba(61,111,176,.18) !important;
   --control-bg: #ffffff;
   --control-focus-bg: #ffffff;
   /* Borde de campo AA (3.16:1 sobre blanco), separado del borde decorativo. */
   --control-border: #8492a6;
   --control-hover: #64748b;
-  --control-text: #172334;
+  --control-text: #16181C;
   --control-readonly: #f1f5f9;
   --control-disabled: #eef2f6;
-  --control-placeholder: #5b6779;
+  /* Warm neutral AA on white (≥4.5:1); #777970 Bitácora muted fails placeholder AA. */
+  --control-placeholder: #635f56;
   --control-error: #b42318;
   --control-radius: 8px;
   --control-scheme: light;
@@ -3236,8 +3239,8 @@ html, body {
   background: var(--bg) !important;
   color: var(--text) !important;
 }
-body { color-scheme: light !important; }
-::selection { background: #dbeafe !important; color: #172334 !important; }
+body { color-scheme: light !important; font-family: var(--font-ui) !important; }
+::selection { background: rgba(22,145,91,.20) !important; color: #16181C !important; }
 .topbar, .tabnav#tabnav {
   background: var(--surface) !important;
   color: var(--text) !important;
@@ -3253,16 +3256,20 @@ body { color-scheme: light !important; }
   border-color: transparent !important;
   box-shadow: none !important;
 }
+#tabnav .tabbtn:hover {
+  color: var(--text) !important;
+  background: var(--surface-2) !important;
+}
 #tabnav .tabbtn::before { box-shadow: none !important; }
 @media (min-width: 701px) {
-  #tabnav .tabbtn.active::after { background: var(--accent) !important; }
+  #tabnav .tabbtn.active::after { background: var(--positive) !important; }
 }
 #tabnav .tabbtn.active,
 #tabnav .tabbtn[data-tab="estudio"].active {
-  color: var(--accent) !important;
-  background: var(--accent-soft) !important;
-  border-color: #bfcefa !important;
-  box-shadow: none !important;
+  color: var(--positive) !important;
+  background: var(--surface-2) !important;
+  border-color: var(--line) !important;
+  box-shadow: inset 0 -2px 0 var(--bitacora-green, var(--positive)) !important;
 }
 #tabnav .tabbtn[data-tab="estudio"]::before {
   background: var(--accent) !important;
@@ -3302,8 +3309,8 @@ section.panel, #panelAccts, #panelRules, #panelJournal, #panelLevels,
   box-shadow: var(--sh-1) !important;
 }
 /* Diferencia visual medible entre ausencia de dato y valor disponible. */
-.tab:not([data-tab="estudio"]) .tile:not(.sin-dato) { background: #f8fafc !important; }
-.tab:not([data-tab="estudio"]) .tile.sin-dato { background: #edf1f5 !important; }
+.tab:not([data-tab="estudio"]) .tile:not(.sin-dato) { background: #fbfaf6 !important; }
+.tab:not([data-tab="estudio"]) .tile.sin-dato { background: #f0eee8 !important; }
 .panel > header { border-bottom-color: var(--line) !important; }
 .panel > header h2, .study-panel h3, .study-card h3, .study-dialog-head h3,
 .view-prefs-head h2, .deck-t { color: var(--text) !important; }
@@ -3326,9 +3333,9 @@ section.panel, #panelAccts, #panelRules, #panelJournal, #panelLevels,
   box-shadow: none !important;
 }
 .study-filter[aria-pressed="true"], .study-state:not(.progressing):not(.mastered), .study-kind {
-  color: var(--accent) !important;
-  background: var(--accent-soft) !important;
-  border-color: #bfcefa !important;
+  color: var(--positive) !important;
+  background: var(--good-soft) !important;
+  border-color: color-mix(in srgb, var(--positive) 28%, white) !important;
 }
 .study-state.progressing {
   color: #8a4b08 !important;
@@ -3337,7 +3344,7 @@ section.panel, #panelAccts, #panelRules, #panelJournal, #panelLevels,
 }
 .study-state.mastered {
   color: var(--muted) !important;
-  background: #f1f4f7 !important;
+  background: #f7f6f2 !important;
   border-color: var(--line) !important;
 }
 .study-searchrow:focus-within {
@@ -3350,8 +3357,8 @@ section.panel, #panelAccts, #panelRules, #panelJournal, #panelLevels,
   box-shadow: none !important;
   transform: none !important;
 }
-.study-progress { background: #e4e9ee !important; }
-.study-progress span { background: var(--accent) !important; }
+.study-progress { background: #e7e4dc !important; }
+.study-progress span { background: var(--positive) !important; }
 .study-flash { min-height: 0 !important; }
 .study-flash small, .study-flash-answer { color: var(--accent) !important; }
 .study-card-foot { border-top-color: var(--line) !important; }
@@ -3458,27 +3465,32 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent) !impor
   border-color: var(--accent) !important;
   box-shadow: none !important;
 }
-.btn.danger, .negative, .bad, .loss { color: var(--negative) !important; }
-.positive, .good, .win { color: var(--positive) !important; }
+/* .pos/.neg need !important to beat table td { color: var(--text) !important }.
+   .tsd .e.neg is thesis emotion (warning), not loss — more specific, after .neg. */
+.btn.danger, .negative, .bad, .loss, .neg { color: var(--negative) !important; }
+.positive, .good, .win, .pos { color: var(--positive) !important; }
+.tsd .e.neg { color: var(--warning) !important; }
 #quickBtn { border-radius: 8px !important; }
 table { color: var(--text) !important; }
-table th { color: var(--muted) !important; background: #f1f4f7 !important; }
+table th { color: var(--muted) !important; background: #f7f6f2 !important; }
 table td { color: var(--text) !important; border-color: var(--line) !important; }
-table tr:hover td { background: #f5f8fa !important; }
+table tr:hover td { background: #fbfaf6 !important; }
 svg.chart text, svg.chart text tspan, svg.chart tspan, .chart text,
 .chart text tspan {
-  fill: #536171 !important;
-  color: #536171 !important;
-  -webkit-text-fill-color: #536171 !important;
+  fill: #635f56 !important;
+  color: #635f56 !important;
+  -webkit-text-fill-color: #635f56 !important;
 }
-svg.chart .s1, .chart .s1 { stroke: var(--accent) !important; }
-svg.chart .end, svg.chart .hp, .chart .end, .chart .hp { fill: var(--accent) !important; }
-#panelAccts .acct:hover { background: #f8fafc !important; }
+svg.chart .s1, .chart .s1 { stroke: var(--info) !important; }
+svg.chart .a1, .chart .a1 { fill: var(--info) !important; }
+svg.chart .end, svg.chart .hp, .chart .end, .chart .hp { fill: var(--info) !important; }
+.legend i:not(.d) { border-top-color: var(--info) !important; }
+#panelAccts .acct:hover { background: #fbfaf6 !important; }
 #mobileMoreOv .mobile-more-sheet { background: #ffffff !important; }
 #mobileMoreOv [data-mobile-more-tab].is-active {
-  color: var(--accent) !important;
-  background: var(--accent-soft) !important;
-  border-color: #bfcefa !important;
+  color: var(--positive) !important;
+  background: var(--surface-2) !important;
+  border-color: var(--bitacora-green, var(--positive)) !important;
 }
 .cmd-grp { color: var(--accent) !important; }
 .cmd-it[aria-selected="true"] {

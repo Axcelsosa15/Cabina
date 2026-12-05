@@ -10,6 +10,18 @@ fuente de datos: QuantEngine, `coll()`, Supabase, RLS y `FUT.filtered`.
 - **Pruebas de humo Bitácora**: `test/bitacora-labs.mjs`, `test/bitacora-nav.mjs`, más `orden`, `navegacion-grupos`, `global-task-flow`, `humo`, `layout-operativa`, `idioma`.
 - **Pendiente vs master prompt**: design system Geist completo, Cuentas UI fusionada al detalle Bitácora, eliminación total de duplicados legacy (Historial/Rendimiento como rutas visibles), compuerta CI completa en cada entorno.
 
+## Estado — Apariencia / Geist (CBR-8)
+
+- **Apariencia / Geist (capa clara):** papel `#FAF8F4`, tipografía Geist,
+  superficies `#F7F6F2` / líneas `#E7E4DC`, marca `--bitacora-green` /
+  `--bitacora-red` (`#16915B` `#D6483B`). P&L semántico usa vecinos AA
+  (`#157659` / `#c93e3b`) para no romper contraste en chips. Oscuro V2
+  (midnight/navy/forest) sin cambios. Controles editables conservan el
+  contrato AA de borde (`#8492a6`).
+- **Pendiente vs master prompt:** Cuentas UI fusionada al detalle Bitácora,
+  Strategy Stability Lab polish, limpieza de rutas legacy Historial/Rendimiento,
+  audit pixel a pixel de screens secundarias, compuerta CI completa.
+
 ## Arquitectura resultante
 
 | Contrato | Dueño | Consumidores |
