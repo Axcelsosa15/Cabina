@@ -69,11 +69,28 @@ async function escenario(etqTema, prefs, densidad, ancho) {
   await pg.waitForFunction(() => typeof window.FUT !== 'undefined', null, { timeout: 25000 });
   const acc = {};
   for (const t of TABS) {
-    await pg.click(`[data-tab="${t}"]`).catch(() => {});
-    await pg.waitForFunction(x => {
+    /* La activacion NO se puede tragar. A 390px el bloque movil oculta doce de
+       las dieciseis pestanas en favor del menu «Mas»: el clic falla, y si el
+       fallo se ignora la pestana no se activa, ningun descendiente tiene
+       offsetParent y la primitiva sale con CERO instancias. Medido: a 390px se
+       activaban 4 de 16. Un diff de antes/despues habria dicho «sin
+       diferencias» sobre CSS que nunca se midio -- el peor fallo posible en un
+       instrumento. A 834 y 1366 se activan las 16.
+       Asi que: se intenta el clic, que es la via real del usuario; si no activa,
+       se enruta por hash (`hashchange` -> showTab, app.js:3001), que a 390px
+       activa las doce; y si tampoco, se LANZA. Un escenario que no puede medir
+       una pestana debe fallar a gritos, no callar. */
+    const activa = async () => pg.waitForFunction(x => {
       const el = document.querySelector(`.tab[data-tab="${x}"]`);
       return el && el.classList.contains('active');
-    }, t, { timeout: 12000 }).catch(() => {});
+    }, t, { timeout: 6000 }).then(() => true).catch(() => false);
+    await pg.click(`[data-tab="${t}"]`, { timeout: 3000 }).catch(() => {});
+    let viva = await activa();
+    if (!viva) {
+      await pg.evaluate(x => { location.hash = x; }, t);
+      viva = await activa();
+    }
+    if (!viva) throw new Error(`[${clave}] la pestana «${t}» no se activo ni por clic ni por hash: la medicion seria ciega para ella`);
     await asentado(pg, Object.values(PRIM).map(([s]) => `.tab[data-tab="${t}"] ${s}`).join(', ')).catch(() => {});
     const r = await pg.evaluate(([tab, prim]) => {
       const raiz = document.querySelector(`.tab[data-tab="${tab}"]`);
@@ -81,16 +98,28 @@ async function escenario(etqTema, prefs, densidad, ancho) {
       if (!raiz) return res;
       for (const [nombre, [sel, props]] of Object.entries(prim)) {
         res[nombre] = [];
+        res[nombre + ' ·oculta'] = [];
         let els = [];
         try { els = raiz.querySelectorAll(sel); } catch (_) { continue; }
         for (const el of els) {
-          if (!el.offsetParent) continue;
-          const q = el.getBoundingClientRect();
-          if (!q.width || !q.height) continue;
+          /* SE MIDEN TAMBIÉN LAS OCULTAS, en un cubo aparte. Filtrarlas sin más
+             dejaba la cobertura en una fracción: a 1366px `.tile` tiene 27
+             instancias y sólo 4 visibles — las otras 23 viven en secciones
+             plegadas, y la consolidación del tile se verificó sobre 4 de 27 sin
+             que nadie lo dijera. Una sección plegada se despliega en cuanto el
+             usuario la abre, así que su cascada es tan real como la demás.
+             Van en otro cubo porque `getComputedStyle` de un nodo oculto
+             resuelve lo especificado y no lo usado (una anchura sale `auto`, no
+             en px): mezclarlos inventaría divergencias que no existen. */
+          const oculta = !el.offsetParent;
+          if (!oculta) {
+            const q = el.getBoundingClientRect();
+            if (!q.width || !q.height) continue;
+          }
           const cs = getComputedStyle(el);
           const fila = {};
           for (const p of props) fila[p] = cs.getPropertyValue(p);
-          res[nombre].push(fila);
+          res[oculta ? nombre + ' ·oculta' : nombre].push(fila);
         }
       }
       return res;
@@ -105,6 +134,9 @@ async function escenario(etqTema, prefs, densidad, ancho) {
       }
     }
   }
+  /* Un cubo ·oculta sin instancias no es información: se quita para que el JSON
+     y el recuento de primitivas no se dupliquen con vacíos. */
+  for (const k of Object.keys(acc)) if (!Object.keys(acc[k]).length) delete acc[k];
   out[clave] = acc;
   await ctx.close();
   const divergentes = Object.entries(acc).flatMap(([n, ps]) =>

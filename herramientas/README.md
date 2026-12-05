@@ -20,6 +20,21 @@ Se corre **antes y después** del cambio y se diffean los dos JSON. El diff debe
 estar vacío salvo donde el delta sea intencionado, y entonces se declara en el
 PR. Así se vio que el PR #175 cambiaba 8 valores de 648, ni uno por accidente.
 
+Dos cosas que la hacen válida, y por las que no vale una versión «sencilla»:
+
+- **La activación de la pestaña no se puede tragar.** A 390px el bloque móvil
+  oculta doce de las dieciséis pestañas en favor del menú «Más»: el clic falla,
+  y si el fallo se ignora la pestaña no se activa, ningún descendiente tiene
+  `offsetParent`, y la primitiva sale con **cero** instancias. Medido: se
+  activaban **4 de 16**. Un diff habría dicho «sin diferencias» sobre CSS que
+  nunca se midió. Ahora se intenta el clic (la vía real), si no activa se enruta
+  por hash, y si tampoco **se lanza**.
+- **Las instancias ocultas también se miden**, en un cubo `·oculta` aparte.
+  Filtrarlas dejaba la cobertura en una fracción: `.tile` tiene 27 instancias a
+  1366px y sólo 4 visibles. Van en otro cubo porque `getComputedStyle` de un
+  nodo oculto resuelve lo especificado y no lo usado, y mezclarlos inventaría
+  divergencias.
+
 ```
 node herramientas/medir-estilo.mjs /tmp/antes.json
 # … editar index.html …
@@ -43,8 +58,16 @@ Dos trampas que la sonda ya sortea, y por las que no vale un
   `shorthandEntries`). Descartar los vacíos sin más la dejaría ciega a los
   atajos, que es como está escrito casi todo el fondo de este fichero.
 
+- Y había un tercer caso: sólo miraba `matchedCSSRules`, nunca `m.inlineStyle`.
+  En un nodo con `style="..."` el ganador contradecía al computado. Pasa de
+  verdad aquí: `#panelCabCal > .body` lleva `style="padding:12px"`
+  (`index.html:5964`) y la sonda atribuía su padding a una regla de hoja. Ahora
+  hay cuatro niveles — hoja normal, **en línea** normal, hoja `!important`, en
+  línea `!important` — y el ganador sale del nivel más alto.
+
 Si el ganador que imprime no explica el valor computado, **la sonda está mal, no
-el navegador**: arréglala antes de seguir.
+el navegador**: arréglala antes de seguir. Las tres veces que ha fallado han sido
+de esta misma familia: callar en vez de fallar.
 
 ```
 node herramientas/quien-gana.mjs ".tile .v" "font-size,letter-spacing" 1366 cabina
@@ -60,8 +83,20 @@ Estudio tiene cero instancias de `.tile`, `.panel`, `.empty` y `.toolbar`, porqu
 usa `.study-*` en exclusiva — y que `.cards .card` no se podía medir hasta
 sembrar un playbook y una idea en `test/semilla.json`.
 
-**Cero instancias no significa «regla muerta».** Puede significar que la semilla
-no tiene ese dato. Confundir las dos cosas lleva a borrar CSS que sí pinta.
+**Cero instancias no significa «regla muerta».** Hay dos causas distintas de un
+cero falso, y las dos llevan a borrar CSS que sí pinta:
+
+1. la semilla no tiene ese dato (lo de `.cards .card`);
+2. **el contenido se renderiza sólo con su pestaña activa.** Correlaciones e
+   Insights no pueblan su contenido mientras Cabina está activa
+   (`app.js:16941`, `20782`). Por eso la herramienta visita y asienta **las 16
+   pestañas** antes de contar, enrutando por hash, y lanza si una no activa.
+   Escaneando el documento una vez desde la pestaña inicial daban 0; visitándolas
+   dan 3 y 1 paneles.
+
+Separa además **total** de **visibles**, porque `medir-estilo.mjs` sólo computa
+las visibles en su cubo principal, y saber la diferencia es saber qué parte de
+una primitiva queda sin verificar.
 
 ```
 node herramientas/donde-viven.mjs ".cards .card,.empty"
