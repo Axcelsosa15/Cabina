@@ -3339,16 +3339,58 @@
   const canvasCols = () => cabCanvasMedia.matches ? 4 : 12;
   const canvasOverlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
   function validCanvas(items) {
-    if (!Array.isArray(items) || items.length !== cabLayoutPanels.size) return false;
+    /* Un panel NUEVO en una actualización no puede tumbar lo guardado: basta
+       con que cada ítem sea un panel conocido, sin solapes. Los paneles
+       retirados se filtran; los que faltan se colocan debajo al aplicar. */
+    if (!Array.isArray(items) || !items.length) return false;
     const ids = new Set();
+    const known = [];
     for (const item of items) {
-      if (!item || typeof item !== "object" || !cabLayoutPanels.has(item.id) || ids.has(item.id) ||
+      if (!item || typeof item !== "object" || !cabLayoutPanels.has(item.id)) continue;
+      if (ids.has(item.id) ||
           !["x", "y", "w", "h"].every(k => Number.isInteger(item[k])) ||
           item.x < 0 || item.y < 0 || item.y > 500 || item.w < (cabCanvasMedia.matches ? 4 : 3) ||
           item.x + item.w > canvasCols() || item.h < 4 || item.h > 200) return false;
       ids.add(item.id);
+      known.push(item);
     }
-    return items.every((item, i) => items.slice(i + 1).every(other => !canvasOverlap(item, other)));
+    if (!known.length) return false;
+    return known.every((item, i) => known.slice(i + 1).every(other => !canvasOverlap(item, other)));
+  }
+  function normalizeCanvas(items) {
+    /* Máximo de `y` que acepta validCanvas. Un panel guardado cerca del tope
+       no puede hacer que el panel nuevo salga a y>500 y deje el borrador
+       inválido (el editor entonces rechazaría cualquier cambio). */
+    const MAX_Y = 500;
+    const kept = [];
+    const seen = new Set();
+    for (const item of items || []) {
+      if (!item || !cabLayoutPanels.has(item.id) || seen.has(item.id)) continue;
+      seen.add(item.id);
+      kept.push({ id: item.id, hidden: !!item.hidden, x: item.x, y: item.y, w: item.w, h: item.h });
+    }
+    let fondo = kept.reduce((max, item) => Math.max(max, item.y + item.h), 0);
+    const minW = cabCanvasMedia.matches ? 4 : 3;
+    const cols = canvasCols();
+    const libre = cand => !kept.some(other => canvasOverlap(cand, other));
+    for (const [id] of cabLayoutPanels) {
+      if (seen.has(id)) continue;
+      const neu = { id, hidden: false, x: 0, y: Math.min(fondo, MAX_Y), w: Math.max(minW, cols), h: 8 };
+      let ok = false;
+      for (let y = neu.y; y <= MAX_Y; y++) { neu.y = y; if (libre(neu)) { ok = true; break; } }
+      if (!ok) for (let y = 0; y <= MAX_Y; y++) { neu.y = y; if (libre(neu)) { ok = true; break; } }
+      if (!ok) {
+        /* Lienzo saturado dentro del tope: lo recuperamos oculto en la última
+           fila válida, reduciendo alto hasta que no solape. Si aún solapa, se
+           omite — mejor que devolver un layout que validCanvas rechace. */
+        neu.y = MAX_Y; neu.hidden = true;
+        while (neu.h >= 4 && !libre(neu)) neu.h--;
+        if (!libre(neu)) continue;
+      }
+      kept.push(neu);
+      fondo = Math.max(fondo, neu.y + neu.h);
+    }
+    return kept;
   }
   function captureCanvas() {
     const bounds = cabCanvas.getBoundingClientRect(), step = (bounds.width + 12) / canvasCols();
@@ -3417,7 +3459,7 @@
     const items = cabCanvasDraft || saved;
     const valid = validCanvas(items);
     if (cabLayoutEditor) cabLayoutEditor.hidden = valid;
-    if (valid) { paintCanvas(items); return true; }
+    if (valid) { paintCanvas(normalizeCanvas(items)); return true; }
     if (cabCanvasApplied) clearCanvas();
     return false;
   }
@@ -3433,7 +3475,7 @@
     if (!$("cabCanvasTools")) return;
     openCabOpsFold();
     const saved = readViewPrefs().pages.cabina?.canvas?.[canvasDevice()];
-    cabCanvasDraft = validCanvas(saved) ? structuredClone(saved) : captureCanvas();
+    cabCanvasDraft = validCanvas(saved) ? normalizeCanvas(saved) : captureCanvas();
     /* Lo guardado NO lleva visibilidad: la lleva prefs.hidden.cabina. Se siembra
        el borrador desde ahí para que la casilla arranque diciendo la verdad. */
     const yaOcultos = panelOcultos();
@@ -5786,7 +5828,7 @@
     transicion_no_permitida: "Esa acción no está disponible en este estado.", cargando: "Los datos todavía están cargando.",
     falta_ventana: "Falta la ventana operativa.", sin_sesion_abierta: "No hay una sesión abierta.",
   };
-  const sesUi = { form: "", borr: {}, error: "", aviso: "", sig: "" };
+  const sesUi = { form: "", borr: {}, error: "", aviso: "", sig: "", opsFoldEstado: "" };
   const fmtFechaOp = new Intl.DateTimeFormat("es-ES", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short", year: "numeric" });
   function sesFecha(iso) { const d = new Date(String(iso) + "T12:00:00Z"); return Number.isFinite(d.getTime()) ? fmtFechaOp.format(d) : String(iso || "—"); }
   function sesHora(at) { const n = Number(at); return n > 0 && Number.isFinite(n) ? fmtHM.format(new Date(n)) + " ET" : "hora desconocida"; }
@@ -6060,10 +6102,41 @@
     /* Diseño estable con la sesión abierta: el editor de distribución espera. */
     const abierta = CS.ABIERTAS.includes(s.estado);
     ["cabCanvasEdit", "cabLayoutAdd", "cabLayoutReset"].forEach(id => { const b = $(id); if (b) { b.disabled = abierta; b.title = abierta ? "La distribución se edita con la sesión cerrada o en preparación" : ""; } });
+    syncCabOpsFold(s.estado);
     if (foco && $(foco)) { try { $(foco).focus(); } catch (e) { } }
     else if (sesUi.enfocar && $(sesUi.enfocar)) { try { $(sesUi.enfocar).focus(); } catch (e) { } }
     sesUi.enfocar = "";
   }
+  /* D · área principal. Los paneles de preparación/registro viven dentro de
+     #cabOpsFold (cerrado por defecto en el HTML «dashboard primero»). Al entrar
+     en un estado que exige trabajar ahí, se abre; si el usuario lo cierra a
+     mano en ese estado, no se vuelve a forzar hasta el siguiente cambio. */
+  function syncCabOpsFold(estado) {
+    const fold = $("cabOpsFold"); if (!fold) return;
+    const sum = fold.querySelector(":scope > summary");
+    const labels = {
+      preparacion: "Preparación · checklist, plan y cuentas",
+      activa: "Registro de la sesión",
+      pausa: "Sesión en pausa · registro y corrección",
+      limite: "Límite alcanzado · registro y cierre",
+      cerrada: "Revisión · cuentas, historial y pre-sesión",
+    };
+    if (sum) sum.textContent = labels[estado] || labels.cerrada;
+    const necesita = estado === "preparacion" || CS.ABIERTAS.includes(estado);
+    if (necesita && sesUi.opsFoldEstado !== estado) {
+      fold.open = true;
+      sesUi.opsFoldEstado = estado;
+    } else if (!necesita) sesUi.opsFoldEstado = estado;
+  }
+  (() => {
+    const fold = $("cabOpsFold");
+    if (!fold) return;
+    fold.addEventListener("toggle", () => {
+      if (!fold.open && CS) {
+        try { sesUi.opsFoldEstado = CS.leer(state.day).estado; } catch (e) { }
+      }
+    });
+  })();
   function sesAbreForm(f) { sesUi.form = f; sesUi.borr = {}; sesUi.error = ""; sesUi.aviso = ""; sesUi.enfocar = { pausar: "sesPausaMotivo", reabrir: "sesReabrirMotivo", levantar: "sesLevantarMotivo", cerrar: "sesFormOk", ajustar: "sesAjCampo" }[f] || ""; renderSesion(); }
   function sesCierraForm(aviso, foco) { sesUi.form = ""; sesUi.borr = {}; sesUi.error = ""; sesUi.aviso = aviso || ""; sesUi.enfocar = foco || ""; renderSesion(); const a = $("sesAcciones"); if (!foco && a) { const b = a.querySelector("button:not([disabled])"); if (b) b.focus(); } }
   function sesIrA(id, focoId) {

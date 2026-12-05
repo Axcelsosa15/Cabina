@@ -439,6 +439,7 @@ dice('humo', 'suite', 'Smoke test de producción: el payload de Pages sobre HTTP
   dice('cola-timeout', 'suite', 'Una respuesta perdida tras escribir no duplica ni se convierte en conflicto contra uno mismo; la de otro dispositivo sí', 'persistencia');
   dice('respaldo-sesion', 'suite', 'Un respaldo restaurado en un navegador vacío devuelve la sesión, las operaciones y las reglas idénticas', 'persistencia');
   dice('layout-datos', 'suite', 'La distribución es presentación: guardarla, cancelarla o restablecerla no toca datos, y rota no tumba el arranque', 'sesión');
+  dice('adjunto-fallo', 'suite', 'Si falla la subida de una captura, la operación se conserva y el reintento es seguro', 'persistencia');
   dice('diagnostico', 'suite', 'El diagnóstico dice guardado, pendientes y último error, y se exporta sin datos del diario', 'instalación');
 }
 
