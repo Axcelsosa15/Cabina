@@ -6031,7 +6031,8 @@
     const resumen = `<dl class="sesbar-res" id="sesResumen">
       <div><dt>P&amp;L neto registrado</dt><dd id="sesPnl">${r.cerradas ? (r.pnl > 0 ? "+" : "") + money(r.pnl) : "—"}${r.sinFee ? ` <small>${plu(r.sinFee, "operación", "operaciones")} sin comisión anotada</small>` : ""}</dd></div>
       <div><dt>Operaciones</dt><dd id="sesOps">${r.n}${r.abiertas ? ` <small>${plu(r.abiertas, "abierta", "abiertas")}</small>` : ""}</dd></div>${margen}
-      <div><dt>Desglose</dt><dd><button type="button" class="btn sm ghost" data-ses-act="desglose">Ver operaciones del día</button></dd></div></dl>`;
+      </dl>
+      <div class="sesbar-breakdown"><button type="button" class="btn sm ghost" data-ses-act="desglose">Ver operaciones del día</button></div>`;
 
     /* preparación: setups del plan y propuestas de la sesión anterior */
     let prep = "";
