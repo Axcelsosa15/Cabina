@@ -57,8 +57,8 @@ const out = {};
 /* Un escenario = tema × densidad × ancho. Para cada uno, el conjunto de
    valores DISTINTOS que toma cada propiedad de cada primitiva, con cuántas
    instancias lo toman. Si una propiedad tiene dos valores, hay dos sistemas. */
-async function escenario(etqTema, prefs, densidad, ancho) {
-  const clave = `${etqTema}·${densidad}·${ancho}`;
+async function escenario(etqTema, prefs, densidad, ancho, claveDada) {
+  const clave = claveDada || `${etqTema}·${densidad}·${ancho}`;
   const ctx = await b.newContext({ viewport: { width: ancho, height: 900 } });
   const pg = await ctx.newPage();
   await pg.addInitScript(([p, d, s]) => {
@@ -153,7 +153,29 @@ for (const [etq, prefs] of TEMAS) {
 }
 /* Densidad: un solo ancho y tema basta para ver si el ajuste MUEVE algo. */
 for (const d of DENSIDADES) {
-  resumen.push([`oscuro·${d}·1366`, await escenario('oscuro', TEMAS[0][1], d, 1366)]);
+  resumen.push([`oscuro·${d}·1366·dens`, await escenario('oscuro', TEMAS[0][1], d, 1366, `oscuro·${d}·1366·dens`)]);
+}
+
+/* CONTROL DE DETERMINISMO, GRATIS. `oscuro·balanced·1366` se mide dos veces en
+   cada invocación: una en el bucle de anchos y otra aquí, con la densidad por
+   defecto. Antes las dos compartían clave y la segunda sobrescribía a la
+   primera en silencio — de ahí que el resumen dijera nueve escenarios y el JSON
+   tuviera ocho. Con claves distintas, esa repetición es un control: si las dos
+   pasadas de la MISMA configuración no coinciden, el instrumento no es
+   reproducible y ningún diff de antes/después prueba nada. Se dice aquí, en
+   cada corrida, en lugar de descubrirlo persiguiendo un delta fantasma. */
+{
+  const x = out['oscuro·balanced·1366'], y = out['oscuro·balanced·1366·dens'];
+  const difs = [];
+  if (x && y) {
+    for (const k of new Set([...Object.keys(x), ...Object.keys(y)])) {
+      const px = x[k] || {}, py = y[k] || {};
+      for (const p of new Set([...Object.keys(px), ...Object.keys(py)])) {
+        if (JSON.stringify(px[p] || null) !== JSON.stringify(py[p] || null)) difs.push(`${k}·${p}`);
+      }
+    }
+  }
+  console.log(`\nDETERMINISMO (dos pasadas de oscuro·balanced·1366): ${difs.length ? `❌ ${difs.length} difieren -> ${difs.slice(0, 12).join(', ')}${difs.length > 12 ? ' …' : ''}` : '✅ idénticas'}`);
 }
 
 await b.close();
