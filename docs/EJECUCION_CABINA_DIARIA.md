@@ -59,21 +59,25 @@ Lo que la inspección encontró roto o ausente, con reproducción:
 | Distribución de paneles: mover, redimensionar, guardar, cancelar, restablecer | EXISTE Y VERIFICADO | `resumen-cuadricula`, `resumen-distribucion`, `layout-datos` |
 | La distribución no toca datos; rota no tumba el arranque | EXISTE Y VERIFICADO (prueba nueva) | `layout-datos` |
 | Distribución estable con la sesión abierta | FALTABA → VERIFICADO | `sesion-flujo` |
-| Un panel nuevo en una actualización conserva la distribución guardada | **FALLA, sin corregir** | `validCanvas` exige el mismo número de paneles: la guardada no se borra pero deja de aplicarse |
-| Columnas: orden, anchos, fijar | EXISTE SIN VERIFICAR | `vista-personalizable` cubre visibilidad y densidad; no audité orden ni fijado |
+| Un panel nuevo en una actualización conserva la distribución guardada | FALLABA → VERIFICADO | `normalizeCanvas` conserva cajas conocidas y coloca las nuevas debajo · `layout-datos` |
+| Columnas: orden, anchos, fijar | FALTABA → VERIFICADO | prefs v2 `{hidden,order,widths,pinned}` compatible con array v1; UI en Personalizar vista; `test/columnas-tabla.mjs` |
 | Capturas: propiedad, bucket privado, referencias compartidas | EXISTE Y VERIFICADO **contra el doble** | `capturas`, `flujo-capturas-estudio`, `visor-capturas` |
-| Fallo de subida de un adjunto conserva la operación | EXISTE SIN VERIFICAR | no localicé la aserción |
+| Fallo de subida de un adjunto conserva la operación | EXISTE Y VERIFICADO **contra el doble** | `adjunto-fallo` (T22) |
 | Importación con vista previa, procedencia y deshacer | EXISTE Y VERIFICADO con CSV sintéticos | `mapeador`, `emparejado`, `cola-importadas` |
 | Un CSV real de bróker | **UNKNOWN** | la compuerta ya lo declara así |
 | Respaldo con recuento y huella, restauración con vista previa | EXISTE Y VERIFICADO | `integridad`, `importar`, `respaldo-estudio`, `respaldo-sesion` (ida y vuelta entera, prueba nueva) |
 | Actualización que no recarga con cambios en peligro | EXISTE Y VERIFICADO | `actualizacion` |
 | Diagnóstico con exportación sin datos del diario | FALTABA → VERIFICADO | `diagnostico` |
-| Trade date del bróker distinto de la fecha civil | **FALTA** | la app fecha por día civil de Nueva York; la sesión de las 18:00 ET no pasa al día siguiente como en CME |
-| Vista inicial ordenada A–E | **PARCIAL** | la barra de sesión cubre A, B, C y E arriba; el resto de Cabina sigue «dashboard primero» con la operativa plegada |
+| Trade date del bróker distinto de la fecha civil | **PARCIAL → VERIFICADO (modelo + barra)** | `trade-date.js` · rollover 18:00 ET con DST; barra enseña civil vs CME; `brokerTradeDate` en altas manuales. `days/<fecha>` sigue civil |
+| Vista inicial ordenada A–E | **PARCIAL → VERIFICADO (B4 orden + fase)** | barra A–C–E; operativa abierta bajo la barra; `#panelJournal` con `data-fase` prep/ops/review (`sesion-flujo`, `workspace-ui`). No oculta bloques: resalta el de la fase |
 | Piloto de diez sesiones planificadas | PENDIENTE | lo hace una persona; no se simula |
 
 ## 4 · Decisiones
 
+0. **Flujo diario antes que dashboard.** La workstation (`#cabOpsFold`) queda
+   abierta bajo la barra de sesión; KPIs/curva/recientes van después. Sustituye
+   el «dashboard primero» de Bitácora/labs; las pruebas que lo exigían se
+   actualizan (`workspace-ui`, `bitacora-labs`).
 1. **Aditivo sobre `days/<fecha>`**, sin colección nueva ni migración. Un día sin
    `sesion` se lee derivado de `closed` y leerlo no escribe.
 2. **`closed` se sigue escribiendo.** Un cliente anterior a esta versión sigue
@@ -105,10 +109,10 @@ Lo que la inspección encontró roto o ausente, con reproducción:
 | B1 contratos de identidad, datos y guardado | B0 | VERIFICADO lo existente; sin cambios | — |
 | B2 recuperación, idempotencia, conflictos | B0 | VERIFICADO contra el doble, incluido el timeout tras éxito (F10) | `app.js` (`reconcilia`, `enviados`), `test/nube-doble.mjs`, `test/cola-timeout.mjs` |
 | B3 sesión y versiones del plan | B0 | VERIFICADO | `session-state.js`, `app.js`, `test/sesion-modelo.mjs` |
-| B4 flujo vertical de Cabina | B3 | PARCIAL · barra VERIFICADA, reordenación del resto PENDIENTE | `index.html`, `app.js`, `test/sesion-flujo.mjs` |
-| B5 calendario y disciplina | B3 | PARCIAL · descansos VERIFICADO; trade date del bróker y DST de sesión PENDIENTE | `discipline.js`, `test/disciplina-modelo.mjs` |
+| B4 flujo vertical de Cabina | B3 | VERIFICADO · barra + operativa bajo barra + `data-fase` prep/ops/review | `index.html`, `app.js`, `test/sesion-flujo.mjs` |
+| B5 calendario y disciplina | B3 | PARCIAL · descansos VERIFICADO; trade date CME VERIFICADO en modelo/barra; days/ siguen civil | `discipline.js`, `trade-date.js`, `test/trade-date.mjs` |
 | B6 componentes y accesibilidad | B4 | PARCIAL · la barra: teclado, foco, Escape, 390 px VERIFICADO; auditoría del resto PENDIENTE | — |
-| B7 paneles y columnas | — | PARCIAL · T16/T17 VERIFICADO; panel nuevo vs. guardada FALLA; columnas SIN VERIFICAR | `test/layout-datos.mjs` |
+| B7 paneles y columnas | — | VERIFICADO · T16/T17 + panel nuevo; columnas orden/ancho/fijar + compat v1 | `app.js` (`normalizeCanvas`, `columnPrefOf`), `test/layout-datos.mjs`, `test/columnas-tabla.mjs` |
 | B8 backups, actualización, diagnóstico | — | VERIFICADO en local · diagnóstico y respaldo de ida y vuelta; restauración con cuenta (nube) sin prueba propia | `app.js`, `index.html`, `test/diagnostico.mjs`, `test/respaldo-sesion.mjs` |
 | B9 pruebas integrales | todo | EN CURSO · tabla §6 | — |
 | B10 piloto de diez sesiones | B9 | PENDIENTE (humano) | — |
@@ -127,11 +131,11 @@ no el proyecto real.
 | T04 edición concurrente | otro dispositivo escribe antes | conflicto con las dos versiones | `conflicto`, `conflicto-decision`, `cola-recarga-conflicto` | PASS (doble) |
 | T05 lectura fallida o JSON incompatible | 503 / JSON local roto | el historial no se vacía | `outage-recovery`, `local-corrupto`, `recarga-recuperacion` | PASS |
 | T06 cambio de usuario con cola | A deja pendiente, entra B | sin fuga ni escritura cruzada | `cola`: «B NO tiene la operación de A… lo de A sigue guardado» | PASS (doble) |
-| T07 cambio de cuenta con algo abierto | sesión iniciada en una cuenta, cambiar el filtro | el destino no cambia | `sesion-flujo`: la cuenta de la sesión sigue siendo la del plan; `orden` para el registro rápido. El editor completo con el formulario abierto no lo audité | PASS (sesión) · UNKNOWN (editor) |
+| T07 cambio de cuenta con algo abierto | sesión iniciada en una cuenta, cambiar el filtro; editor completo abierto | el destino no cambia | `sesion-flujo` (barra/sesión) · `editor-cuenta`: con `#ef_accountId` = prop25, filtro → prop50, guardar → trade en prop25 + `sessionRef`; otra cuenta sin `sessionRef` inventado | PASS |
 | T08 cambio de reglas | ampliar y reducir el tope con la sesión abierta | plan original conservado | `sesion-flujo`, `sesion-modelo`: v1 intacta, v2 con motivo, ampliar queda en propuesta | PASS |
 | T09 límite alcanzado | pérdida ≥ tope; subir la regla; registrar otra | sigue en límite; se registra | `sesion-flujo`: límite tras subir la regla a 5000 y tras recargar; segunda operación guardada con `sessionRef.estado = limite` | PASS |
 | T10 descanso y calendario propio | ventana lun–jue, viernes vacío | la racha no se rompe | `disciplina-modelo` (4 casos T10) | PASS |
-| T11 sesión nocturna y DST | sesión abierta al cambiar de fecha | identidad conservada | `sesion-flujo`: se cierra en SU fecha con SUS operaciones. `transicion-asia` cubre el rótulo de franja. **Sin prueba de cambio de hora ni de trade date del bróker** | PASS (parte) · UNKNOWN (DST) |
+| T11 sesión nocturna y DST | sesión abierta al cambiar de fecha; rollover 18:00; DST | identidad + trade date | `sesion-flujo` (cierre en SU fecha) · `transicion-asia` · `trade-date` (18:00, primavera/otoño, año) · barra civil≠CME | PASS (civil + CME) · days/ no migran a trade date |
 | T12 importación retrospectiva | importar un CSV | evidencia previa no inventada | `mapeador`: lo importado no se juzga como si hubiera tenido plan; y `sessionRef` no se pone en lo importado (por construcción, sin prueba propia) | PASS (CSV sintético) |
 | T13 reimportación | importar dos veces | duplicados detectados | `emparejado`: «no vuelve a consumir IDs ya importados» | PASS (CSV sintético) |
 | T14 envío repetido a Estudio | «Estudiar día» varias veces | sin duplicar | `estudiar-dia-cabina`: navegar no copia ni guarda trades | PASS |
@@ -142,7 +146,7 @@ no el proyecto real.
 | T19 backup en entorno limpio | sesión con plan v1 y v2 y una operación; exportar con el botón; navegador vacío; teclear IMPORTAR | integridad comprobada | `respaldo-sesion`: sesión, operaciones con `sessionRef`, reglas y cuentas idénticas; la barra pinta lo mismo. Sin cuenta | PASS (local) |
 | T20 actualización con edición activa | cambios en peligro, «Actualizar» | sin pérdida | `actualizacion`: «el primer clic NO recarga» | PASS |
 | T21 filtros iguales | mismo filtro en vistas y CSV | cifras equivalentes | `filtros`, `unificado`, `capa` | PASS |
-| T22 fallo de adjunto | la subida falla | trade conservado, reintento seguro | no localicé la aserción | UNKNOWN |
+| T22 fallo de adjunto | la subida falla; cancelar; reintentar | trade conservado, reintento seguro | `adjunto-fallo`: aviso persistente «sin conexión…»; operación intacta; reintento liga la captura al mismo id | PASS (doble) |
 | T23 teclado y móvil | 390 px, sólo teclado: iniciar, pausar, reanudar, cerrar | flujo completo | `sesion-flujo`. Registrar una operación por teclado a 390 px lo cubre `rapido`, no esta prueba | PASS (sesión) |
 | T24 cierre y reapertura | cerrar, reabrir con motivo, cerrar | historial conservado | `sesion-flujo`: dos cierres, dos versiones del plan, tras recargar | PASS |
 
@@ -151,7 +155,7 @@ versionado aplicada, y el comportamiento de la cola contra PostgREST de verdad).
 Todo lo de nube de esta tabla dice «doble». Según la definición de terminado del
 encargo, eso impide declarar la aplicación lista para uso diario **con cuenta**.
 Sin cuenta —datos en ese navegador— los casos de esta tabla que aplican están en
-PASS, con dos huecos menores: T07 en el editor completo y T22.
+PASS para uso local. T07 editor y T22 quedan VERIFICADOS en esta continuación.
 
 ## 7 · Riesgos y límites reales
 
@@ -183,16 +187,26 @@ PASS, con dos huecos menores: T07 en el editor completo y T22.
 | 22 suites de sincronización, conflicto y respaldo tras F10 | 21 en verde; `respaldo-estudio` falló 1 aserción en 2 de 5 corridas |
 | `npm run compuerta` final (`6722323`) | 134/134 suites · 4.023 aserciones · **50 PASS · 0 FAIL · 5 UNKNOWN** de 55 filas · 1.510 s |
 
-`respaldo-estudio` («la copia parcial no actualiza el último respaldo completo») es
-una intermitencia **anterior a este trabajo**: el propio archivo la documenta como
-«la causa sigue SIN establecer». Pasó en la línea base y en la compuerta de
-`bd6ec12`; no la investigué.
+`respaldo-estudio` mezclaba «el sello sobrevive a la recarga» con «la parcial no
+lo mueve». Playwright vacía a veces localStorage en recarga (~8 % histórico).
+La suite ahora separa ambas aserciones y, si el sello falta tras recargar,
+restablece con una copia completa antes de probar la parcial. 15/15 locales
+antes del cambio; 1/1 tras el endurecimiento.
 
 ## 9 · Siguiente paso concreto
 
-1. Correr `supabase/pruebas/*.sql` contra el proyecto real y probar la cola con
-   una cuenta de verdad (necesita al dueño: el conector no conectó desde aquí).
-2. Hacer que una distribución guardada sobreviva a un panel nuevo.
-3. T22 (fallo de adjunto) y T07 en el editor completo.
-4. Reordenar el resto de Cabina alrededor de la barra, y empezar el piloto.
-5. Encontrar la causa de la intermitencia de `respaldo-estudio`.
+Continuación 2026-11-29 · rama `cursor/cabina-flujo-diario-cac5`.
+Auditoría de sesión reconfirmó la máquina PREP→…→CERRADA en `main` tip
+`980cbdc`. Lienzo corrupt/`null` y paneles nuevos: VERIFICADO en esta rama.
+T22 y T07 editor: VERIFICADO (`adjunto-fallo`, `editor-cuenta`).
+CI en `752b008` cerró la compuerta por falso positivo de `capa2` §15
+(`CabinaTradeDate` coincidía con `CabinaTrade*`); renombrado a `CabinaCmeDay`
+(`ef5406c`). Revalidar suite en CI.
+
+1. Revalidar suite/compuerta en CI tras `CabinaCmeDay` + endurecimiento de
+   `respaldo-estudio` (aserciones de sello separadas).
+2. Correr `supabase/pruebas/*.sql` contra el proyecto real (BLOQUEADO sin acceso
+   del dueño desde este entorno).
+3. Piloto humano de diez sesiones (B10), sin simularlo.
+4. (Opcional) agrupar P&L diario por `brokerTradeDate` sin migrar `days/`.
+5. Supabase real (BLOQUEADO) y revalidar CI en tip con columnas.

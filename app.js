@@ -246,6 +246,9 @@
   const fmtDay = new Intl.DateTimeFormat("es-ES", { timeZone: "America/New_York", weekday: "long", day: "numeric", month: "long" });
   function etAt(d) { const p = {}; for (const x of fmtParts.formatToParts(d)) p[x.type] = x.value; const hour = Number(p.hour) % 24; return { date: `${p.year}-${p.month}-${p.day}`, dow: p.weekday, min: hour * 60 + Number(p.minute) }; }
   function etNow() { return etAt(new Date()); }
+  const TD = typeof CabinaCmeDay !== "undefined" ? CabinaCmeDay : null;
+  function cmeTradeDate(n) { return TD ? TD.cmeTradeDate(n) : (n && n.date) || null; }
+  function brokerTradeDateOf(rec) { return TD ? TD.ofTrade(rec, etNow()) : null; }
   /* ---------- las sesiones del día ----------
      Una sola tabla manda sobre tres cosas: el reloj de arriba, a qué sesión
      pertenece cada operación y cuántas pre-sesiones hay que preparar. Los tramos
@@ -2961,6 +2964,8 @@
     $("editToggle").hidden = name !== "cabina";
     if (name !== "cabina" && state.editing) setEditing(false);
     if (name === "cabina") {
+      /* El área operativa (preparación / registro) va abierta por defecto.
+         Sólo se fuerza si no hay cuentas: hay que poder crear la primera. */
       const fold = $("cabOpsFold");
       const n = (state.settings && state.settings.accounts || []).length;
       if (fold && !n) fold.open = true;
@@ -3078,21 +3083,107 @@
     const slug = String(label || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
     return (slug || "columna") + ":" + index;
   }
+  /* Preferencias de columna: v1 era un array de ocultas; v2 es un objeto
+     { hidden, order, widths, pinned }. Leer ambas. No migrar al leer: escribir
+     objeto sólo cuando el usuario usa orden/ancho/fijar. */
+  function columnPrefOf(raw) {
+    if (Array.isArray(raw)) return { hidden: raw.slice(), order: null, widths: {}, pinned: [] };
+    if (raw && typeof raw === "object") {
+      return {
+        hidden: Array.isArray(raw.hidden) ? raw.hidden.slice() : [],
+        order: Array.isArray(raw.order) && raw.order.length ? raw.order.slice() : null,
+        widths: raw.widths && typeof raw.widths === "object" ? { ...raw.widths } : {},
+        pinned: Array.isArray(raw.pinned) ? raw.pinned.slice() : []
+      };
+    }
+    return { hidden: [], order: null, widths: {}, pinned: [] };
+  }
+  function writeColumnPref(prefs, tabName, tableKey, conf) {
+    prefs.columns[tabName] = prefs.columns[tabName] && typeof prefs.columns[tabName] === "object" ? prefs.columns[tabName] : {};
+    const advanced = (conf.order && conf.order.length) || Object.keys(conf.widths || {}).length || (conf.pinned && conf.pinned.length);
+    prefs.columns[tabName][tableKey] = advanced
+      ? { hidden: conf.hidden || [], order: conf.order || null, widths: conf.widths || {}, pinned: conf.pinned || [] }
+      : (conf.hidden || []);
+  }
+  /* El índice del slug (`ano:0`) es el orden NATURAL al sellar, no el DOM
+     actual. Tras reordenar celdas, ordenar por ese índice recupera el original. */
+  function columnNaturalOrder(keys) {
+    return keys.slice().sort((a, b) => {
+      const ia = Number((String(a).match(/:(\d+)$/) || [])[1]);
+      const ib = Number((String(b).match(/:(\d+)$/) || [])[1]);
+      return (Number.isFinite(ia) ? ia : 0) - (Number.isFinite(ib) ? ib : 0);
+    });
+  }
+  function reconcileColumnOrder(order, naturalKeys) {
+    const seen = new Set();
+    const out = [];
+    (Array.isArray(order) ? order : []).forEach(k => {
+      if (naturalKeys.includes(k) && !seen.has(k)) { out.push(k); seen.add(k); }
+    });
+    naturalKeys.forEach(k => { if (!seen.has(k)) out.push(k); });
+    return out;
+  }
+  function stampColumnKeys(table) {
+    const headerRow = table.tHead?.rows?.[0] || table.querySelector("tr");
+    if (!headerRow) return [];
+    const headers = Array.from(headerRow.cells).filter(cell => cell.tagName === "TH");
+    if (headers.length < 2) return [];
+    const already = headers.every(th => th.dataset.colKey);
+    if (!already) {
+      /* Sellar en el orden DOM actual: debe ser el natural (tablas recién
+         renderizadas). No volver a sellar tras un reorder. */
+      headers.forEach((th, i) => {
+        const key = columnSlug(th.textContent.replace(/\s+/g, " ").trim(), i);
+        th.dataset.colKey = key;
+        Array.from(table.rows || []).forEach(row => { if (row.cells[i]) row.cells[i].dataset.colKey = key; });
+      });
+    }
+    return columnNaturalOrder(headers.map(th => th.dataset.colKey).filter(Boolean));
+  }
   function applyColumnPrefs() {
     const prefs = readViewPrefs();
     for (const tab of document.querySelectorAll(".tab")) {
       const tabName = tab.dataset.tab || "cabina";
       Array.from(tab.querySelectorAll("table")).forEach((table, tableIndex) => {
         const tableKey = viewTableKey(table, tabName, tableIndex);
-        const headerRow = table.tHead?.rows?.[0] || table.querySelector("tr");
-        if (!headerRow) return;
-        const headers = Array.from(headerRow.cells).filter(cell => cell.tagName === "TH");
-        if (headers.length < 2) return;
-        const hidden = new Set(Array.isArray(prefs.columns?.[tabName]?.[tableKey]) ? prefs.columns[tabName][tableKey] : []);
-        Array.from(table.rows || []).forEach(row => headers.forEach((th, columnIndex) => {
-          const cell = row.cells[columnIndex];
-          if (cell) cell.classList.toggle("user-column-hidden", hidden.has(columnSlug(th.textContent.trim(), columnIndex)));
-        }));
+        const natural = stampColumnKeys(table);
+        if (natural.length < 2) return;
+        const conf = columnPrefOf(prefs.columns?.[tabName]?.[tableKey]);
+        const hidden = new Set(conf.hidden);
+        const order = conf.order && conf.order.length
+          ? reconcileColumnOrder(conf.order, natural)
+          : natural.slice();
+        const pinned = conf.pinned.filter(k => order.includes(k) && !hidden.has(k));
+        const pinSet = new Set(pinned);
+        const visual = [...order.filter(k => pinSet.has(k)), ...order.filter(k => !pinSet.has(k))];
+        const headerNow = Array.from((table.tHead?.rows?.[0] || table.querySelector("tr"))?.cells || [])
+          .filter(cell => cell.tagName === "TH").map(th => th.dataset.colKey);
+        const needsReorder = headerNow.length === visual.length && headerNow.join("\0") !== visual.join("\0");
+        if (needsReorder) {
+          Array.from(table.rows || []).forEach(row => {
+            const byKey = {};
+            Array.from(row.cells || []).forEach(cell => { if (cell.dataset.colKey) byKey[cell.dataset.colKey] = cell; });
+            const frag = document.createDocumentFragment();
+            visual.forEach(k => { if (byKey[k]) frag.appendChild(byKey[k]); });
+            Object.keys(byKey).forEach(k => { if (!visual.includes(k) && byKey[k]) frag.appendChild(byKey[k]); });
+            if (frag.childNodes.length) row.appendChild(frag);
+          });
+        }
+        let left = 0;
+        visual.forEach(k => {
+          const cells = table.querySelectorAll('[data-col-key="' + CSS.escape(k) + '"]');
+          const w = Number(conf.widths[k]);
+          const isPinned = pinSet.has(k) && !hidden.has(k);
+          cells.forEach(cell => {
+            cell.classList.toggle("user-column-hidden", hidden.has(k));
+            cell.classList.toggle("user-column-pinned", isPinned);
+            if (Number.isFinite(w) && w > 0) { cell.style.width = w + "px"; cell.style.minWidth = w + "px"; }
+            else { cell.style.width = ""; cell.style.minWidth = ""; }
+            if (isPinned) { cell.style.position = "sticky"; cell.style.left = left + "px"; cell.style.zIndex = cell.tagName === "TH" ? "3" : "2"; }
+            else { cell.style.position = ""; cell.style.left = ""; cell.style.zIndex = ""; }
+          });
+          if (isPinned) left += (Number.isFinite(w) && w > 0 ? w : (cells[0]?.getBoundingClientRect().width || 80));
+        });
       });
     }
   }
@@ -3128,8 +3219,9 @@
   let cabLayoutSignature = "";
   let cabLayoutEditorSignature = "";
   function openCabOpsFold() {
-    /* Los paneles del lienzo viven dentro de #cabOpsFold (cerrado por defecto).
-       Sin abrirlo, getBoundingClientRect/offsetParent miden 0 y los asas no se ven. */
+    /* Los paneles del lienzo viven dentro de #cabOpsFold (abierto por defecto).
+       Si el usuario lo pliega, hay que abrirlo: si no, getBoundingClientRect
+       mide 0 y las asas del editor no se ven. */
     const fold = $("cabOpsFold");
     if (fold && !fold.open) fold.open = true;
   }
@@ -3338,17 +3430,52 @@
   const canvasDevice = () => cabCanvasMedia.matches ? "mobile" : "desktop";
   const canvasCols = () => cabCanvasMedia.matches ? 4 : 12;
   const canvasOverlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+  /* validCanvas es ESTRICTO: sirve al editor (canvasPropose). Un arrastre fuera
+     de la rejilla debe rechazarse, no «arreglarse» en silencio. normalizeCanvas
+     sólo se usa al CARGAR preferencias antiguas incompletas (paneles nuevos en
+     una actualización): conserva cajas conocidas y coloca las faltantes debajo. */
   function validCanvas(items) {
     if (!Array.isArray(items) || items.length !== cabLayoutPanels.size) return false;
+    const minW = cabCanvasMedia.matches ? 4 : 3, cols = canvasCols();
     const ids = new Set();
     for (const item of items) {
       if (!item || typeof item !== "object" || !cabLayoutPanels.has(item.id) || ids.has(item.id) ||
           !["x", "y", "w", "h"].every(k => Number.isInteger(item[k])) ||
-          item.x < 0 || item.y < 0 || item.y > 500 || item.w < (cabCanvasMedia.matches ? 4 : 3) ||
-          item.x + item.w > canvasCols() || item.h < 4 || item.h > 200) return false;
+          item.x < 0 || item.y < 0 || item.y > 500 || item.w < minW ||
+          item.x + item.w > cols || item.h < 4 || item.h > 200) return false;
       ids.add(item.id);
     }
     return items.every((item, i) => items.slice(i + 1).every(other => !canvasOverlap(item, other)));
+  }
+  function normalizeCanvas(items) {
+    if (!Array.isArray(items)) return null;
+    const minW = cabCanvasMedia.matches ? 4 : 3, cols = canvasCols();
+    const kept = [];
+    const seen = new Set();
+    for (const raw of items) {
+      /* null / basura / geometría ilegal = preferencia CORRUPTA: no se repara.
+         Sólo se completa un subconjunto de paneles conocidos y válidos (update
+         que añade uno). Un id retirado se ignora. */
+      if (raw == null || typeof raw !== "object") return null;
+      if (!cabLayoutPanels.has(raw.id)) continue;
+      if (seen.has(raw.id)) return null;
+      if (!["x", "y", "w", "h"].every(k => Number.isInteger(raw[k]))) return null;
+      if (raw.x < 0 || raw.y < 0 || raw.y > 500 || raw.w < minW || raw.x + raw.w > cols || raw.h < 4 || raw.h > 200) return null;
+      seen.add(raw.id);
+      kept.push({ id: raw.id, x: raw.x, y: raw.y, w: raw.w, h: raw.h, hidden: !!raw.hidden });
+    }
+    if (!kept.length) return null;
+    if (kept.some((item, i) => kept.slice(i + 1).some(other => canvasOverlap(item, other)))) return null;
+    let fondo = kept.reduce((max, item) => Math.max(max, item.y + item.h), 0);
+    for (const id of cabLayoutPanels.keys()) {
+      if (seen.has(id)) continue;
+      const neu = { id, x: 0, y: fondo, w: cols, h: 8, hidden: false };
+      while (kept.some(other => canvasOverlap(neu, other))) neu.y++;
+      kept.push(neu);
+      seen.add(id);
+      fondo = neu.y + neu.h;
+    }
+    return kept.length === cabLayoutPanels.size ? kept : null;
   }
   function captureCanvas() {
     const bounds = cabCanvas.getBoundingClientRect(), step = (bounds.width + 12) / canvasCols();
@@ -3414,7 +3541,9 @@
   }
   function applyCabCanvas(prefs) {
     const saved = prefs.pages.cabina?.canvas?.[canvasDevice()];
-    const items = cabCanvasDraft || saved;
+    /* El borrador del editor se valida en estricto; lo guardado se normaliza
+       (completa paneles nuevos) y luego también se exige estricto. */
+    const items = cabCanvasDraft || normalizeCanvas(saved);
     const valid = validCanvas(items);
     if (cabLayoutEditor) cabLayoutEditor.hidden = valid;
     if (valid) { paintCanvas(items); return true; }
@@ -3433,7 +3562,8 @@
     if (!$("cabCanvasTools")) return;
     openCabOpsFold();
     const saved = readViewPrefs().pages.cabina?.canvas?.[canvasDevice()];
-    cabCanvasDraft = validCanvas(saved) ? structuredClone(saved) : captureCanvas();
+    const normalized = normalizeCanvas(saved);
+    cabCanvasDraft = normalized ? structuredClone(normalized) : captureCanvas();
     /* Lo guardado NO lleva visibilidad: la lleva prefs.hidden.cabina. Se siembra
        el borrador desde ahí para que la casilla arranque diciendo la verdad. */
     const yaOcultos = panelOcultos();
@@ -3458,6 +3588,7 @@
     const proposed = cabCanvasDraft.map(item => item.id === id ? { ...item, ...patch } : item);
     if (!validCanvas(proposed)) {
       canvasMessage("Posición ocupada o tamaño fuera de límites. El panel conserva su última posición válida.");
+      updateCanvasFields(); /* Restituye los campos al borrador válido; no al tipeo rechazado. */
       return false;
     }
     cabCanvasDraft = proposed;
@@ -3557,7 +3688,15 @@
   });
   }
 
+  let applyingViewPrefs = false;
   function applyViewPrefs() {
+    /* applyColumnPrefs reordena celdas (childList). El observer de pestañas
+       vuelve a llamar aquí; sin este candado el arranque no termina. */
+    if (applyingViewPrefs) return;
+    applyingViewPrefs = true;
+    try { applyViewPrefsBody(); } finally { applyingViewPrefs = false; }
+  }
+  function applyViewPrefsBody() {
     const prefs = readViewPrefs();
     if (!applyCabCanvas(prefs)) applyCabLayout(prefs);
     document.body.dataset.density = window.CabinaAppearance.get().density;
@@ -3660,7 +3799,7 @@
     });
     const columnGroup = document.createElement("section"); columnGroup.className = "view-prefs-columns";
     const columnTitle = document.createElement("h3"); columnTitle.textContent = "Columnas de tablas"; columnGroup.append(columnTitle);
-    const columnNote = document.createElement("p"); columnNote.className = "view-prefs-note"; columnNote.textContent = "Oculta columnas que no necesitas. Los datos se conservan y las preferencias se guardan por pestaña."; columnGroup.append(columnNote);
+    const columnNote = document.createElement("p"); columnNote.className = "view-prefs-note"; columnNote.textContent = "Oculta, reordena, fija o ajusta el ancho. Los datos se conservan; las preferencias se guardan por pestaña."; columnGroup.append(columnNote);
     // Escanea todas las pestañas, no solo la activa: así puedes configurar columnas
     // de tablas de otras secciones sin que una pestaña vacía o sin datos bloquee el panel.
     const tabsWithTables = Array.from(document.querySelectorAll(".tab")).map(tab => ({
@@ -3684,7 +3823,9 @@
         const headers = Array.from(headerRow.cells).filter(cell => cell.tagName === "TH");
         if (headers.length < 2) return;
         const tableKey = viewTableKey(table, tableTabName, tableIndex);
-        const hiddenColumns = new Set(Array.isArray(prefs.columns?.[tableTabName]?.[tableKey]) ? prefs.columns[tableTabName][tableKey] : []);
+        stampColumnKeys(table);
+        const conf0 = columnPrefOf(prefs.columns?.[tableTabName]?.[tableKey]);
+        const hiddenColumns = new Set(conf0.hidden);
         const group = document.createElement("div"); group.className = "view-prefs-table-group";
         group.dataset.viewTab = tableTabName;
         group.dataset.viewTableKey = tableKey;
@@ -3692,23 +3833,66 @@
         const heading = document.createElement("strong");
         heading.textContent = panel ? viewLabel(panel, tableIndex) : "Tabla " + (tableIndex + 1);
         group.append(heading);
-        headers.forEach((th, columnIndex) => {
-          const labelText = th.textContent.replace(/\s+/g, " ").trim() || ("Columna " + (columnIndex + 1));
-          const key = columnSlug(labelText, columnIndex);
-          const label = document.createElement("label"); label.className = "view-prefs-item view-prefs-column-item";
+        const thByKey = {};
+        headers.forEach(th => { if (th.dataset.colKey) thByKey[th.dataset.colKey] = th; });
+        const naturalKeys = stampColumnKeys(table);
+        const displayOrder = conf0.order && conf0.order.length
+          ? reconcileColumnOrder(conf0.order, naturalKeys)
+          : naturalKeys.slice();
+        const pinned0 = new Set(conf0.pinned);
+        displayOrder.forEach((key, ordIdx) => {
+          const th = thByKey[key];
+          const labelText = (th?.textContent || "").replace(/\s+/g, " ").trim() || ("Columna " + (ordIdx + 1));
+          const row = document.createElement("div"); row.className = "view-prefs-item view-prefs-column-item";
           const input = document.createElement("input"); input.type = "checkbox"; input.checked = !hiddenColumns.has(key);
           input.setAttribute("aria-label", "Mostrar columna " + labelText);
           const text = document.createElement("span"); text.textContent = labelText;
           const stateLabel = document.createElement("small"); stateLabel.textContent = input.checked ? "Visible" : "Oculta"; stateLabel.style.color = "var(--muted,#a5adbb)";
-          input.addEventListener("change", () => {
+          const mut = (fn, { needOrder = false, rerender = true } = {}) => {
             const current = readViewPrefs();
-            current.columns[tableTabName] = current.columns[tableTabName] && typeof current.columns[tableTabName] === "object" ? current.columns[tableTabName] : {};
-            const list = new Set(Array.isArray(current.columns[tableTabName][tableKey]) ? current.columns[tableTabName][tableKey] : []);
-            if (input.checked) list.delete(key); else list.add(key);
-            current.columns[tableTabName][tableKey] = Array.from(list);
-            writeViewPrefs(current); applyColumnPrefs(); stateLabel.textContent = input.checked ? "Visible" : "Oculta";
+            const conf = columnPrefOf(current.columns?.[tableTabName]?.[tableKey]);
+            if (needOrder) conf.order = reconcileColumnOrder(conf.order, naturalKeys);
+            fn(conf);
+            writeColumnPref(current, tableTabName, tableKey, conf);
+            writeViewPrefs(current); applyColumnPrefs();
+            if (rerender) renderViewPrefs();
+          };
+          input.addEventListener("change", () => {
+            mut(conf => { if (input.checked) conf.hidden = conf.hidden.filter(k => k !== key); else if (!conf.hidden.includes(key)) conf.hidden.push(key); }, { rerender: false });
+            stateLabel.textContent = input.checked ? "Visible" : "Oculta";
           });
-          label.append(input, text, stateLabel); group.append(label); columnCount++;
+          const up = document.createElement("button"); up.type = "button"; up.className = "ghost"; up.textContent = "↑";
+          up.setAttribute("aria-label", "Subir columna " + labelText);
+          up.disabled = ordIdx === 0;
+          up.addEventListener("click", () => mut(conf => {
+            const i = conf.order.indexOf(key); if (i > 0) { const t = conf.order[i - 1]; conf.order[i - 1] = key; conf.order[i] = t; }
+          }, { needOrder: true }));
+          const down = document.createElement("button"); down.type = "button"; down.className = "ghost"; down.textContent = "↓";
+          down.setAttribute("aria-label", "Bajar columna " + labelText);
+          down.disabled = ordIdx === displayOrder.length - 1;
+          down.addEventListener("click", () => mut(conf => {
+            const i = conf.order.indexOf(key); if (i >= 0 && i < conf.order.length - 1) { const t = conf.order[i + 1]; conf.order[i + 1] = key; conf.order[i] = t; }
+          }, { needOrder: true }));
+          const pin = document.createElement("input"); pin.type = "checkbox"; pin.checked = pinned0.has(key);
+          pin.setAttribute("aria-label", "Fijar columna " + labelText);
+          pin.addEventListener("change", () => mut(conf => {
+            conf.pinned = pin.checked
+              ? [...new Set([...conf.pinned, key])]
+              : conf.pinned.filter(k => k !== key);
+          }, { rerender: false }));
+          const pinLab = document.createElement("span"); pinLab.textContent = "Fijar"; pinLab.style.fontSize = "11px"; pinLab.style.color = "var(--muted,#a5adbb)";
+          const width = document.createElement("input"); width.type = "number"; width.min = "40"; width.max = "640"; width.step = "10";
+          width.className = "view-prefs-col-width";
+          width.setAttribute("aria-label", "Ancho de columna " + labelText);
+          width.placeholder = "auto";
+          if (Number(conf0.widths[key]) > 0) width.value = String(conf0.widths[key]);
+          width.addEventListener("change", () => mut(conf => {
+            const n = Number(width.value);
+            if (Number.isFinite(n) && n >= 40) conf.widths[key] = Math.min(640, Math.round(n));
+            else delete conf.widths[key];
+          }, { rerender: false }));
+          row.append(input, text, stateLabel, up, down, pin, pinLab, width);
+          group.append(row); columnCount++;
         });
         columnGroup.append(group);
       });
@@ -5951,7 +6135,8 @@
     const previa = s.estado === "preparacion" ? sesionPrevia() : null;
     const props = s.estado === "preparacion" ? sesionPropuestasPrevias() : [];
     const ultimoCierre = s.cierres[s.cierres.length - 1] || null;
-    const sig = JSON.stringify([state.demo, cargando, state.day.date, state.day.sesion || null, state.day.closed, r, m, falt, cuentaId, FUT.selectedAccountId(), mercado,
+    const tradeHoySig = cmeTradeDate(n);
+    const sig = JSON.stringify([state.demo, cargando, state.day.date, state.day.sesion || null, state.day.closed, r, m, falt, cuentaId, FUT.selectedAccountId(), mercado, tradeHoySig,
       previa && previa.date, props.map(x => x.p.id), sesUi.form, sesUi.error, sesUi.aviso, state.day.setupsPlan || null, coll("playbooks").items.length,
       (state.settings.accounts || []).map(a => a.id + (a.name || ""))]);
     if (sig === sesUi.sig) return;
@@ -5964,9 +6149,14 @@
     const cuentaCtl = s.estado === "preparacion" && !state.demo
       ? `<select id="sesAcct" aria-label="Cuenta de trabajo"${cargando ? " disabled" : ""}><option value="">todas las cuentas</option>${acctOptions().map(([v, l]) => `<option value="${esc(v)}"${cuentaId === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>`
       : `<span id="sesAcctTxt">${esc(cuentaId ? (acctLabel(cuentaId) || "cuenta eliminada") : "todas las cuentas")}</span>`;
+    const tradeHoy = cmeTradeDate(n);
+    const tradeTxt = tradeHoy && tradeHoy !== state.day.date
+      ? `${esc(sesFecha(tradeHoy))} <small>CME · desde 18:00 ET (civil ${esc(sesFecha(state.day.date))})</small>`
+      : `${esc(sesFecha(tradeHoy || state.day.date))} <small>CME · igual a la civil</small>`;
     const cab = `<dl class="sesbar-id">
       <div><dt>Cuenta</dt><dd>${cuentaCtl}</dd></div>
-      <div><dt>Fecha operativa</dt><dd id="sesFechaOp">${esc(sesFecha(state.day.date))} <small>Nueva York</small></dd></div>
+      <div><dt>Fecha operativa</dt><dd id="sesFechaOp">${esc(sesFecha(state.day.date))} <small>civil · Nueva York</small></dd></div>
+      <div><dt>Trade date</dt><dd id="sesTradeDate">${tradeTxt}</dd></div>
       <div><dt>Sesión de mercado</dt><dd id="sesMercado">${esc(mercado)}</dd></div>
       <div><dt>Datos</dt><dd id="sesDatos" data-ok="${!cargando && !falt.length}">${esc(datosTxt)}</dd></div>
       <div><dt>Guardado</dt><dd id="sesGuardado">${esc(($("saveState") || {}).textContent || "—")}</dd></div></dl>`;
@@ -6057,6 +6247,23 @@
       <div class="sesbar-acc"><button type="button" class="btn sm ghost" data-ses-act="ver-prep">Checklist y reglas</button><button type="button" class="btn sm ghost" data-ses-act="ver-diario">Nota y capturas</button><button type="button" class="btn sm ghost" data-ses-act="estudio">Abrir en Estudio</button></div></details>`;
 
     caja.innerHTML = cab + estado + form + resumen + prep + plan;
+    /* D · área principal alineada al estado: prep / ops / review.
+       No oculta bloques: resalta el que toca y deja el resto usable. */
+    const fase = s.estado === "preparacion" ? "prep"
+      : s.estado === "cerrada" ? "review" : "ops";
+    const faseTxt = { prep: "Preparación", ops: "Registro", review: "Revisión" }[fase];
+    const foldSum = { prep: "Preparación · checklist, plan y cuentas",
+      ops: "Registro · operaciones de la sesión",
+      review: "Revisión · nota, cierre y Estudio" }[fase];
+    const pj = $("panelJournal"); if (pj) pj.dataset.fase = fase;
+    const meta = $("cabFaseMeta"); if (meta) meta.textContent = faseTxt;
+    const fold = $("cabOpsFold");
+    if (fold) {
+      fold.dataset.fase = fase;
+      const sum = fold.querySelector(":scope > summary");
+      if (sum) sum.textContent = foldSum;
+    }
+    const chk = $("panelCheck"); if (chk) chk.dataset.faseOn = fase === "prep" ? "true" : "false";
     /* Diseño estable con la sesión abierta: el editor de distribución espera. */
     const abierta = CS.ABIERTAS.includes(s.estado);
     ["cabCanvasEdit", "cabLayoutAdd", "cabLayoutReset"].forEach(id => { const b = $(id); if (b) { b.disabled = abierta; b.title = abierta ? "La distribución se edita con la sesión cerrada o en preparación" : ""; } });
@@ -8669,6 +8876,10 @@
        justo lo que esto impide. */
     selectedAccountId() { return ft.acct && ft.acct !== "__none" && acctById(ft.acct) ? ft.acct : ""; },
     selectedAccount() { const id = FUT.selectedAccountId(); return id ? acctById(id) : null; },
+    /* Fecha civil ET vs trade date CME (18:00 ET). No sustituye days/<fecha>. */
+    civilDate(when) { return etAt(when ? new Date(when) : new Date()).date; },
+    tradeDate(when) { return cmeTradeDate(etAt(when ? new Date(when) : new Date())); },
+    brokerTradeDate(rec) { return brokerTradeDateOf(rec); },
     setSelectedAccount(id) {
       if (state.nube && !state.cfgConocida) return false;
       const v = id == null ? "" : String(id);
@@ -9637,6 +9848,10 @@
            porque `values` la arrastra tal cual. */
         if (isNew && !rec.source) rec.source = "manual";
         if (isNew) { const ref = sesionRefPara(rec); if (ref) rec.sessionRef = ref; }
+        /* Trade date CME: metadato aparte de `date`. Se resella en alta y en
+           edición de fecha/hora para no dejar un valor viejo (p. ej. rápido
+           tras 18:00 y luego hora de la mañana). No inventa en importadas. */
+        if (type === "futuros" && TD) TD.seal(rec, { prev: isNew ? null : t, nowEt: etNow() });
         // Freeze configured entry limits only for a new manual record today.
         // This is a registration-time inference, never proof of broker compliance.
         if (isNew && type === "futuros" && rec.date === state.today && state.cfgConocida) {
@@ -10087,6 +10302,7 @@
         id: uid("t"), createdAt: Date.now(), updatedAt: Date.now(),
       });
       { const ref = sesionRefPara(rec); if (ref) rec.sessionRef = ref; }
+      if (TD) TD.seal(rec, { prev: null, nowEt: etNow() });
       if (qk.cal) rec.quality = qk.cal;
       if (qk.tags.length) rec.tags = qk.tags.join(", ");
       coll("trades").set(rec.id, rec);

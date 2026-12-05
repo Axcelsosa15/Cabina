@@ -67,11 +67,13 @@
   /* Densidad compacta transversal: menos altura sin esconder información ni reducir el área táctil. */
   .user-view-hidden { display: none !important; }
   .user-column-hidden { display: none !important; }
+  .user-column-pinned { background: var(--surface-2, #181D26); box-shadow: 1px 0 0 var(--line, rgba(255,255,255,.12)); }
   .view-prefs-columns { border-top: 1px solid var(--line,rgba(255,255,255,.12)); margin-top: 12px; padding-top: 10px; }
   .view-prefs-columns h3 { font-size: 12px; margin: 0 0 6px; }
   .view-prefs-table-group { border: 1px solid var(--line,rgba(255,255,255,.12)); border-radius: 8px; padding: 8px; margin: 8px 0; }
   .view-prefs-table-group > strong { display:block; font-size: 11px; margin-bottom: 5px; }
-  .view-prefs-column-item { padding: 4px 2px; }
+  .view-prefs-column-item { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 4px 2px; }
+  .view-prefs-col-width { width: 4.5rem; min-width: 0; }
   /* Filtros activos más densos: conservan la lectura del estado y ocupan menos alto. */
   .view-prefs[hidden] { display: none !important; }
   .view-prefs { position: fixed; inset: 0; z-index: 10050; display: grid; place-items: center; padding: 16px; }
@@ -5494,6 +5496,21 @@ html[data-cabina-visual-theme] .view-prefs-item input{accent-color:var(--accent)
 .sesbar[data-estado="pausa"] .sesbar-estado{border-left-color:var(--warn)}
 .sesbar[data-estado="limite"] .sesbar-estado{border-left-color:var(--bad);background:var(--bad-soft)}
 .sesbar[data-estado="cerrada"] .sesbar-estado{border-left-color:var(--muted)}
+/* Área D · una fase primaria según el estado; el resto sigue accesible.
+   Sin opacity sobre el bloque: no se puede bajar el contraste de labels.
+   Sin box-shadow en #panelCheck: el tema claro fuerza box-shadow !important. */
+#panelJournal .cab-fase{margin:12px 0 0;padding:12px 12px 12px 14px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface-2);border-left:3px solid var(--line)}
+#panelJournal .cab-fase-t{margin:0 0 8px;font-size:13px;font-weight:600;letter-spacing:.02em;color:var(--muted)}
+#panelJournal .cab-fase-hint{margin:8px 0 0}
+#panelJournal[data-fase="prep"] .cab-fase[data-cab-fase="prep"],
+#panelJournal[data-fase="ops"] .cab-fase[data-cab-fase="ops"],
+#panelJournal[data-fase="review"] .cab-fase[data-cab-fase="review"]{
+  border-color:var(--accent);border-left-color:var(--accent);background:var(--surface)
+}
+#panelJournal[data-fase="prep"] .cab-fase[data-cab-fase="prep"] .cab-fase-t,
+#panelJournal[data-fase="ops"] .cab-fase[data-cab-fase="ops"] .cab-fase-t,
+#panelJournal[data-fase="review"] .cab-fase[data-cab-fase="review"] .cab-fase-t{color:var(--text)}
+#panelCheck[data-fase-on="true"]{border-left:3px solid var(--accent) !important}
 .sesbar-chip{margin:0;font-size:18px;font-weight:700;letter-spacing:-.01em}
 .sesbar-motivo{margin:0;max-width:78ch;font-size:14px;line-height:1.5;color:var(--text)}
 .sesbar-acc{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -5818,83 +5835,51 @@ html[data-cabina-visual-theme] .view-prefs-item input{accent-color:var(--accent)
   <h2 class="sesbar-t" id="sesBarT">Sesión operativa</h2>
   <div id="sesBarBody"></div>
 </section>
-<div class="lab-kpis" id="cabKpis" aria-label="Indicadores de sesión"></div>
-<section class="panel" id="cabEquityPanel">
-  <header><h2>Curva de equity</h2><span class="meta" id="cabEquityMeta">mismas operaciones que Analítica</span></header>
-  <div class="body" id="cabEquity"></div>
-</section>
-<section class="panel" id="cabRecentPanel">
-  <header><h2>Operaciones recientes</h2><span class="meta">mismas filas que Operaciones</span></header>
-  <div class="body" id="cabRecent"></div>
-</section>
-<div class="cab-canvas-editor">
-<button type="button" class="btn" id="cabCanvasEdit">Editar posición y tamaño</button>
-<div id="cabCanvasTools" hidden>
-<div class="cab-layout-tools">
-<label>Panel <select id="cabCanvasPanel"></select></label>
-<label>Visible <input id="cabCanvasVisible" type="checkbox" checked></label>
-<label>Columna <input id="cabCanvas-x" type="number" min="1" max="12"></label>
-<label>Fila <input id="cabCanvas-y" type="number" min="1" max="501"></label>
-<label>Ancho <input id="cabCanvas-w" type="number" min="3" max="12"></label>
-<label>Alto <input id="cabCanvas-h" type="number" min="4" max="200"></label>
-<button type="button" class="btn" id="cabCanvasApply">Aplicar al panel</button>
-</div>
-<div class="cab-layout-tools">
-<button type="button" class="btn primary" id="cabCanvasSave">Guardar distribución</button>
-<button type="button" class="btn ghost" id="cabCanvasCancel">Cancelar</button>
-<button type="button" class="btn ghost" id="cabCanvasReset">Restablecer distribución</button>
-</div>
-<p class="hint">Ancho en columnas · alto en filas. Móvil y escritorio guardan distribuciones independientes.</p>
-</div>
-<p id="cabCanvasStatus" class="synced" role="status"></p>
-</div>
-<details class="cab-layout-editor" id="cabLayoutEditor">
-  <summary class="btn ghost">Personalizar Resumen</summary>
-  <p class="hint">Arrastra los paneles o usa los controles. En móvil, las columnas se apilan en el mismo orden.</p>
-  <div class="cab-layout-tools">
-    <button type="button" class="btn sm" id="cabLayoutAdd">+ Columna</button>
-    <button type="button" class="btn sm ghost" id="cabLayoutReset">Restablecer distribución</button>
-  </div>
-  <p class="synced" id="cabLayoutStatus" role="status"></p>
-  <div class="cab-layout-zones" id="cabLayoutZones"></div>
-</details>
-<!-- Workstation operativa debajo del dashboard: KPIs, curva y recientes mandan. -->
-<details class="ui-disclosure cab-ops-fold" id="cabOpsFold">
-  <summary>Cuentas, pre-sesión e historial</summary>
+<!-- Flujo diario primero: preparación / registro / revisión bajo la barra.
+     KPIs, curva y recientes van después como contexto, no como portada. -->
+<details class="ui-disclosure cab-ops-fold" id="cabOpsFold" open>
+  <summary>Sesión de hoy · preparación, registro y cuentas</summary>
 <div class="cab-workspace">
 <div class="cab-layout-band" id="cabLayoutTop">
-<section class="panel" id="panelJournal">
-      <header><h2>Sesión de hoy</h2><div class="hgroup"><div class="sesnow off" id="sesNow" aria-live="polite"></div><span class="meta" id="todayLabel">—</span></div></header>
+<section class="panel" id="panelJournal" data-fase="prep">
+      <header><h2>Sesión de hoy</h2><div class="hgroup"><div class="sesnow off" id="sesNow" aria-live="polite"></div><span class="meta" id="todayLabel">—</span><span class="meta" id="cabFaseMeta">Preparación</span></div></header>
       <div class="body">
         <div id="closedBanner" hidden class="closed-banner"></div>
-        <!-- Lo primero de la sesión no es un formulario: es en qué punto estás.
-             Antes lo más grande del panel eran dos campos de texto para cifras
-             que ya vienen calculadas del journal. -->
-        <div class="cab-session-account"><label class="lab" for="cabAcct">Cuenta de trabajo</label><select id="cabAcct"><option value="">todas las cuentas</option></select></div>
         <div class="jstrip" id="jStrip"></div>
-        <div class="qt">
-          <div class="qgrid">
-            <div><label class="lab" for="qtSym">Instrumento</label><input type="text" id="qtSym" placeholder="MNQ, VTI, BTC, O…" aria-label="Instrumento"></div>
-            <div><label class="lab" for="qtDest">Mercado</label><select id="qtDest" aria-label="Destino"></select></div>
-            <div><label class="lab" for="qtAccount">Cuenta de la operación</label><select id="qtAccount" aria-label="Cuenta de esta operación" title="La cuenta se asigna a esta operación, no a toda la sesión"></select></div>
-            <div><button type="button" class="btn primary" id="qtGo">Registrar operación</button></div>
+        <section class="cab-fase" data-cab-fase="prep" id="cabFasePrep" aria-labelledby="cabFasePrepT">
+          <h3 class="cab-fase-t" id="cabFasePrepT">Preparación</h3>
+          <div class="cab-session-account"><label class="lab" for="cabAcct">Cuenta de trabajo</label><select id="cabAcct"><option value="">todas las cuentas</option></select></div>
+          <p class="hint cab-fase-hint">Checklist, ventana y reglas: panel Pre-sesión. Confirma el plan en la barra de arriba.</p>
+        </section>
+        <section class="cab-fase" data-cab-fase="ops" id="cabFaseOps" aria-labelledby="cabFaseOpsT">
+          <h3 class="cab-fase-t" id="cabFaseOpsT">Registro</h3>
+          <div class="qt">
+            <div class="qgrid">
+              <div><label class="lab" for="qtSym">Instrumento</label><input type="text" id="qtSym" placeholder="MNQ, VTI, BTC, O…" aria-label="Instrumento"></div>
+              <div><label class="lab" for="qtDest">Mercado</label><select id="qtDest" aria-label="Destino"></select></div>
+              <div><label class="lab" for="qtAccount">Cuenta de la operación</label><select id="qtAccount" aria-label="Cuenta de esta operación" title="La cuenta se asigna a esta operación, no a toda la sesión"></select></div>
+              <div><button type="button" class="btn primary" id="qtGo">Registrar operación</button></div>
+            </div>
+            <p class="synced" id="qtNote"></p>
           </div>
-          <p class="synced" id="qtNote"></p>
-        </div>
-        <div class="jgrid manual">
-          <div class="jf"><label class="lab" for="jResult">Resultado ($)</label><input type="number" id="jResult" step="1" placeholder="+120 / -80"></div>
-          <div class="jf"><label class="lab" for="jTrades">Operaciones</label><input type="number" id="jTrades" min="0" step="1" placeholder="0"></div>
-          <div class="jf"><span class="lab">Regla rota</span><button type="button" class="toggle" id="jBroke" aria-pressed="false"><span id="jBrokeIcon">○</span><span id="jBrokeText">no</span></button></div>
-        </div>
-        <p class="synced" id="jSync"></p>
-        <div class="jseswrap" id="jSesBreak" hidden></div>
-        <label class="lab" for="jNote">Nota de sesión</label>
-        <textarea id="jNote" placeholder="Qué repetirás o cambiarás en la próxima sesión."></textarea>
-        <div class="jactions">
-          <button type="button" class="btn" id="jClose">Cerrar sesión de hoy</button>
-          <button type="button" class="btn ghost" id="jReopen" hidden>Reabrir</button>
-          <span class="note" id="jSaved"></span>
-        </div>
+          <div class="jgrid manual">
+            <div class="jf"><label class="lab" for="jResult">Resultado ($)</label><input type="number" id="jResult" step="1" placeholder="+120 / -80"></div>
+            <div class="jf"><label class="lab" for="jTrades">Operaciones</label><input type="number" id="jTrades" min="0" step="1" placeholder="0"></div>
+            <div class="jf"><span class="lab">Regla rota</span><button type="button" class="toggle" id="jBroke" aria-pressed="false"><span id="jBrokeIcon">○</span><span id="jBrokeText">no</span></button></div>
+          </div>
+          <p class="synced" id="jSync"></p>
+          <div class="jseswrap" id="jSesBreak" hidden></div>
+        </section>
+        <section class="cab-fase" data-cab-fase="review" id="cabFaseReview" aria-labelledby="cabFaseReviewT">
+          <h3 class="cab-fase-t" id="cabFaseReviewT">Revisión</h3>
+          <label class="lab" for="jNote">Nota de sesión</label>
+          <textarea id="jNote" placeholder="Qué repetirás o cambiarás en la próxima sesión."></textarea>
+          <div class="jactions">
+            <button type="button" class="btn" id="jClose">Cerrar sesión de hoy</button>
+            <button type="button" class="btn ghost" id="jReopen" hidden>Reabrir</button>
+            <span class="note" id="jSaved"></span>
+          </div>
+        </section>
       </div>
     </section>
 <section class="panel" id="panelAccts">
@@ -5973,7 +5958,48 @@ html[data-cabina-visual-theme] .view-prefs-item input{accent-color:var(--accent)
   </div>
 </section>
 </div>
+</div>
 </details>
+<div class="cab-canvas-editor">
+<button type="button" class="btn" id="cabCanvasEdit">Editar posición y tamaño</button>
+<div id="cabCanvasTools" hidden>
+<div class="cab-layout-tools">
+<label>Panel <select id="cabCanvasPanel"></select></label>
+<label>Visible <input id="cabCanvasVisible" type="checkbox" checked></label>
+<label>Columna <input id="cabCanvas-x" type="number" min="1" max="12"></label>
+<label>Fila <input id="cabCanvas-y" type="number" min="1" max="501"></label>
+<label>Ancho <input id="cabCanvas-w" type="number" min="3" max="12"></label>
+<label>Alto <input id="cabCanvas-h" type="number" min="4" max="200"></label>
+<button type="button" class="btn" id="cabCanvasApply">Aplicar al panel</button>
+</div>
+<div class="cab-layout-tools">
+<button type="button" class="btn primary" id="cabCanvasSave">Guardar distribución</button>
+<button type="button" class="btn ghost" id="cabCanvasCancel">Cancelar</button>
+<button type="button" class="btn ghost" id="cabCanvasReset">Restablecer distribución</button>
+</div>
+<p class="hint">Ancho en columnas · alto en filas. Móvil y escritorio guardan distribuciones independientes.</p>
+</div>
+<p id="cabCanvasStatus" class="synced" role="status"></p>
+</div>
+<details class="cab-layout-editor" id="cabLayoutEditor">
+  <summary class="btn ghost">Personalizar Resumen</summary>
+  <p class="hint">Arrastra los paneles o usa los controles. En móvil, las columnas se apilan en el mismo orden.</p>
+  <div class="cab-layout-tools">
+    <button type="button" class="btn sm" id="cabLayoutAdd">+ Columna</button>
+    <button type="button" class="btn sm ghost" id="cabLayoutReset">Restablecer distribución</button>
+  </div>
+  <p class="synced" id="cabLayoutStatus" role="status"></p>
+  <div class="cab-layout-zones" id="cabLayoutZones"></div>
+</details>
+<div class="lab-kpis" id="cabKpis" aria-label="Indicadores de sesión"></div>
+<section class="panel" id="cabEquityPanel">
+  <header><h2>Curva de equity</h2><span class="meta" id="cabEquityMeta">mismas operaciones que Analítica</span></header>
+  <div class="body" id="cabEquity"></div>
+</section>
+<section class="panel" id="cabRecentPanel">
+  <header><h2>Operaciones recientes</h2><span class="meta">mismas filas que Operaciones</span></header>
+  <div class="body" id="cabRecent"></div>
+</section>
 
 </div>
 
@@ -7012,6 +7038,7 @@ html[data-cabina-visual-theme] .view-prefs-item input{accent-color:var(--accent)
 <script src="./discipline.js"></script>
 <script src="./session-break.js"></script>
 <script src="./session-state.js"></script>
+<script src="./trade-date.js"></script>
 <script src="./experience.js"></script>
 <script src="./labs.js"></script>
 <script src="./coach.js"></script>
