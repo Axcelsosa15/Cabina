@@ -447,5 +447,55 @@
    "cSize": true,
    "createdAt": 1700000000017
   }
+ },
+ "playbooks": {
+  "pbAperturaMnq": {
+   "id": "pbAperturaMnq",
+   "name": "Continuación de apertura MNQ",
+   "kind": "futuros",
+   "type": "futuros",
+   "status": "activo",
+   "version": 1,
+   "market": "MNQ",
+   "timeframe": "5m",
+   "window": "09:30–11:00 ET",
+   "tags": "apertura, continuación",
+   "entry": "Ruptura del rango de los primeros 15 minutos con cuerpo amplio",
+   "stop": "10 puntos, al otro lado del rango de apertura",
+   "target": "2R, o cierre de la ventana",
+   "invalidation": "El rango se pierde por el lado opuesto antes de entrar",
+   "costs": "Comisión de ida y vuelta por contrato",
+   "taxes": "Rendimiento de capital, en el ejercicio del cierre",
+   "context": "Rango de apertura definido y volumen sobre la media de 5 sesiones",
+   "management": "Stop a entrada al alcanzar 1R. No se añade.",
+   "edge": "La primera hora concentra el desequilibrio de órdenes del día",
+   "gradeA": "Entrada en la ruptura, stop en su sitio, salida en objetivo o por tiempo",
+   "gradeC": "Entrada perseguida tras más de 3 puntos de extensión",
+   "notes": "No se opera con dato macro pendiente antes de las 10:00 ET",
+   "conditions": "Rango de apertura definido\nVolumen sobre la media de 5 sesiones\nSin dato macro pendiente en la ventana\nEl stop de 10 puntos cabe en el riesgo del día",
+   "createdAt": 1700000000000,
+   "order": 1700000000000
+  }
+ },
+ "ideas": {
+  "idColchonRentaFija": {
+   "id": "idColchonRentaFija",
+   "name": "Colchón en renta fija a corto",
+   "status": "investigando",
+   "category": "renta fija",
+   "market": "Letras a 12 meses",
+   "risk": "bajo",
+   "capital": 5000,
+   "time": 1,
+   "returnExp": "Tipo oficial menos la comisión de custodia",
+   "requirements": "Cuenta que permita suscripción en primario",
+   "killCriteria": "Tipo real bajo cero dos trimestres seguidos",
+   "how": "Escalera de tres vencimientos, renovando el que vence",
+   "why": "El dinero que espera oportunidades debería rendir mientras espera",
+   "source": "Nota de tipos del banco central",
+   "notes": "Comparar antes con el depósito del banco actual",
+   "next": "Comprobar la comisión de custodia de la cuenta actual",
+   "createdAt": 1700000000000
+  }
  }
 }
