@@ -96,10 +96,11 @@ rama y la PR abierta. Es posible, pero es una decisión tuya y no se hace sin pe
 
 ## Lo que falta y es de producto, no de lanzamiento
 
-- **Recordatorio de copia de seguridad.** En un producto local-first, borrar los datos
-  del navegador borra todo. La copia existe —«Ver el texto», importar—, pero nada te
-  recuerda hacerla. Es el hueco más importante que queda para un usuario que no es el
-  autor.
+- ~~**Recordatorio de copia de seguridad.**~~ **Hecho**: con datos y sin sello fresco
+  (o con más de 7 días), Cabina muestra un aviso suave en Inicio y Ajustes.
+  «Exportar copia» abre el diálogo existente; «Ahora no» silencia el día. No empuja
+  notificaciones, no aparece en Operaciones/demo/vacío, y el sello sigue siendo
+  sólo `cabina:last-backup:v1:{uid|local}` (descarga iniciada).
 - ~~**Imagen para compartir** (`og:image`).~~ **Hecha**: `og.png` (1200×630) vive en el
   repositorio y la sirve Pages, sin servidor ajeno. `index.html` la declara con URL
   absoluta porque Twitter y LinkedIn no resuelven una relativa — esas dos líneas

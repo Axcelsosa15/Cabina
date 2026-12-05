@@ -47,6 +47,7 @@ npm run compuerta      # todas + la tabla de la cadena (CI)
 | `sesion-flujo.mjs` | lo mismo recorrido en la app: la cuenta de la sesión no sigue al filtro, el límite sobrevive a subir la regla y a recargar, se puede registrar lo ocurrido en límite, teclado a 390 px, días heredados y sesión abierta del día anterior |
 | `cola-timeout.mjs` | la respuesta que se pierde DESPUÉS de que la base escribió: editar, crear y borrar no duplican ni levantan un conflicto contra la propia escritura; si escribió otro dispositivo, sí |
 | `respaldo-sesion.mjs` | ida y vuelta entera: sesión con dos versiones del plan y una operación, exportada con el botón e importada en un navegador vacío, comparada documento a documento |
+| `backup-remind.mjs` | aviso de copia: aparece sin sello, se silencia el día, desaparece tras exportar o con sello fresco, y no sale en demo ni vacío |
 | `layout-datos.mjs` | guardar, cancelar y restablecer la distribución dejan `cabina-mnq:v1` byte a byte igual; unas preferencias de vista rotas (JSON truncado, panel retirado, tipos equivocados) no impiden arrancar |
 | `diagnostico.mjs` | el diagnóstico de Ajustes y su exportación sin nombres, notas ni importes |
 | `db.mjs` | **arranca un Postgres de verdad**, aplica las migraciones del repositorio y corre las pruebas SQL (concurrencia, aislamiento, capturas). Salta y lo dice si la máquina no tiene servidor |

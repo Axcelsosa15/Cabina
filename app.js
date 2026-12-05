@@ -2972,6 +2972,7 @@
     } catch {}
     consumeRoute();
     redrawCharts();
+    if (typeof renderBackupRemind === "function") { try { renderBackupRemind(); } catch (e) { } }
     /* El idioma, después de que la pestaña entrante haya pintado: su cromo
        estático acaba de entrar en el layout y aún está en español. */
     if (typeof traduce === "function") traduce(idioma());
@@ -19120,6 +19121,66 @@
   }
 
   function bkLastKey() { return "cabina:last-backup:v1:" + (state.nube && nube.ses ? nube.ses.uid : "local"); }
+  /* Recordatorio suave de copia: no empuja, no bloquea, y se silencia el día.
+     El sello de «última descarga» sigue siendo sólo bkLastKey(); aquí no se
+     inventa otro reloj. */
+  const BK_REMIND_DAYS = 7;
+  function bkDismissKey() {
+    return "cabina:backup-remind-dismiss:v1:" + (state.nube && nube.ses ? nube.ses.uid : "local");
+  }
+  function bkHasData() {
+    /* Las sesiones viven en state.dias (subscribe propio), no en COLLS:
+       pedirlas como colección genérica deja el almacén vacío y ocultaría
+       el aviso a quien sólo tenga días guardados. */
+    if ((state.dias || []).some(d => d && d.date)) return true;
+    for (let i = 0; i < BK_PARTS.length; i++) {
+      const k = BK_PARTS[i][0];
+      if (k === "days") continue;
+      if (coll(k).items.length) return true;
+    }
+    const accts = state.settings && state.settings.accounts;
+    return Array.isArray(accts) && accts.length > 0;
+  }
+  function bkNeedsRemind() {
+    if (state.demo || !bkHasData()) return false;
+    try {
+      if (localStorage.getItem(bkDismissKey()) === state.today) return false;
+    } catch (_) { /* sin almacenamiento no se puede silenciar; mejor no empujar */ return false; }
+    try {
+      const stamp = localStorage.getItem(bkLastKey());
+      if (!stamp || !Number.isFinite(Date.parse(stamp))) return true;
+      return (Date.now() - Date.parse(stamp)) >= BK_REMIND_DAYS * 86400000;
+    } catch (_) { return false; }
+  }
+  function renderBackupRemind() {
+    const bar = $("bkRemindBar");
+    if (!bar) return;
+    /* Sólo en Inicio y Ajustes: en Operaciones el aviso empujaba la tabla fuera
+       del fold en teléfono (bitacora-labs: tableTop ≥ 560). */
+    const tab = state.tab || "cabina";
+    const enSitio = tab === "cabina" || tab === "ajustes";
+    const need = enSitio && bkNeedsRemind();
+    bar.hidden = !need;
+    if (!need) return;
+    const enNube = !!(state.nube && nube.ses);
+    bar.dataset.tone = enNube ? "info" : "warn";
+    const text = $("bkRemindText");
+    if (!text) return;
+    let hasStamp = false;
+    try {
+      const stamp = localStorage.getItem(bkLastKey());
+      hasStamp = !!(stamp && Number.isFinite(Date.parse(stamp)));
+    } catch (_) { hasStamp = false; }
+    if (enNube) {
+      text.textContent = hasStamp
+        ? "Tu última copia local tiene más de una semana. Una descarga te protege si pierdes acceso a la cuenta."
+        : "Todavía no hay una copia descargada en este dispositivo. Sirve si algún día no puedes entrar a la cuenta.";
+    } else {
+      text.textContent = hasStamp
+        ? "Tu última copia tiene más de una semana. Si borras los datos del navegador, se pierde todo."
+        : "Todavía no has descargado una copia. Si borras los datos del navegador, se pierde todo.";
+    }
+  }
   function renderBackup() {
     const meta = $("bkMeta"); if (!meta) return;
     const parts = [];
@@ -19148,7 +19209,21 @@
         : imgs === 1
           ? "Sin esto el archivo pesa poco, pero la única captura que tienes se queda en esta cabina."
           : `Sin esto el archivo pesa poco, pero las ${imgs} capturas se quedan en esta cabina.`;
+    renderBackupRemind();
   }
+  $("bkRemindExport").addEventListener("click", () => {
+    /* El diálogo vive dentro de la pestaña Ajustes: si no está visible, showModal
+       abre un cuadro de 0×0. Misma puerta que «Descargar copia» en la paleta. */
+    showTab("ajustes");
+    const datos = $("settingsTabData");
+    if (datos) selectSettingsTab(datos);
+    renderBackup();
+    openSettingsDialog("settingsExport");
+  });
+  $("bkRemindDismiss").addEventListener("click", () => {
+    try { localStorage.setItem(bkDismissKey(), state.today); } catch (_) { /* sin disco no se silencia; el aviso se queda */ }
+    renderBackupRemind();
+  });
   $("bkImgs").addEventListener("change", renderBackup);
   document.querySelectorAll('input[name="bkmode"]').forEach(input => input.addEventListener("change", renderBackup));
   // renderAll() ya corrió más arriba, cuando las constantes de este bloque aún no existían.
