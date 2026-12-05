@@ -3,6 +3,13 @@
 Bitácora es la referencia visual y funcional. Cabina sigue siendo la única
 fuente de datos: QuantEngine, `coll()`, Supabase, RLS y `FUT.filtered`.
 
+## Estado (rama `cursor/bitacora-migration-3ef3`)
+
+- **Operaciones**: pestaña `data-tab="futuros"` con alias `#operaciones` / `#journal`; vista por defecto `Tabla` (`ft.view = diario`); journal, filtros e importador viven en el mismo DOM (sin segundo mount).
+- **Analítica / Estadísticas / Labs**: tabs `edge` (alias `analitica`), `estadisticas`, `correlaciones`, `insights`, `diario`, `calendario` vía `labs.js` y `renderLabs()`.
+- **Pruebas de humo Bitácora**: `test/bitacora-labs.mjs`, `test/bitacora-nav.mjs`, más `orden`, `navegacion-grupos`, `global-task-flow`, `humo`, `layout-operativa`, `idioma`.
+- **Pendiente vs master prompt**: design system Geist completo, Cuentas UI fusionada al detalle Bitácora, eliminación total de duplicados legacy (Historial/Rendimiento como rutas visibles), compuerta CI completa en cada entorno.
+
 ## Arquitectura resultante
 
 | Contrato | Dueño | Consumidores |
