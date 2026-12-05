@@ -128,6 +128,38 @@ console.log('\n═══ 2 · traducir no se lleva por delante lo que había den
     .map(b => { const n = [...b.childNodes].find(x => x.nodeType === 3 && x.data.trim()); return n ? n.data.trim() : ''; })
     .filter(t => /[áéíóúñÁÉÍÓÚÑ]/.test(t) || t === 'Operaciones' || t === 'Inversiones' || t === 'Calculadora' || t === 'Cuentas' || t === 'Historial' || t === 'Ajustes' || t === 'Calendario'));
   ok(pend.length === 0, 'ninguna de las once pestañas se queda en español', pend.join(' | ') || 'ninguna');
+
+  /* Y EL PANEL DE LLAVES, PORQUE ESTA PRUEBA VIGILABA LA BARRA Y NADA MÁS.
+     El panel de la firma post-cuántica se añadió a Ajustes → Datos sin meter
+     una sola de sus cadenas en la tabla de inglés, así que con la app en
+     inglés el panel entero salía en español. Nada se puso rojo: lo único que
+     esta suite miró durante toda su vida fueron las pestañas. Se vigila el
+     panel entero —summary, labels y botones— en vez de cadena por cadena, para
+     que añadir un control nuevo sin traducir vuelva a ponerlo rojo.
+     ALCANCE, dicho sin adornos: esto cubre ESTE panel. El resto de los paneles
+     de Ajustes sigue sin vigilancia de idioma, y los `placeholder` de toda la
+     app no se traducen porque `traduce()` escribe en nodos de texto. */
+  /* La app YA está en inglés aquí: `pulsa(p)`, arriba en este mismo bloque, es
+     lo que la cambió. La primera versión volvía a cambiarla con un
+     selectOption sobre #idiomaBtn —que puede no estar visible— y además la
+     habría devuelto al español. */
+  const llaves = await p.evaluate(() => {
+    const panel = document.getElementById('pqcPanel');
+    if (!panel) return { falta: true };
+    for (const d of [panel, document.getElementById('pqcAnadirPanel')]) if (d) d.open = true;
+    const txt = [...panel.querySelectorAll('summary, label, button')]
+      .map(e => { const n = [...e.childNodes].find(x => x.nodeType === 3 && x.data.trim()); return n ? n.data.trim() : ''; })
+      .filter(Boolean);
+    return { falta: false, txt };
+  });
+  ok(!llaves.falta, 'el panel de llaves existe para poder medirlo');
+  /* Se caza por las cadenas EXACTAS que trae el HTML estático. Un filtro por
+     tildes dejaría pasar «Confiar en esta llave», que no lleva ninguna. */
+  const ESP = ['Firma de los respaldos', 'Añadir una llave a mano', 'Copiar mi llave pública',
+    'Nombre para recordarla', 'Llave pública (base64)', 'Confiar en esta llave'];
+  const quedan = (llaves.txt || []).filter(t => ESP.includes(t));
+  ok(quedan.length === 0, 'con la app en inglés, ningún control del panel de llaves se queda en español',
+    quedan.length ? quedan.join(' | ') : `${(llaves.txt || []).length} controles, todos traducidos`);
   await ctx.close();
 }
 
@@ -221,6 +253,94 @@ console.log('\n═══ 4 · volver a español restaura el original, no lo retr
     JSON.stringify(vuelta) === JSON.stringify(original) ? 'idéntico' : 'difiere');
   const lang = await p.evaluate(() => document.documentElement.lang);
   ok(lang === 'es', 'el atributo lang del documento acompaña al idioma', `lang=${lang}`);
+  await ctx.close();
+}
+
+/* ═══ 5 · EL HOMONIMO, QUE ES EL DEFECTO QUE NADA VIGILABA ═══════════════════
+   Lo que fallaba: `I18N_EN` llevaba `"Fuente": "Font"` Y `"Fuente": "Source"`
+   en el mismo literal de objeto. Ahi gana la ultima, asi que la etiqueta de
+   tipografia de Apariencia salia en ingles como «Source». Siete claves mas
+   estaban repetidas con el MISMO valor —inertes, pero eran la prueba de que
+   nadie contaba las claves—. Ninguna prueba se puso roja: esta suite miraba
+   pestañas, datos del usuario y la vuelta al español, y el contenido de la
+   tabla no lo miraba nadie.
+   Se vigila en dos capas a proposito:
+   §5 lee el literal de app.js y cuenta las claves. Caza la CLASE —cualquier
+      clave repetida, no solo «Fuente»— y lo hace sin navegador, asi que es
+      barato y no puede quedarse verde por un fallo de arranque.
+   §6 abre la app en ingles y lee los dos nodos. Caza que el arreglo de verdad
+      llegue a la pantalla, que es lo unico que ve quien lo usa. */
+console.log('\n═══ 5 · el diccionario de inglés no tiene claves repetidas ═══');
+{
+  const src = readFileSync(join(raiz, 'app.js'), 'utf8').split('\n');
+  const ini = src.findIndex(l => /const I18N_EN\s*=\s*\{/.test(l));
+  ok(ini >= 0, 'se encuentra el literal I18N_EN en app.js', ini >= 0 ? `línea ${ini + 1}` : 'NO');
+  let d = 0, fin = -1;
+  for (let i = ini; i < src.length; i++) {
+    for (const c of src[i]) { if (c === '{') d++; else if (c === '}') d--; }
+    if (d === 0) { fin = i; break; }
+  }
+  const cuerpo = src.slice(ini, fin + 1).join('\n');
+  /* El literal, sin los comentarios de bloque y sin la coma final: asi es JSON
+     valido y lo parsea el motor, no un regex mio. Que PARSEE es parte de lo que
+     se afirma: si deja de ser JSON plano —una clave calculada, un valor que no
+     sea cadena— esta prueba se pone roja y hay que venir a leerla. */
+  const lit = cuerpo.slice(cuerpo.indexOf('{'), cuerpo.lastIndexOf('}') + 1)
+    .replace(/\/\*[\s\S]*?\*\//g, '').replace(/,(\s*\})/g, '$1');
+  let tabla = null, porque = '';
+  try { tabla = JSON.parse(lit); } catch (e) { porque = e.message; }
+  ok(!!tabla, 'el literal es JSON plano: cadena → cadena y nada más', tabla ? 'parsea' : porque);
+  if (tabla) {
+    /* TODAS las apariciones, no la primera de cada linea: varias lineas llevan
+       varias claves, y contar por linea fue justo el error que dejo pasar siete
+       de los ocho duplicados cuando los busque a mano. */
+    const vistas = [...lit.matchAll(/"((?:[^"\\]|\\.)*)"\s*:/g)].map(m => m[1]);
+    const cuenta = new Map();
+    for (const k of vistas) cuenta.set(k, (cuenta.get(k) || 0) + 1);
+    const rep = [...cuenta].filter(([, c]) => c > 1);
+    ok(rep.length === 0, 'ninguna clave aparece dos veces en la tabla',
+      rep.length ? rep.map(([k, c]) => `«${k}» ×${c}`).join(' | ') : `${vistas.length} claves, todas distintas`);
+    ok(vistas.length === Object.keys(tabla).length,
+      'las claves que se escriben son las que el objeto acaba teniendo',
+      `${vistas.length} escritas · ${Object.keys(tabla).length} efectivas`);
+    const valores = Object.values(tabla).filter(v => typeof v !== 'string');
+    ok(valores.length === 0, 'todos los valores son cadenas', `${valores.length} que no lo son`);
+  }
+}
+
+console.log('\n═══ 6 · «Fuente» da Font en Apariencia y Source en Estudio ═══');
+{
+  const { ctx, p } = await abrir();
+  /* NO hace falta navegar a ninguna pestaña: `traduce()` recorre
+     document.querySelectorAll(I18N_SEL) entero, visible o no. Leer textContent
+     de un nodo oculto mide exactamente lo que la capa escribio en el. */
+  /* SE SELECCIONA POR `for`, NO POR `data-en`. Con el selector puesto en el
+     atributo del arreglo, quitar el atributo hacia DESAPARECER el nodo para la
+     prueba y salia `null`: roja, si, pero vigilando «el atributo esta» en vez
+     de «la etiqueta dice lo que debe». Atada al `for`, que es markup estable,
+     quitar `data-en` la pone roja leyendo «Source», que es el defecto real. */
+  const SEL = 'label[for="cabAppearanceFont"]';
+  const antes = await p.evaluate(s => ({
+    etiqueta: document.querySelector(s)?.textContent.trim() ?? null,
+    opcion: [...document.querySelectorAll('#studyType option')].map(o => o.textContent.trim()),
+  }), SEL);
+  ok(antes.etiqueta === 'Fuente', 'en español la etiqueta de tipografía dice «Fuente»', String(antes.etiqueta));
+  ok(antes.opcion.includes('Fuente'), 'en español el tipo de estudio también dice «Fuente»', antes.opcion.join(' · '));
+  await pulsa(p);
+  const ingles = await p.evaluate(s => ({
+    etiqueta: document.querySelector(s)?.textContent.trim() ?? null,
+    opcion: [...document.querySelectorAll('#studyType option')].map(o => o.textContent.trim()),
+  }), SEL);
+  /* LA ASERCION QUE IMPORTA. Antes del arreglo esto decia «Source», porque la
+     clave repetida lo pisaba. */
+  ok(ingles.etiqueta === 'Font', 'en inglés la etiqueta de tipografía dice «Font», no «Source»',
+    String(ingles.etiqueta));
+  ok(ingles.opcion.includes('Source') && !ingles.opcion.includes('Font'),
+    'y el tipo de estudio dice «Source», que es la otra mitad del homónimo',
+    ingles.opcion.join(' · '));
+  await pulsa(p);
+  const vuelta = await p.evaluate(s => document.querySelector(s)?.textContent.trim() ?? null, SEL);
+  ok(vuelta === 'Fuente', 'volver a español restaura «Fuente» en la etiqueta', String(vuelta));
   await ctx.close();
 }
 

@@ -140,11 +140,20 @@ ok(/editó a mano, o se dañó/.test(v4.resumen), 'y no acusa de nada que no pue
 
 console.log('\n═══ 5 · un respaldo ANTERIOR a los sellos no es un error ═══');
 const vieja = JSON.parse(txt);
-delete vieja.checksum; delete vieja.counts; delete vieja.schemaVersion;
+/* `firma` TAMBIEN SE QUITA. Un respaldo de antes de los sellos no llevaba
+   ninguno de los cuatro, y dejarla puesta mientras se borra el checksum
+   fabricaba un fichero que no existe: uno firmado cuyo contenido cambio
+   despues de firmarse. La vista previa hacia bien en llamarlo roto; era el
+   molde el que estaba mal. */
+delete vieja.checksum; delete vieja.counts; delete vieja.schemaVersion; delete vieja.firma;
 const v5 = await vistaPrevia(JSON.stringify(vieja));
 ok(/Importar copia/.test(v5.titulo), 'entra igual', v5.titulo);
 ok(/anterior a los sellos/.test(v5.resumen), 'y se dice que NO SE PUEDE comprobar, que no es lo mismo que que esté bien', v5.resumen.slice(0, 200));
-ok(!/NO CUADRA/.test(v5.resumen), 'y no se la acusa de no cuadrar', v5.resumen.slice(0, 120));
+/* «ESTA COPIA NO CUADRA», que es lo que dice la linea del checksum, y no el
+   «NO CUADRA» suelto: el texto de una firma rota lo contiene tambien, y el
+   patron corto hacia que esta asercion leyera la linea de la firma creyendo
+   leer la del sello. */
+ok(!/ESTA COPIA NO CUADRA/.test(v5.resumen), 'y no se la acusa de no cuadrar', v5.resumen.slice(0, 120));
 
 console.log('\n═══ 6 · la huella no depende del orden de las claves ═══');
 /* Un editor, un `jq`, o cualquier herramienta que reescriba el JSON cambia el

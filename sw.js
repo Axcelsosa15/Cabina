@@ -21,7 +21,12 @@
 
    Vigilado por test/pwa.mjs. */
 
-var CACHE = 'cabina-v6';
+/* v7: entra pqc.js en el casco. El nombre de la cache ES el mecanismo de
+   invalidacion —`activate` borra toda clave que no sea esta—, asi que añadir un
+   fichero a la lista sin subir el numero deja a las instalaciones existentes con
+   un casco de ocho ficheros y una pagina que pide nueve: sin red, el noveno no
+   esta y la firma de los respaldos se apaga sin decirlo. */
+var CACHE = 'cabina-v7';
 
 /* El casco: lo mínimo para que la página pinte sin red. Es exactamente lo que
    publica `pagina.yml`; si divergen, test/pwa.mjs se pone rojo. */
@@ -36,6 +41,7 @@ var CASCO = [
   './experience.js',
   './labs.js',
   './coach.js',
+  './pqc.js',
   './manifest.webmanifest',
   './og.png',
   './icon-192.png',
@@ -150,7 +156,7 @@ function comparaPublicado() {
      tiene que ser la misma que la de los `<script src>` del documento, y eso
      lo exige test/pwa.mjs §1 contra index.html, no la memoria de nadie. */
   var ARCH = ['./index.html', './app.js', './appearance.js',
-              './discipline.js', './session-break.js', './session-state.js', './experience.js', './labs.js', './coach.js'];
+              './discipline.js', './session-break.js', './session-state.js', './experience.js', './labs.js', './coach.js', './pqc.js'];
   return caches.open(CACHE).then(function (c) {
     var distintos = [], comprobados = 0, sinCache = [], fallidos = [];
     return ARCH.reduce(function (cad, f) {
