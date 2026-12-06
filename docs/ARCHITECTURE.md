@@ -8,9 +8,10 @@ app.js                         la app, en un IIFE (~20.700 líneas)
   ├─ QuantEngine (incrustado)  todo el cálculo de dinero, riesgo y estadística
   ├─ almacén                   una interfaz, dos sitios donde guardar, y la cola
   └─ cuentas                   login y sesión contra Supabase (fetch, sin librería)
-appearance · discipline · session-break · session-state · experience · labs .js
-                               módulos puros que app.js consume (tema, disciplina,
-                               recordatorio de pausa, estado de sesión, guía, análisis)
+appearance · discipline · session-break · backup-reminder · session-state
+  · experience · labs .js        módulos puros que app.js consume (tema, disciplina,
+                               recordatorio de pausa, recordatorio de copia, estado
+                               de sesión, guía, análisis)
 
 sw.js                          el casco sin conexión (red primero para el código)
 manifest.webmanifest           lo que hace instalable la página
@@ -42,6 +43,8 @@ test/                          pruebas de navegador (Playwright) y guardianes
 | si otro dispositivo escribió antes que yo | la columna `version` y el `PATCH` condicionado · `nubeDb().escribe` / `.borra` | `conflicto`, `db`, `concurrencia.sql` |
 | con qué versión se queda el usuario en un conflicto | `abreConflicto` · enseña las dos y no elige | `conflicto` |
 | si un respaldo llegó entero | `bkSellos` al exportar · `bkVerifica` al importar | `integridad` |
+| **si toca hacer copia, y cuánto trabajo no está copiado** | `CabinaBackupReminder.evaluate` (`backup-reminder.js`, puro) · los recuentos los da `bkCuentaActual()` y son los MISMOS que se guardan al exportar, para que descargar siempre apague el aviso | `respaldo-recordatorio` |
+| cómo se llega a la exportación desde fuera de Ajustes | `abreExportar()` (app) · la paleta de comandos y la barra de aviso llaman ahí: `showModal()` sobre un diálogo dentro de un panel oculto no pinta nada, y un `click()` directo sobre `#bkExport` se salta la elección de las capturas | `respaldo-recordatorio` |
 | edge, Sharpe, drawdown, Monte Carlo | `QE.analizarEdge` · `metricasCurva` · `simularCuenta` | `edge`, `radiografia` |
 | **MAE y MFE desde barras OHLC** | `QE.excursionDeBarras` (motor) · los extremos son exactos, y lo que la resolucion de la barra no decide sale con su codigo en `ambiguo` | `quant.test.js` |
 | **si un objetivo en R se habria alcanzado** | `QE.objetivoAlcanzable` (motor) · `null` cuando una misma barra contiene stop y objetivo | `quant.test.js` |

@@ -449,6 +449,12 @@ dice('humo', 'suite', 'Smoke test de producción: el payload de Pages sobre HTTP
   dice('sesion-flujo', 'suite', 'La sesión se guarda como se ve: el límite sobrevive a cambiar la regla y a recargar, y reabrir conserva el cierre', 'sesión');
   dice('cola-timeout', 'suite', 'Una respuesta perdida tras escribir no duplica ni se convierte en conflicto contra uno mismo; la de otro dispositivo sí', 'persistencia');
   dice('respaldo-sesion', 'suite', 'Un respaldo restaurado en un navegador vacío devuelve la sesión, las operaciones y las reglas idénticas', 'persistencia');
+  /* QUE LA COPIA EXISTA NO ES QUE SE HAGA. Las dos filas de arriba prueban que un
+     respaldo sale entero y vuelve entero; ninguna prueba que alguien se acuerde de
+     hacerlo, y en local-first eso es la diferencia entre tener copia y no tenerla.
+     La fila vigila además lo que es fácil romper sin notarlo: un aviso que no se
+     puede apagar, o que da por copiado lo que no se puede medir. */
+  dice('respaldo-recordatorio', 'suite', 'El aviso de copia dice cuánto no está copiado, se apaga al copiar, se puede callar y se re-arma', 'persistencia');
   dice('layout-datos', 'suite', 'La distribución es presentación: guardarla, cancelarla o restablecerla no toca datos, y rota no tumba el arranque', 'sesión');
   dice('diagnostico', 'suite', 'El diagnóstico dice guardado, pendientes y último error, y se exporta sin datos del diario', 'instalación');
 }
@@ -480,6 +486,66 @@ fila('index.html', 'Las cifras importadas cuadran con la plataforma del bróker'
    concreto se leen como se cree. */
 fila('index.html', 'Un export de barras real se lee como se cree', 'UNKNOWN',
   'los CSV de barras.mjs son sintéticos; que las columnas y el huso de un export concreto de TradingView o del bróker se mapeen bien exige un fichero REAL en test/fixtures/, que no existe');
+
+/* ── EL README NO PUEDE PROMETER UNA CIFRA QUE NO MIDE ──────────────────────
+   El bloque «Estado» del README decía 61 suites y 1.866 aserciones cuando ya
+   eran 138 y más de 4.100. No fue una errata: es una cifra que cambia con CADA
+   prueba que alguien escribe, así que mantenerla a mano está condenado desde el
+   primer día. En un repositorio cuya tesis es que un número tiene que medir lo
+   que dice, eso no se arregla corrigiéndolo otra vez — se arregla aquí, donde
+   los números YA están medidos, con el mismo patrón que `pwa.mjs` usa con el
+   casco y `publicado.mjs` con el workflow: la cifra no se escribe dos veces, se
+   compara contra la única que se midió.
+
+   EL NÚMERO DE ASERCIONES NO SE PUEDE FIJAR, Y LO DEMOSTRÓ ESTA MISMA FILA.
+   Su primera versión exigía la cifra exacta. En verde aquí con 4.157, y en rojo
+   en CI con 4.167 — el MISMO commit, diez aserciones de diferencia. Alguna
+   aserción es condicional y depende de la máquina, así que cualquier número
+   exacto escrito en el README es falso en una de las dos. No es que el README
+   estuviera mal mantenido: es que esa cifra no era comprobable NUNCA.
+
+   Así que de las aserciones se comprueba una COTA, que sí es una afirmación que
+   se puede sostener en las dos máquinas, y se comprueba por los dos lados: que
+   no sea mentira (lo medido por debajo de lo prometido) y que no se haya
+   quedado inútil de vieja (lo medido 500 por encima, o sea que la cota ya no
+   dice nada). Suites y archivos SÍ coincidieron exactamente en las dos
+   máquinas, así que ésos se siguen exigiendo al número.
+
+   LO QUE ESTA FILA NO CUBRE, dicho para que nadie la dé por completa:
+
+     · las 383 del motor — `correr.mjs` no imprime el contador de aserciones de
+       `quant.test.js`, y volver a ejecutarlo aquí daría dos verdades posibles,
+       que es exactamente lo que la cabecera de este archivo prohíbe;
+     · el propio recuento de filas de la compuerta («52 PASS … de 57») — una
+       fila que se cuenta a sí misma cambia el número que comprueba. Las dos se
+       mueven sólo cuando alguien toca el motor o esta tabla a propósito, no con
+       cada prueba nueva, que es el desfase que esto existe para cerrar. */
+{
+  const readme = leer('README.md');
+  const sus = suite.out.match(/^(\d+)\/(\d+) en verde · (\d+) s$/m);
+  const ase = suite.out.match(/^(\d+) aserciones ejecutadas en (\d+) archivos/m);
+  /* El README escribe los miles con punto («4.153»); se comparan los números,
+     no su tipografía. */
+  const n = x => Number(String(x).replace(/\./g, ''));
+  const dicho = readme && readme.match(/\|\s*suites\s*\|\s*\*\*([\d.]+)\*\*,\s*más de\s+([\d.]+)\s+aserciones[^|]*?en\s+([\d.]+)\s+archivos/);
+  if (!readme) fila('index.html', 'El README mide lo que dice del tamaño de la suite', 'FAIL', 'no se pudo leer README.md');
+  else if (!dicho) fila('index.html', 'El README mide lo que dice del tamaño de la suite', 'FAIL',
+    'la fila «suites» del bloque Estado no tiene la forma esperada («**N**, más de M aserciones … en K archivos»); si cambió a propósito, actualiza esta comprobación');
+  else if (!sus || !ase) fila('index.html', 'El README mide lo que dice del tamaño de la suite', 'FAIL',
+    'la suite no imprimió sus totales, así que no hay nada contra lo que comparar');
+  else {
+    const HOLGURA = 500;
+    const cota = n(dicho[2]), medidas = n(ase[1]);
+    const mal = [];
+    if (n(dicho[1]) !== n(sus[2])) mal.push(`suites: el README dice ${dicho[1]} y se ejecutan ${sus[2]}`);
+    if (medidas < cota) mal.push(`aserciones: el README promete más de ${dicho[2]} y se ejecutan ${medidas}`);
+    else if (medidas >= cota + HOLGURA) mal.push(`aserciones: la cota del README (${dicho[2]}) se quedó vieja, hay ${medidas}; súbela`);
+    if (n(dicho[3]) !== n(ase[2])) mal.push(`archivos: el README dice ${dicho[3]} y hay ${ase[2]}`);
+    fila('index.html', 'El README mide lo que dice del tamaño de la suite', mal.length ? 'FAIL' : 'PASS',
+      mal.length ? mal.join(' · ')
+        : `${sus[2]} suites · ${medidas} aserciones (el README promete más de ${dicho[2]}) · ${ase[2]} archivos`);
+  }
+}
 
 /* ── LA TABLA ── */
 const C = { PASS: '✅', FAIL: '❌', UNKNOWN: '—' };

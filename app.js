@@ -1332,7 +1332,15 @@
     "Antes de Asia": "Before Asia",
     "Apariencia": "Appearance", "Preferencias": "Preferences", "Datos": "Data",
     "Ayuda y atajos": "Help and shortcuts", "Tu espacio de trabajo": "Your workspace",
-    "Fuente": "Font", "Texto": "Text", "Pequeño": "Small", "Normal": "Normal", "Grande": "Large",
+    /* «Tipografía» y no «Fuente» A PROPÓSITO, y no es cosmética: el diccionario se
+       indexa por el texto ESPAÑOL, así que dos sentidos del mismo término no caben
+       en una clave. «Fuente» es la tipografía aquí y la procedencia en Estudio
+       («Fuente»: "Source", más abajo), y como un objeto literal deja ganar a la
+       última, la etiqueta de Apariencia se leía «Source» en inglés: medido en el
+       navegador, no deducido. Renombrar el español las separa de raíz y deja las
+       dos traducciones correctas. Si vuelve a aparecer un homónimo, `idioma.mjs`
+       lo caza antes de que llegue a la pantalla. */
+    "Tipografía": "Font", "Texto": "Text", "Pequeño": "Small", "Normal": "Normal", "Grande": "Large",
     "Equilibrada": "Balanced", "Aplicar": "Apply", "Datos y respaldos": "Data and backups",
     "Exportar copia": "Export backup", "Incluir capturas": "Include screenshots",
     "Restaurar una copia": "Restore backup", "Abrir demo": "Open demo", "Salir de demo": "Exit demo",
@@ -1370,6 +1378,8 @@
     "+ Rápido": "+ Quick",
     "1R en la simulación vale": "1R in the simulation is worth",
     "Ahora no": "Not now",
+    "Sin copia": "No backup",
+    "Hacer la copia": "Back up now",
     "Ajustes": "Settings",
     "Admin": "Admin",
     "Analizar": "Analyze",
@@ -18169,13 +18179,7 @@
       /* Misma puerta que Exportar en Ajustes → Datos: abre el diálogo con la
          opción de capturas. Un click() silencioso sobre #bkExport saltaba esa
          elección y dejaba al usuario en Resumen. */
-      { g: "Acciones", i: "⤓", t: "Descargar copia de seguridad", s: "", f: () => {
-        showTab("ajustes");
-        const datos = document.getElementById("settingsTabData");
-        if (datos) selectSettingsTab(datos);
-        renderBackup();
-        openSettingsDialog("settingsExport");
-      } },
+      { g: "Acciones", i: "⤓", t: "Descargar copia de seguridad", s: "", f: abreExportar },
 
       { g: "Ir a", i: "▣", t: "Inicio", s: "C", f: ir("cabina") },
       { g: "Ir a", i: "▤", t: "Operaciones · resumen", s: "F", f: ir("futuros", "resumen") },
@@ -19912,7 +19916,13 @@
       const perdidas = b.imagesInlined && b.imagesInlined.failed;
       $("bkRetry").hidden = !perdidas;
       if (!perdidas) {
-        try { localStorage.setItem(bkLastKey(), new Date().toISOString()); } catch (_) { /* Download completed; the date is optional local metadata. */ }
+        /* Se anota la fecha Y los recuentos de ese momento, para que el aviso
+           pueda decir cuántos registros entraron después. Un silencio anterior
+           sobra: la copia que pedía ya está hecha. */
+        try {
+          localStorage.setItem(bkLastKey(), JSON.stringify(BR().sello(Date.now(), bkCuentaActual())));
+          localStorage.removeItem(bkDismissKey());
+        } catch (_) { /* Download completed; the date is optional local metadata. */ }
         renderBackup();
       }
       bkSay(`Archivo ${how} · ${bkSize(txt)} · ${st.text}.` + (withImgs ? ` ${plu(st.inlined, "captura va dentro", "capturas van dentro")}${perdidas ? `, ${plu(perdidas, "no se pudo leer", "no se pudieron leer")}. Copia incompleta: reintenta para incluirlas` : ""}.` : st.images ? ` ${plu(st.images, "captura se queda", "capturas se quedan")} en esta cabina.` : ""), !!perdidas);
@@ -20302,7 +20312,72 @@
   }
 
   function bkLastKey() { return "cabina:last-backup:v1:" + (state.nube && nube.ses ? nube.ses.uid : "local"); }
+  /* El silencio del aviso, por dueño igual que la fecha: la pregunta es «¿ya le
+     dijo ESTA persona que ahora no?», y sin cuenta todavía no hay ninguna. Su
+     AUSENCIA significa «nunca lo silenció», no «silenciado»: el mismo
+     razonamiento que BIENV_KEY y el idioma. */
+  function bkDismissKey() { return "cabina:backup-dismissed:v1:" + (state.nube && nube.ses ? nube.ses.uid : "local"); }
+  function bkLee(clave) { try { return localStorage.getItem(clave); } catch (e) { return null; } }
+  /* LOS RECUENTOS DE AHORA. Son los de las colecciones vivas y los días en
+     memoria, no los del sello del fichero: `bkSellos` cuenta lo que entró en el
+     JSON —incluidos días que `allDayDocs()` trae de la base— y restar dos
+     fuentes distintas dejaría una diferencia constante que ninguna descarga
+     podría bajar a cero, o sea un aviso imposible de apagar. Una sola función
+     los produce, y es la misma que se guarda al exportar: por eso descargar
+     siempre apaga la barra. */
+  function bkCuentaActual() {
+    const c = { days: (state.dias || []).length };
+    BK_PARTS.forEach(([k]) => { if (k !== "days") c[k] = coll(k).items.length; });
+    return c;
+  }
+  const BR = () => (typeof CabinaBackupReminder !== "undefined" ? CabinaBackupReminder : null);
+  function bkEstado() {
+    const br = BR(); if (!br) return null;
+    return br.evaluate({ now: Date.now(), counts: bkCuentaActual(), last: bkLee(bkLastKey()), dismissed: bkLee(bkDismissKey()) });
+  }
+  /* El texto. Dice la cifra cuando la hay y el MOTIVO cuando no: un cero en el
+     sitio de «no se puede medir» es indistinguible de «lo tienes todo copiado»,
+     que es justo la frase que esta barra existe para no decir. */
+  function bkTextoBar(ev) {
+    const edad = ev.sinceDays === null ? null : ev.sinceDays === 0 ? "hoy" : "hace " + plu(ev.sinceDays, "día", "días");
+    const cuanto = ev.unbacked === null
+      ? "No se puede decir cuánto trabajo no está copiado (" + ev.unbackedReason + ")"
+      : plu(ev.unbacked, "registro", "registros") + (ev.unbacked === 1 ? " no está" : " no están") + " en ninguna copia fuera de Cabina";
+    const ultima = ev.status === "sin-registrar" ? "No consta ninguna copia de esta cabina."
+      : edad === null ? "No se puede medir desde cuándo: la fecha guardada es posterior al reloj de este dispositivo."
+      : "La última copia es de " + edad + ".";
+    return cuanto + ". " + ultima;
+  }
+  /* LO QUE LA BARRA CALLA, que es la mitad del trabajo:
+
+       · En DEMO los datos son inventados y `bkExport` ya está deshabilitado.
+       · ANTES DE QUE LAS LECTURAS ESTÉN CONFIRMADAS. Con cuenta, durante
+         «cargando datos» los recuentos valen 0, y avisar ahí diría «nada sin
+         copia» de una cabina llena. Se exige lo MISMO que exige ese rótulo.
+       · NUNCA POR ENCIMA DE UN ESTADO PEOR. Un conflicto, un SIN GUARDAR, una
+         sesión caducada o un backend incompatible ya mandan copiar el respaldo y
+         son más urgentes: esta barra no compite con ellos por el sitio.
+       · Con CERO REGISTROS no hay nada que copiar. */
+  function pintaBackupBar() {
+    const bar = $("backupBar"); if (!bar) return;
+    const listo = state.listo && !state.demo
+      && (!state.nube || (state.cfgConocida && state.daysKnown && state.dayKnown && !COLLS.some(n => !coll(n).loaded)));
+    const peor = (typeof conflictos !== "undefined" && conflictos.size > 0)
+      || (typeof sinGuardar !== "undefined" && sinGuardar.size > 0)
+      || (state.nube && (nube.caducada || nube.occ === false));
+    const ev = listo && !peor ? bkEstado() : null;
+    bar.hidden = !(ev && ev.shouldRemind);
+    /* El texto sólo se reescribe si cambió: `role="status"` lo anuncia a un lector
+       de pantalla, y repintar la misma frase en cada fanout lo haría repetirla. */
+    if (ev && ev.shouldRemind) {
+      const txt = bkTextoBar(ev), msg = $("backupBarMsg");
+      if (msg.textContent !== txt) msg.textContent = txt;
+    }
+  }
   function renderBackup() {
+    /* La barra se pinta ANTES del corte de abajo: vive fuera del diálogo, así que
+       un panel de ajustes que no esté en el DOM no puede dejarla sin repintar. */
+    pintaBackupBar();
     const meta = $("bkMeta"); if (!meta) return;
     const parts = [];
     BK_PARTS.forEach(([k, one, many]) => { if (k === "days") return; const n = coll(k).items.length; if (n) parts.push(plu(n, one, many)); });
@@ -20310,8 +20385,12 @@
     eachImage({ trades: coll("trades").items, playbooks: coll("playbooks").items, research: coll("research").items }, im => { if (hasImg(im)) imgs++; });
     meta.textContent = parts.length ? parts.join(" · ") + (imgs ? " · " + plu(imgs, "captura", "capturas") : "") : "sin datos todavía";
     const last = $("bkLastBackup");
-    try { const date = localStorage.getItem(bkLastKey()); last.textContent = date && Number.isFinite(Date.parse(date)) ? "Último respaldo: " + new Date(date).toLocaleString(idioma() === "en" ? "en-US" : "es", { dateStyle: "medium", timeStyle: "short" }) + " · descarga iniciada" : "Último respaldo: Sin registrar"; }
-    catch (_) { last.textContent = "Último respaldo: Sin registrar"; }
+    /* Lee las DOS formas del registro: el JSON con recuentos y la cadena ISO
+       suelta que escribían las versiones anteriores. Nadie pierde su fecha. */
+    const ultima = BR() ? BR().leeSello(bkLee(bkLastKey())) : null;
+    last.textContent = ultima
+      ? "Último respaldo: " + new Date(ultima.at).toLocaleString(idioma() === "en" ? "en-US" : "es", { dateStyle: "medium", timeStyle: "short" }) + " · descarga iniciada"
+      : "Último respaldo: Sin registrar";
     ["bkExportOpen", "bkImportOpen", "bkShow", "bkPaste", "bkExport"].forEach(id => { $(id).disabled = !!state.demo || (id === "bkExport" && bkExporting); });
     if (state.demo) bkSay("Sal de la demo para gestionar tus respaldos.");
     const nota = $("bkModeNote"), modos = $("bkModes");
@@ -20331,6 +20410,33 @@
           ? "Sin esto el archivo pesa poco, pero la única captura que tienes se queda en esta cabina."
           : `Sin esto el archivo pesa poco, pero las ${imgs} capturas se quedan en esta cabina.`;
   }
+  /* LA ÚNICA PUERTA PARA ABRIR LA EXPORTACIÓN DESDE FUERA DE AJUSTES, y el
+     comentario de la paleta de comandos ya decía por qué: «un click() silencioso
+     sobre #bkExport saltaba esa elección —la de las capturas— y dejaba al
+     usuario en Resumen». Y hay una razón más, medida al escribir esta barra: el
+     diálogo vive DENTRO del panel de Ajustes, así que `showModal()` sobre él sin
+     estar en esa pestaña no pinta nada —`display:none` gana— y un error de
+     descarga se quedaba sin un sitio donde verse. Por eso se llega a la
+     exportación por el mismo camino que una persona: pestaña, categoría,
+     diálogo. La paleta y esta barra llaman aquí; no hay una segunda copia que
+     pueda divergir. */
+  function abreExportar() {
+    showTab("ajustes");
+    const datos = document.getElementById("settingsTabData");
+    if (datos) selectSettingsTab(datos);
+    renderBackup();
+    openSettingsDialog("settingsExport");
+  }
+  /* El botón LLEVA a la copia, no la hace a tus espaldas: la opción de meter las
+     capturas cambia lo que el archivo contiene, y elegirla es de quien copia. */
+  $("backupBarExport").addEventListener("click", abreExportar);
+  /* «Ahora no» anota el punto en que se calló. El aviso vuelve cuando el trabajo
+     pase de ahí: un silencio que no se levanta nunca convierte el recordatorio
+     en nada, y uno que vuelve en cada recarga enseña a ignorarlo. */
+  $("backupBarNo").addEventListener("click", () => {
+    try { localStorage.setItem(bkDismissKey(), JSON.stringify(BR().sello(Date.now(), bkCuentaActual()))); } catch (e) { }
+    pintaBackupBar();
+  });
   $("bkImgs").addEventListener("change", renderBackup);
   document.querySelectorAll('input[name="bkmode"]').forEach(input => input.addEventListener("change", renderBackup));
   // renderAll() ya corrió más arriba, cuando las constantes de este bloque aún no existían.

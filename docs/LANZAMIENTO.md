@@ -96,10 +96,21 @@ rama y la PR abierta. Es posible, pero es una decisión tuya y no se hace sin pe
 
 ## Lo que falta y es de producto, no de lanzamiento
 
-- **Recordatorio de copia de seguridad.** En un producto local-first, borrar los datos
-  del navegador borra todo. La copia existe —«Ver el texto», importar—, pero nada te
-  recuerda hacerla. Es el hueco más importante que queda para un usuario que no es el
-  autor.
+- ~~**Recordatorio de copia de seguridad.**~~ **Hecho.** En un producto local-first,
+  borrar los datos del navegador borra todo, y la copia existía sin que nada la
+  recordara: la fecha del último respaldo se guardaba y sólo se pintaba DENTRO del
+  diálogo de Ajustes. Ahora, cuando hay trabajo que no está en ninguna copia, una
+  barra lo dice al abrir con **la cifra** —cuántos registros llegaron después de la
+  última copia— y lleva al diálogo de exportar, con la elección de las capturas
+  delante. Tres decisiones que no son obvias y que `test/respaldo-recordatorio.mjs`
+  fija: sin fecha guardada se dice **«no consta»** y no una antigüedad inventada; lo
+  que no se puede restar —una copia vieja que no anotó recuentos— sale **con su
+  motivo y no como un cero**, porque un cero ahí es indistinguible de «lo tienes todo
+  copiado»; y **«Ahora no» se puede vaciar y se re-arma** cuando el trabajo pasa de
+  ese punto, porque un silencio para siempre convierte el aviso en nada y uno que
+  vuelve en cada recarga enseña a ignorarlo. El aviso calla en la demo, con la cabina
+  vacía, mientras las lecturas no están confirmadas y por encima de un estado peor
+  (un conflicto o un SIN GUARDAR, que ya mandan copiar el respaldo).
 - ~~**Imagen para compartir** (`og:image`).~~ **Hecha**: `og.png` (1200×630) vive en el
   repositorio y la sirve Pages, sin servidor ajeno. `index.html` la declara con URL
   absoluta porque Twitter y LinkedIn no resuelven una relativa — esas dos líneas
