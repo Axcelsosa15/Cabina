@@ -68,10 +68,12 @@ try {
   await page.locator('#tabnav .tabbtn[data-tab="futuros"]').click();
   const protocolo = await page.locator('#ftNew').evaluate(el => {
     const fondo = () => getComputedStyle(el).backgroundColor;
+    const tenia = el.classList.contains('gated');
+    el.classList.remove('gated');
     const normal = fondo();
     el.classList.add('gated');
     const fuera = fondo();
-    el.classList.remove('gated');
+    el.classList.toggle('gated', tenia);
     return { normal, fuera };
   });
   ok(protocolo.normal !== protocolo.fuera,
