@@ -12287,12 +12287,14 @@
     const path = pts.map((p, k) => (k ? "L" : "M") + x(p.i).toFixed(1) + " " + y(p.v).toFixed(1)).join(" ");
     const area = path + ` L${x(pts.length - 1).toFixed(1)} ${y(0).toFixed(1)} L${x(0).toFixed(1)} ${y(0).toFixed(1)} Z`;
     const ddPath = pts.map((p, k) => (k ? "L" : "M") + x(p.i).toFixed(1) + " " + y(p.v).toFixed(1)).join(" ") + pts.slice().reverse().map(p => ` L${x(p.i).toFixed(1)} ${y(p.v - p.dd).toFixed(1)}`).join("") + " Z";
-    const last = pts[pts.length - 1]; const fmtK = v => Math.abs(v) >= 1e3 ? "$" + (v / 1e3).toFixed(1) + "k" : "$" + v;
+    const last = pts[pts.length - 1];
+    const tono = last.v > 0 ? " up" : last.v < 0 ? " down" : "";
+    const fmtK = v => Math.abs(v) >= 1e3 ? (v < 0 ? "-$" : "$") + (Math.abs(v) / 1e3).toFixed(1) + "k" : money(v);
     $("eqMeta").innerHTML = `máx. drawdown <span class="neg">${money(maxDD)}</span>`;
     wrap.innerHTML = `<svg class="chart" id="eqChart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Curva de equity">
       <g class="grid">${ticks.map(v => `<line x1="${pl}" x2="${W - pr}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"></line><text x="${pl - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${fmtK(v)}</text>`).join("")}</g>
-      <path class="dd" d="${ddPath}"></path><path class="a1" d="${area}"></path><path class="s1" d="${path}"></path>
-      <circle class="end" cx="${x(last.i).toFixed(1)}" cy="${y(last.v).toFixed(1)}" r="4"></circle>
+      <path class="dd" d="${ddPath}"></path><path class="a1${tono}" d="${area}"></path><path class="s1${tono}" d="${path}"></path>
+      <circle class="end${tono}" cx="${x(last.i).toFixed(1)}" cy="${y(last.v).toFixed(1)}" r="4"></circle>
       <text x="${(x(last.i) - 8).toFixed(1)}" y="${(y(last.v) - 8).toFixed(1)}" text-anchor="end" style="fill:var(--text);font-weight:600">${money(last.v)}</text>
       <text x="${pl}" y="${H - 6}">1</text><text x="${W - pr}" y="${H - 6}" text-anchor="end">op. ${closed.length}</text>
       <g id="eqHover" style="display:none"><line class="xh" y1="${pt}" y2="${H - pb}"></line><circle class="hp" r="4"></circle></g>
@@ -17639,7 +17641,14 @@
     const x = i => pl + i / (pts.length - 1) * (W - pl - pr);
     const y = v => pt + (1 - (v - y0) / (y1 - y0 || 1)) * hTop;
     const yb = pt + hTop + sep, yd = v => yb + (v / (d0 || -1)) * hDD;
-    const fmtK = v => Math.abs(v) >= 1e3 ? (v < 0 ? "-$" : "$") + (Math.abs(v) / 1e3).toFixed(1) + "k" : money(v);
+    const span = Math.max(...vals) - Math.min(...vals);
+    /* Un eje de $600 alrededor de $50.000 no cabe en «$50.4k»: dos ticks
+       distintos se imprimen igual y la curva parece no tener escala. */
+    const fmtK = v => (Math.abs(v) >= 1e3 && span >= 2500)
+      ? (v < 0 ? "-$" : "$") + (Math.abs(v) / 1e3).toFixed(1) + "k"
+      : money(v);
+    const delta = pts[pts.length - 1].v - pts[0].v;
+    const tono = delta > 0 ? " up" : delta < 0 ? " down" : "";
     const linea = pts.map((p, k) => (k ? "L" : "M") + x(k).toFixed(1) + " " + y(p.v).toFixed(1)).join(" ");
     const area = pts.map((p, k) => (k ? "L" : "M") + x(k).toFixed(1) + " " + yd(p.dd).toFixed(1)).join(" ") + ` L${x(pts.length - 1).toFixed(1)} ${yb.toFixed(1)} L${x(0).toFixed(1)} ${yb.toFixed(1)} Z`;
     $("mxCurvaMeta").innerHTML = `máx. drawdown <span class="neg">${money(-c.curva.mdd)}</span>${c.capital > 0 ? " · " + mxPct(c.curva.mddPct) : ""}`;
@@ -17647,7 +17656,7 @@
       <g class="grid">${tk.map(v => `<line x1="${pl}" x2="${W - pr}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"></line><text x="${pl - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${fmtK(v)}</text>`).join("")}
       ${tkd.map(v => `<line x1="${pl}" x2="${W - pr}" y1="${yd(v).toFixed(1)}" y2="${yd(v).toFixed(1)}"></line><text x="${pl - 6}" y="${(yd(v) + 4).toFixed(1)}" text-anchor="end">${fmtK(v)}</text>`).join("")}</g>
       <text x="${pl}" y="${(yb - 8).toFixed(1)}" style="fill:var(--muted)">drawdown desde el pico</text>
-      <path class="s1" id="mxEq" d="${linea}"></path><path class="mxdd" id="mxDdArea" d="${area}"></path>
+      <path class="s1${tono}" id="mxEq" d="${linea}"></path><path class="mxdd" id="mxDdArea" d="${area}"></path>
       <text x="${pl}" y="${H - 6}">inicio</text><text x="${W - pr}" y="${H - 6}" text-anchor="end">op. ${pts.length - 1}</text></svg>`;
   }
 
