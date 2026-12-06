@@ -86,6 +86,68 @@ const textoPestana = (p, tab) => p.evaluate(t => {
   return { palabra: n ? n.data.trim() : null, contador: !!b.querySelector('span.n'), lang: document.documentElement.lang };
 }, tab);
 
+/* ═══ 0 · EL DICCIONARIO NO PUEDE TENER DOS VERDADES PARA UNA CLAVE ═══════════
+
+   El fallo que esto caza ya ocurrió, y es invisible de las dos maneras que
+   importan: `"Fuente"` estaba DOS VECES en `I18N_EN`, primero como "Font" —la
+   tipografía, en Apariencia— y después como "Source" —la procedencia, en
+   Estudio—. Un objeto literal de JavaScript no avisa: la última gana en
+   silencio, la primera queda muerta, y la etiqueta de Apariencia se leía
+   «Source» en inglés. Ni el navegador ni ninguna prueba decían nada.
+
+   La causa es estructural, no un descuido: el diccionario se indexa por el
+   TEXTO ESPAÑOL, así que un término con dos sentidos no cabe en una clave. La
+   salida es renombrar el español de uno de los dos sitios —es lo que se hizo
+   con «Tipografía»—, y esta sección es lo que obliga a hacerlo la próxima vez
+   en vez de dejar que gane la última línea escrita.
+
+   No necesita navegador: lee el fichero. Va primero porque un diccionario roto
+   invalida todo lo que las secciones siguientes midan sobre él. */
+console.log('\n═══ 0 · el diccionario: una clave, una traducción ═══');
+{
+  const js = readFileSync(join(raiz, 'app.js'), 'utf8');
+  const i = js.indexOf('const I18N_EN = {');
+  ok(i > 0, 'el diccionario del inglés existe en app.js');
+  /* Se recorta por conteo de llaves y no con una expresión regular: el cuerpo
+     lleva comentarios con llaves dentro y un `[\s\S]*?` se queda corto o se
+     pasa de largo según cuál aparezca antes. */
+  let prof = 0, abre = js.indexOf('{', i), fin = abre;
+  for (let k = abre; k < js.length; k++) {
+    const c = js[k];
+    if (c === '{') prof++;
+    else if (c === '}') { prof--; if (prof === 0) { fin = k; break; } }
+  }
+  const cuerpo = js.slice(abre + 1, fin);
+  const re = /"((?:[^"\\]|\\.)*)"\s*:\s*"((?:[^"\\]|\\.)*)"/g;
+  const vistas = new Map(), choques = [], repes = [];
+  let m;
+  while ((m = re.exec(cuerpo))) {
+    const [, es, en] = m;
+    if (vistas.has(es)) (vistas.get(es) === en ? repes : choques).push([es, vistas.get(es), en]);
+    else vistas.set(es, en);
+  }
+  ok(choques.length === 0,
+    'ninguna clave española tiene DOS traducciones distintas (la última ganaría en silencio)',
+    choques.length
+      ? choques.map(([es, a, b]) => `${JSON.stringify(es)}: ${JSON.stringify(a)} vs ${JSON.stringify(b)} — gana la segunda`).join(' · ')
+      : `${vistas.size} claves, ningún choque`);
+  /* Una repetida con la MISMA traducción no cambia nada en pantalla, así que no
+     cierra la compuerta; se dice porque es una línea que sobra y porque es el
+     paso previo a un choque de verdad. */
+  if (repes.length) console.log(`     (aviso: ${repes.length} clave(s) repetida(s) con la misma traducción: ${repes.map(r => JSON.stringify(r[0])).join(' · ')})`);
+
+  /* Y EL NÚMERO QUE EL README PROMETE, CONTADO. El bloque de estado decía 246
+     cuando ya eran más de 350: una cifra que no mide lo que dice es exactamente
+     lo que este repositorio persigue en los números del producto, y no hay razón
+     para tolerarlo en los suyos. */
+  const readme = readFileSync(join(raiz, 'README.md'), 'utf8');
+  const dichas = [...readme.matchAll(/(\d+)\s+cadenas/g)].map(x => Number(x[1]));
+  ok(dichas.length > 0, 'el README dice cuántas cadenas tiene la capa de inglés', dichas.join(' · '));
+  ok(dichas.every(n => n === vistas.size),
+    'y ese número es el que hay de verdad en el diccionario',
+    `README: ${dichas.join(' · ') || 'ninguno'} · diccionario: ${vistas.size}`);
+}
+
 console.log('\n═══ 1 · la preferencia no se inventa: la ausencia sobrevive (protocolo 17) ═══');
 {
   const { ctx, p } = await abrir();

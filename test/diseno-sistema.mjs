@@ -45,11 +45,26 @@ for (const tab of ['cabina', 'futuros', 'cuentas', 'edge', 'invest', 'historial'
 exige(/<script[^>]+src=["'](\.\/)?app\.js["']/.test(html),
   'la aplicación vive en app.js: la CSP declara script-src \'self\' sin unsafe-inline');
 
-/* ---------- la paleta descartada no debe volver de tapadillo ---------- */
-for (const hex of ['#FAF8F4', '#16915B', '#D6483B', '#16181C']) {
+/* ---------- identidad clara Bitácora (capa light, no un sexto <style>) ---------- */
+for (const hex of ['#FAF8F4', '#16915B', '#D6483B', '#16181C', '#F7F6F2', '#E7E4DC', '#3D6FB0']) {
   exige(html.toUpperCase().includes(hex),
     'falta el token de Bitácora (' + hex + ') en la identidad clara');
 }
+const capaClara = html.match(/:root:not\(\[data-cabina-theme="dark"\]\)\s*\{[\s\S]*?\n\}/);
+exige(!!capaClara, 'existe el bloque de tokens claros :root:not([data-cabina-theme="dark"])');
+if (capaClara) {
+  const clara = capaClara[0];
+  exige(/--bitacora-green:\s*#16915B/i.test(html) && /--bitacora-red:\s*#D6483B/i.test(html),
+    'marca Bitácora exacta en --bitacora-green / --bitacora-red');
+  exige(/--positive:\s*#157659/i.test(clara) && /--negative:\s*#c93e3b/i.test(clara),
+    'P&L claro usa vecinos AA del verde/coral Bitácora');
+  exige(/--bg:\s*#faf8f4/i.test(clara) && /--surface-2:\s*#f7f6f2/i.test(clara),
+    'fondo y superficie secundaria son papel cálido Bitácora');
+  exige(/--font-ui:\s*Geist/i.test(clara),
+    'Geist es la tipografía UI del tema claro');
+}
+exige(!/bootstrapBitacoraLayout|bitacora-views\.js/.test(html),
+  'no se revive el segundo mount Bitácora abandonado');
 exige(/<script[^>]+src=["'](\.\/)?labs\.js["']/.test(html),
   'labs.js carga antes de la aplicación');
 
@@ -58,4 +73,4 @@ if (fallos.length) {
   for (const f of fallos) console.error('   · ' + f);
   process.exit(1);
 }
-console.log('PASS diseno-sistema: ergonomía, cinco capas, dieciséis pestañas, app.js, labs.js y paleta de Bitácora');
+console.log('PASS diseno-sistema: ergonomía, cinco capas, dieciséis pestañas, app.js, labs.js y paleta Bitácora/Geist');

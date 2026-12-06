@@ -82,6 +82,99 @@ try {
     ok(await p.locator('#quickBtn').isVisible(), `${nombre}: registrar sigue a mano`);
     await ctx.close();
   }
+
+  console.log('\n═══ panel nuevo no destruye una distribución guardada ═══');
+  {
+    /* Simula una actualización: la preferencia guardada tiene todos los paneles
+       actuales MENOS uno (el «nuevo»). Antes, validCanvas exigía igualdad de
+       tamaño y tiraba toda la geometría. */
+    const { ctx, p } = await abrir();
+    /* Preferencia «de una versión anterior»: sólo conoce panelRules. El resto
+       (incluido un panelCabCal «nuevo») debe aparecer debajo sin tirar Rules. */
+    const semilla = await p.evaluate(k => {
+      const prefs = { pages: { cabina: { canvas: { desktop: [
+        { id: 'panelRules', x: 0, y: 4, w: 6, h: 10 }
+      ] } } } };
+      localStorage.setItem(k, JSON.stringify(prefs));
+      return prefs.pages.cabina.canvas.desktop[0];
+    }, VISTA);
+    ok(semilla.w === 6 && semilla.y === 4, 'preferencia antigua con un solo panel sembrada', JSON.stringify(semilla));
+    await p.reload(); await arrancada(p, null);
+    await quieto(p, 400, 2000);
+    const aplicado = await p.evaluate(() => {
+      const rules = document.getElementById('panelRules');
+      const cal = document.getElementById('panelCabCal');
+      const canvas = document.querySelector('.cab-workspace');
+      const nCanvas = (JSON.parse(localStorage.getItem('cabina-view-prefs:v1') || '{}').pages?.cabina?.canvas?.desktop || []).length;
+      return {
+        canvasOn: canvas?.classList.contains('cab-canvas'),
+        rulesCol: rules?.style.gridColumn || '',
+        rulesRow: rules?.style.gridRow || '',
+        calCol: cal?.style.gridColumn || '',
+        calRow: cal?.style.gridRow || '',
+        nPrefs: nCanvas,
+        datos: Object.keys(JSON.parse(localStorage.getItem('cabina-mnq:v1') || '{}').trades || {}).length
+      };
+    });
+    ok(aplicado.canvasOn && aplicado.rulesCol === '1 / span 6' && aplicado.rulesRow === '5 / span 10',
+      'la geometría guardada de panelRules sigue aplicada tras completar paneles nuevos',
+      JSON.stringify(aplicado));
+    ok(aplicado.calCol && aplicado.calRow && Number((aplicado.calRow.match(/^(\d+)/) || [])[1] || 0) >= 15,
+      'el panel nuevo recibe hueco propio debajo de lo guardado',
+      JSON.stringify({ col: aplicado.calCol, row: aplicado.calRow }));
+    ok(aplicado.datos === 1, 'y los datos financieros no se tocan');
+    await ctx.close();
+  }
+
+  console.log('\n═══ entrada corrupta (null) no se repara en silencio ═══');
+  {
+    const { ctx, p } = await abrir();
+    await p.locator('#cabCanvasEdit').click();
+    await p.locator('#cabCanvasSave').click();
+    await quieto(p, 600, 3000);
+    await p.evaluate(k => {
+      const prefs = JSON.parse(localStorage.getItem(k) || '{}');
+      prefs.pages.cabina.canvas.desktop[0] = null;
+      localStorage.setItem(k, JSON.stringify(prefs));
+    }, VISTA);
+    await p.reload(); await arrancada(p, null);
+    const n = await p.locator('.cab-canvas').count();
+    ok(n === 0, 'un null en el lienzo guardado invalida toda la distribución', 'cab-canvas=' + n);
+    ok(await p.locator('#panelJournal').isVisible(), 'y los paneles siguen visibles en flujo normal');
+    await ctx.close();
+  }
+
+  console.log('\n═══ el editor rechaza una geometría fuera de la rejilla ═══');
+  {
+    /* Codex P2: validCanvas no debe «arreglar» un arrastre inválido descartando
+       el panel y aceptando el resto. Una propuesta x=1,w=12 en escritorio (13
+       columnas) debe rechazarse y conservar la geometría PINTADA previa. */
+    const { ctx, p } = await abrir();
+    await p.locator('#cabCanvasEdit').click();
+    await p.locator('#cabCanvasPanel').selectOption('panelRules');
+    const antes = await p.evaluate(() => {
+      const rules = document.getElementById('panelRules');
+      return { col: rules.style.gridColumn || '', row: rules.style.gridRow || '' };
+    });
+    await p.locator('#cabCanvas-x').fill('2');
+    await p.locator('#cabCanvas-w').fill('12');
+    await p.locator('#cabCanvasApply').click();
+    const tras = await p.evaluate(() => {
+      const rules = document.getElementById('panelRules');
+      return {
+        col: rules.style.gridColumn || '',
+        row: rules.style.gridRow || '',
+        msg: (document.getElementById('cabCanvasStatus')?.textContent || '')
+      };
+    });
+    ok(tras.col === antes.col && tras.row === antes.row,
+      'una propuesta fuera de límites no cambia la geometría pintada',
+      JSON.stringify({ antes, tras }));
+    ok(/ocupada|límites|limites/i.test(tras.msg),
+      'y el estado del editor lo dice', tras.msg.slice(0, 80));
+    await p.locator('#cabCanvasCancel').click();
+    await ctx.close();
+  }
 } catch (e) { fallos.push('excepción: ' + e.message); console.error(e); }
 finally { await nav.close(); srv.close(); }
 console.log(fallos.length ? `\nFAIL layout-datos: ${fallos.length}` : '\nPASS layout-datos');

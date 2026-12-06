@@ -227,26 +227,51 @@ ok(nv && nv.cuentas === 1, 'nervios aparece en una sola cuenta', nv ? `cuentas=$
 await p.click('.tabbtn[data-tab="cuentas"]');
 await quieto(p);
 const pinta = await p.evaluate(() => ({
-  filas: document.querySelectorAll('#cuTabla tbody tr').length,
+  filas: document.querySelectorAll('#cuTabla .cu-card[data-cu]').length,
+  prop: [...document.querySelectorAll('#cuTabla .cu-card .cu-card-prop')].map(x => x.textContent).join(' · '),
   autopsias: document.querySelectorAll('#cuAutopsias .errcat').length,
   caja: document.getElementById('cuCaja').textContent,
   tabla: document.getElementById('cuTabla').textContent,
   patron: document.getElementById('cuPatron').textContent,
+  tablaHtml: !!document.querySelector('#cuTabla table.t'),
+  segundoMount: !!document.querySelector('#bitacora-root, [data-bitacora-layout]'),
 }));
-ok(pinta.filas === 4, 'la tabla pinta una fila por cuenta', `${pinta.filas} filas`);
+ok(pinta.filas === 4, 'las tarjetas pintan una por cuenta', `${pinta.filas} tarjetas`);
+ok(!pinta.tablaHtml, 'ya no es una tabla densa: son tarjetas de ciclo');
+ok(!pinta.segundoMount, 'sin segundo mount Bitácora');
+ok(/LISTA|AVISO|BLOQUEADA|QUEMADA|RESTRINGIDA/.test(pinta.prop) && /salud|colchón/.test(pinta.prop),
+   'cada tarjeta lleva profundidad prop (veredicto + salud/colchón)',
+   pinta.prop.replace(/\s+/g, ' ').slice(0, 120));
 ok(pinta.autopsias === 3, 'una autopsia por cuenta quemada', `${pinta.autopsias}`);
 ok(/\$650/.test(pinta.caja) && /\$1,200/.test(pinta.caja), 'la caja imprime lo pagado y lo cobrado',
    pinta.caja.replace(/\s+/g, ' ').slice(0, 90));
 ok(/sin dato/.test(pinta.tabla), 'las quemadas sin fecha se pintan «sin dato», no en blanco ni inventadas');
+ok(await p.evaluate(() => {
+  const gaps = [...document.querySelectorAll('#cuTabla .cu-card-meta .dim')];
+  return gaps.length > 0 && gaps.every(el => !el.closest('b'));
+}), '«sin dato» en meta no va dentro de <b> (se leería como fecha real)');
 ok(/en 2 cuentas de 3/.test(pinta.patron), 'el patron dice en cuantas cuentas de cuantas',
    pinta.patron.replace(/\s+/g, ' ').slice(0, 120));
 
-/* El filtro de quemadas no es decorativo: tiene que quitar filas. */
+/* El filtro de quemadas no es decorativo: tiene que quitar tarjetas. */
 await p.selectOption('#cuFiltro', 'quemadas');
 await quieto(p);
-const soloQ = await p.evaluate(() => document.querySelectorAll('#cuTabla tbody tr').length);
-ok(soloQ === 3, 'el filtro «sólo las quemadas» deja tres filas', `${soloQ}`);
+const soloQ = await p.evaluate(() => document.querySelectorAll('#cuTabla .cu-card[data-cu]').length);
+ok(soloQ === 3, 'el filtro «sólo las quemadas» deja tres tarjetas', `${soloQ}`);
 await p.selectOption('#cuFiltro', 'todas');
+await quieto(p);
+
+/* Clic en tarjeta → Operaciones con account en el hash. */
+await p.click('#cuTabla .cu-card[data-cu="q1"]');
+await quieto(p);
+const puente = await p.evaluate(() => ({
+  tab: document.querySelector('.tab.active')?.dataset.tab,
+  hash: location.hash,
+  sel: typeof FUT !== 'undefined' ? FUT.selectedAccountId() : null,
+}));
+ok(puente.tab === 'futuros' && puente.sel === 'q1' && /account=q1/.test(puente.hash),
+   'clic en tarjeta abre Operaciones filtrada por esa cuenta', JSON.stringify(puente));
+await p.click('.tabbtn[data-tab="cuentas"]');
 await quieto(p);
 
 /* ═══════════ 6 · ABRIR NO ES TOCAR (protocolo 17) ═══════════

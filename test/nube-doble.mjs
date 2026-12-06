@@ -11,6 +11,8 @@
      e.roto           toda escritura se rechaza (403 permission-denied)
      e.rutaRota       sólo la escritura de esa ruta se rechaza (500 doc-roto)
      e.lecturasRotas  las lecturas de esa colección fallan (503 unavailable)
+     e.falloSubida n  las próximas n subidas al bucket capturas fallan (503);
+                      el documento de la operación no se toca
      e.retraso        { ruta: ms } — la lectura de ese documento tarda
 
    Y el bucket privado «capturas» de Storage (e.objetos), con la regla del real:
@@ -43,7 +45,7 @@ export function nubeDoble(_fuenteIgnorada) {
   if (!NUBE || !CLAVE) throw new Error('nubeDoble: no se encontraron NUBE_URL/NUBE_CLAVE en app.js');
   const e = {
     usuarios: new Map(), tokens: new Map(), refresh: new Map(), filas: new Map(), pedidas: [], n: 0,
-    caida: false, roto: false, rutaRota: '', lecturasRotas: '', retraso: {}, pierdeRespuesta: 0,
+    caida: false, roto: false, rutaRota: '', lecturasRotas: '', falloSubida: 0, retraso: {}, pierdeRespuesta: 0,
     ultimoRegistro: null, ultimaRecuperacion: null, objetos: new Map(),
   };
   function nuevoUsuario(email, pass, confirmado = true) {
@@ -126,6 +128,7 @@ export function nubeDoble(_fuenteIgnorada) {
       const ajeno = decodeURIComponent(carpeta) !== uid;
       const err = (status, error, message) => json(status, { statusCode: String(status), error, message });
       if (req.method() === 'POST' && !leer) {
+        if (e.falloSubida > 0) { e.falloSubida--; return err(503, 'Unavailable', 'storage momentarily unavailable'); }
         if (e.roto) return err(403, 'Unauthorized', 'sin permiso');
         if (ajeno) return err(403, 'Unauthorized', 'new row violates row-level security policy');
         const tipo = h['content-type'] || '';

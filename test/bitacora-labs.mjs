@@ -94,14 +94,23 @@ ok(inicio.bandHidden && inicio.traceVisible && inicio.kpis > 0,
 
 const curva = await page.evaluate(() => {
   const svg = document.querySelector('#cabEquity svg.lab-equity, #cabEquity svg.chart');
+  const bar = document.getElementById('sesBar');
+  const fold = document.getElementById('cabOpsFold');
+  const journal = document.getElementById('panelJournal');
+  const equity = document.getElementById('cabEquityPanel');
+  const afterBar = !!(bar && fold && (bar.compareDocumentPosition(fold) & Node.DOCUMENT_POSITION_FOLLOWING));
+  const journalBeforeEquity = !!(journal && equity && (journal.compareDocumentPosition(equity) & Node.DOCUMENT_POSITION_FOLLOWING));
   return {
     svg: !!svg,
     empty: !!(document.querySelector('#cabEquity .lab-empty')),
-    opsFoldClosed: document.getElementById('cabOpsFold')?.open !== true
+    opsFoldOpen: fold?.open === true,
+    afterBar,
+    journalBeforeEquity
   };
 });
 ok(curva.svg || curva.empty, 'Inicio pinta la curva de equity o el vacío honesto', JSON.stringify(curva));
-ok(curva.opsFoldClosed, 'Inicio pliega cuentas y pre-sesión bajo el dashboard');
+ok(curva.opsFoldOpen && curva.afterBar && curva.journalBeforeEquity,
+  'Inicio: sesión operativa abierta bajo la barra, antes de la curva', JSON.stringify(curva));
 
 await page.click('#tabnav .tabbtn[data-tab="diario"]');
 await page.click('#jrNew');

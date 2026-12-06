@@ -64,9 +64,10 @@ export const quieto = (pg, calma = 30, tope = 1500) => pg.evaluate(([c, t]) => n
    app carga en fases (localStorage, normalize, renders) y entre dos fases cabe
    un hueco mayor que la calma, así que el observador se rendiría a mitad. Se
    espera a que EXISTA lo que el test va a usar, y sólo después a que se calme. */
-/** Abre el fold de Cuentas/pre-sesión/historial. Cerrado por defecto para
- *  dashboard-first; Playwright no ve :visible ni innerText dentro de <details>
- *  cerrado, así que los tests que tocan #accts / #cabSession / #cabHist lo abren. */
+/** Abre el fold de sesión/cuentas/historial. Abierto por defecto en el flujo
+ *  diario; si un test o preferencia lo pliega, Playwright no ve :visible ni
+ *  innerText dentro de <details> cerrado, así que los tests que tocan #accts /
+ *  #cabSession / #cabHist lo abren. */
 export const abreCabOps = async (pg) => {
   await pg.evaluate(() => {
     const d = document.getElementById('cabOpsFold');

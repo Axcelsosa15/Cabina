@@ -8,16 +8,17 @@ app.js                         la app, en un IIFE (~20.700 líneas)
   ├─ QuantEngine (incrustado)  todo el cálculo de dinero, riesgo y estadística
   ├─ almacén                   una interfaz, dos sitios donde guardar, y la cola
   └─ cuentas                   login y sesión contra Supabase (fetch, sin librería)
-appearance · discipline · session-break · session-state · experience · labs .js
-                               módulos puros que app.js consume (tema, disciplina,
-                               recordatorio de pausa, estado de sesión, guía, análisis)
+appearance · discipline · session-break · backup-reminder · session-state
+  · experience · labs .js        módulos puros que app.js consume (tema, disciplina,
+                               recordatorio de pausa, recordatorio de copia, estado
+                               de sesión, guía, análisis)
 
 sw.js                          el casco sin conexión (red primero para el código)
 manifest.webmanifest           lo que hace instalable la página
 icon-*.png                     generados del MISMO dibujo que el favicon
 privacidad · terminos · seguridad.html   texto, sin <script>, enlazadas desde el pie
 .well-known/security.txt       dónde reportar un fallo (RFC 9116)
-engine/quant/*.js              los 11 módulos FUENTE del motor
+engine/quant/*.js              los 12 módulos FUENTE del motor
 engine/QuantEngine.bundle.js   generado por `npm run bundle`, se incrusta a mano
 supabase/migrations/           el esquema del proyecto «cabina» (tabla + bucket)
 supabase/pruebas/              pruebas de aislamiento que corren contra el proyecto real
@@ -42,9 +43,14 @@ test/                          pruebas de navegador (Playwright) y guardianes
 | si otro dispositivo escribió antes que yo | la columna `version` y el `PATCH` condicionado · `nubeDb().escribe` / `.borra` | `conflicto`, `db`, `concurrencia.sql` |
 | con qué versión se queda el usuario en un conflicto | `abreConflicto` · enseña las dos y no elige | `conflicto` |
 | si un respaldo llegó entero | `bkSellos` al exportar · `bkVerifica` al importar | `integridad` |
+| **si toca hacer copia, y cuánto trabajo no está copiado** | `CabinaBackupReminder.evaluate` (`backup-reminder.js`, puro) · los recuentos los da `bkCuentaActual()` y son los MISMOS que se guardan al exportar, para que descargar siempre apague el aviso | `respaldo-recordatorio` |
+| cómo se llega a la exportación desde fuera de Ajustes | `abreExportar()` (app) · la paleta de comandos y la barra de aviso llaman ahí: `showModal()` sobre un diálogo dentro de un panel oculto no pinta nada, y un `click()` directo sobre `#bkExport` se salta la elección de las capturas | `respaldo-recordatorio` |
 | edge, Sharpe, drawdown, Monte Carlo | `QE.analizarEdge` · `metricasCurva` · `simularCuenta` | `edge`, `radiografia` |
+| **MAE y MFE desde barras OHLC** | `QE.excursionDeBarras` (motor) · los extremos son exactos, y lo que la resolucion de la barra no decide sale con su codigo en `ambiguo` | `quant.test.js` |
+| **si un objetivo en R se habria alcanzado** | `QE.objetivoAlcanzable` (motor) · `null` cuando una misma barra contiene stop y objetivo | `quant.test.js` |
+| **una hora de pared en una zona IANA** | `QE.instanteEnZona` (motor) · se niega en el salto de primavera y avisa en el de otoño | `quant.test.js` |
 | dónde se guarda un dato | `almacen()` con `nubeDb()` o `localDb()` | `guardado`, `primer`, `cuentas` |
-| las imágenes | bucket privado `capturas` | `capturas`, `supabase/pruebas/capturas.sql` |
+| las imágenes | bucket privado `capturas` o IndexedDB `cabina-capturas` sin cuenta | `capturas`, `capturas-locales`, `supabase/pruebas/capturas.sql` |
 | en qué estado está la sesión y qué transición vale | `CabinaSession` (`session-state.js`, puro) · `sesionAccion` es la única puerta en la app | `sesion-modelo`, `sesion-flujo` |
 | si lo registrado alcanzó un tope del día | `sesionEvalLimite` · P&L y racha de `dayRuleCheck` (motor), comparados con el plan congelado | `sesion-flujo` |
 | **qué operaciones entran en un filtro** | `ventanaDe` + `tradeFiltro`, expuestos como `FUT.filtered(spec)` · el preset de rango se **resuelve** a desde/hasta, así que las dos gramáticas de fecha no pueden divergir | `filtros`, `unificado` |
@@ -104,7 +110,7 @@ Debajo hay uno de dos backends, elegido al arrancar:
 | dónde | `localStorage["cabina-mnq:v1"]` (o memoria si no hay) | Supabase, tabla `cabina_docs` |
 | contesta | en el acto (síncrono) | por red; los render esperan a `state.listo` |
 | entre dispositivos | no | sí, al volver a la pestaña (no en vivo) |
-| capturas | no | bucket privado `capturas` |
+| capturas | IndexedDB `cabina-capturas` (mismo `{ id }` en el documento) | bucket privado `capturas` |
 
 No hay un `if (nube) … else …` en las puertas de escritura: `coll().set`,
 `persistSettings` y `persistDay` hablan con `state.db` y nada más.

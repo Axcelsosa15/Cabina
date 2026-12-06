@@ -3,6 +3,36 @@
 Bitácora es la referencia visual y funcional. Cabina sigue siendo la única
 fuente de datos: QuantEngine, `coll()`, Supabase, RLS y `FUT.filtered`.
 
+## Estado (rama `cursor/bitacora-migration-3ef3`)
+
+- **Operaciones**: pestaña `data-tab="futuros"` con alias `#operaciones` / `#journal`; vista por defecto `Tabla` (`ft.view = diario`); journal, filtros e importador viven en el mismo DOM (sin segundo mount).
+- **Analítica / Estadísticas / Labs**: tabs `edge` (alias `analitica`), `estadisticas`, `correlaciones`, `insights`, `diario`, `calendario` vía `labs.js` y `renderLabs()`.
+- **Pruebas de humo Bitácora**: `test/bitacora-labs.mjs`, `test/bitacora-nav.mjs`, más `orden`, `navegacion-grupos`, `global-task-flow`, `humo`, `layout-operativa`, `idioma`.
+- **Pendiente vs master prompt**: design system Geist completo, Cuentas UI fusionada al detalle Bitácora, eliminación total de duplicados legacy (Historial/Rendimiento como rutas visibles), compuerta CI completa en cada entorno.
+
+## Estado — Apariencia / Geist (CBR-8)
+
+- **Apariencia / Geist (capa clara):** papel `#FAF8F4`, tipografía Geist,
+  superficies `#F7F6F2` / líneas `#E7E4DC`, marca `--bitacora-green` /
+  `--bitacora-red` (`#16915B` `#D6483B`). P&L semántico usa vecinos AA
+  (`#157659` / `#c93e3b`) para no romper contraste en chips. Oscuro V2
+  (midnight/navy/forest) sin cambios. Controles editables conservan el
+  contrato AA de borde (`#8492a6`).
+- **Pendiente vs master prompt:** Cuentas UI fusionada al detalle Bitácora,
+  Strategy Stability Lab polish, limpieza de rutas legacy Historial/Rendimiento,
+  audit pixel a pixel de screens secundarias, compuerta CI completa.
+
+## Estado — Cuentas UI (CBR-5)
+
+- **Cuentas** pinta tarjetas de ciclo (`.cu-card`) con caja/payouts/«sin dato» y
+  profundidad prop (`evaluateRules` + salud + colchón). Misma fuente
+  `FUT.ciclos` / ledger; sin segundo motor ni `bootstrapBitacoraLayout`.
+- Clic / teclado en tarjeta → `goTo("futuros", { account, view: "diario" })`.
+- Cobertura: `test/ciclo.mjs` (pintura, filtro, puente a Operaciones).
+- Pendiente vs master prompt: Strategy Stability Lab polish; limpieza
+  Historial/Rendimiento; design-system Geist completo en `main` si aún no
+  mergea; compuerta CI completa.
+
 ## Arquitectura resultante
 
 | Contrato | Dueño | Consumidores |
@@ -51,7 +81,7 @@ No hay un segundo motor de P&L ni un backend de Bitácora.
 | Patrones | Bitácora | Insights | Insights | `computeInsights` | `renderInsights` | adaptar; no inventa FOMO | ids de evidencia | `labs` |
 | Diario emocional | Bitácora | Journal | Diario | `coll("journal")` | `renderDiario` | nuevo; no pisa days/ | Estudio, Calendario | `bitacora-labs` |
 | Calendario mensual | ambos | Futuros / Cabina | Calendario | `paintCalendar` / `dayMap` | `renderLabCalendar` | reutilizar pintor | Operaciones, Diario | `bitacora-labs` |
-| Cuentas prop | Cabina | Cuentas | Cuentas | FUT + reglas | `renderCuentas` | mantener | Operaciones | `cuentas`, `prop` |
+| Cuentas prop | Cabina | Cuentas | Cuentas | FUT + reglas | `renderCuentas` | adaptar (tarjetas ciclo + prop) | Operaciones | `ciclo`, `prop` |
 | Estabilidad de estrategias | Bitácora | Strategy Lab | Estrategias | `strategyMetrics` | `renderStrategyStability` | adaptar | playbooks + trades | `labs` |
 | Estudio técnico | Cabina | Estudio | Estudio | `research` | `renderEstudio` | mantener + enlaces | Diario, Operaciones | `estudio` |
 | Inicio KPIs | Bitácora dashboard | Cabina | Inicio | `futStats` / `mxCalc` | `renderCabKpis` | adaptar | mes + cuenta | `bitacora-labs` |

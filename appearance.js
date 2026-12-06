@@ -175,6 +175,9 @@
        propio del tema y para el que elija el usuario. */
     const tema=VISUAL_THEMES[choice.atmosphere],fondo=tema?tema.surface2:undefined;
     if (tema && choice.accent==='default') return accessibleColor(tema.accent,true,fondo,SUELO_VISUAL);
+    /* calma: verde cercano a Bitácora que ya llega a AA sobre chips soft
+       (el #16915B de marca falla en soft y accessibleColor lo empeora al
+       medirlo sólo contra blanco). La marca exacta vive en --bitacora-green. */
     const defaults={calma:'#176f65',estudio:'#80582e',precision:'#1d4ed8',noche:'#406da6'};
     const colors={default:dark?'#8dcabd':defaults[choice.atmosphere],blue:dark?'#8cb4ff':'#1d4ed8',teal:dark?'#70e0cf':'#176f65',violet:dark?'#c7a6ff':'#6d28d9',custom:choice.custom};
     return accessibleColor(colors[choice.accent],dark,fondo,fondo?SUELO_VISUAL:undefined);
@@ -183,7 +186,7 @@
     if (VISUAL_THEMES[choice.atmosphere]) { const t=VISUAL_THEMES[choice.atmosphere];return {...t,good:'#83d6ac',warn:'#f2bd75',warnBg:'#30261c'}; }
     const dark=effectiveMode(choice)==='dark',warm=choice.atmosphere==='estudio';
     return dark?{bg:'#0b0e13',surface:'#111720',line:'#344253',text:'#e8ecf2',muted:'#b2bdcc',good:'#83d6ac',warn:'#f2bd75',warnBg:'#30261c'}:
-      {bg:warm?'#f5f2ec':'#faf8f4',surface:warm?'#fffdf8':'#ffffff',line:warm?'#ddd6ca':'#dde3ec',text:'#16181C',muted:'#4a5568',good:'#157659',warn:'#92400e',warnBg:'#fff4e5'};
+      {bg:warm?'#f5f2ec':'#faf8f4',surface:warm?'#fffdf8':'#ffffff',line:warm?'#ddd6ca':'#e7e4dc',text:'#16181C',muted:warm?'#4a5568':'#635f56',good:'#157659',warn:'#92400e',warnBg:'#fff4e5'};
   }
   function apply() {
     const dark=effectiveMode()==='dark',scheme=dark?'dark':'light',color=effectiveAccent(prefs,dark),channels=rgb(color),p=palette(prefs);
