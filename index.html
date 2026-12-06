@@ -5658,6 +5658,13 @@ svg.chart .end.down, .chart .end.down { fill: var(--negative) !important; }
   color: var(--accent-ink) !important;
   border-color: var(--accent) !important;
 }
+/* El acento no puede tapar «fuera de protocolo». Sin esto, #ftNew y #qtGo
+   siguen verdes aunque paintGateButtons les ponga .gated. */
+#ftNew.gated, #qtGo.gated {
+  background: var(--bad-soft) !important;
+  border-color: rgba(224, 96, 79, .5) !important;
+  color: var(--bad) !important;
+}
 .tab th, .hint, .help, .edsec-h, .panel > header .meta, .note {
   color: var(--muted);
 }

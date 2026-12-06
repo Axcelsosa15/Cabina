@@ -66,6 +66,16 @@ try {
     'al iniciar la sesión, la tira deja de decir INCOMPLETA');
 
   await page.locator('#tabnav .tabbtn[data-tab="futuros"]').click();
+  const protocolo = await page.locator('#ftNew').evaluate(el => {
+    const fondo = () => getComputedStyle(el).backgroundColor;
+    const normal = fondo();
+    el.classList.add('gated');
+    const fuera = fondo();
+    el.classList.remove('gated');
+    return { normal, fuera };
+  });
+  ok(protocolo.normal !== protocolo.fuera,
+    'fuera de protocolo, Registrar no se queda del color de acento', JSON.stringify(protocolo));
   await page.locator('#ftNew').click();
   await page.locator('#ov').waitFor({ state: 'visible' });
   const aviso = await page.locator('#ov .gate').innerText().catch(() => '');
