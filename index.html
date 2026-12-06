@@ -825,6 +825,15 @@ tbody tr:last-child td{border-bottom:0}
 
   /* ---------- cards ---------- */
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap:12px; }
+  /* La fila de herramientas de una tarjeta no puede ensanchar la tarjeta.
+     `.tools` es un flex de una sola linea: al anadirle un boton mas, su
+     min-content pasa a ser mas ancho que la caja de contenido de la tarjeta
+     y, como la pista del grid se dimensiona por ese min-content, la tarjeta
+     crece y la pagina gana desplazamiento horizontal. Medido a 390px: la
+     pista paso de 324px a 370,875px y el documento de 390 a 404. Envolver
+     la fila lo devuelve a la caja; `min-width:0` evita que un boton con
+     texto largo repita el mismo empuje. */
+  .cards .card .tools { flex-wrap: wrap; min-width: 0; }
   .card { border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); padding:16px 16px; display: grid; gap:8px; align-content: start; }
   .card .ch { display: flex; align-items: flex-start; gap:8px; }
   .card .ch h3 { margin: 0; font-size: 15px; font-weight: 700; flex: 1; }
