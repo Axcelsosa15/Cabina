@@ -68,7 +68,28 @@ try {
     surface: getComputedStyle(document.documentElement).getPropertyValue('--surface').trim()
   }));
   check(state.mode === 'light' && state.bg.toLowerCase() === '#faf8f4' && state.surface.toLowerCase() === '#ffffff',
-    'cambiar a claro aplica el sistema A completo', JSON.stringify(state));
+    'cambiar a claro aplica el papel cálido Bitácora', JSON.stringify(state));
+
+  const bitacora = await page.evaluate(() => {
+    const cs = getComputedStyle(document.documentElement);
+    const g = k => cs.getPropertyValue(k).trim().toLowerCase();
+    return {
+      positive: g('--positive'), negative: g('--negative'),
+      surface2: g('--surface-2'), line: g('--line'),
+      font: g('--font-ui'), accent: g('--accent'),
+      green: g('--bitacora-green'), red: g('--bitacora-red')
+    };
+  });
+  check(bitacora.positive === '#157659' && bitacora.negative === '#c93e3b',
+    'P&L claro usa vecinos AA del verde/coral Bitácora', JSON.stringify(bitacora));
+  check(bitacora.surface2 === '#f7f6f2' && bitacora.line === '#e7e4dc',
+    'superficies y bordes claros son cálidos', JSON.stringify(bitacora));
+  check(/^geist\b/i.test(bitacora.font),
+    'Geist es la fuente efectiva en claro', bitacora.font);
+  check(bitacora.green === '#16915b' && bitacora.red === '#d6483b',
+    'tokens --bitacora-* conservan la marca exacta', JSON.stringify(bitacora));
+  check(/^#1[0-9a-f]{5}$/i.test(bitacora.accent),
+    'acento calma por defecto es verde Bitácora (o AA-ajustado)', bitacora.accent);
 
   await page.locator('#appearanceAdvanced summary').click();
   await accent.selectOption('violet');
@@ -76,6 +97,26 @@ try {
   const newAccent = await page.evaluate(() => getComputedStyle(document.documentElement)
     .getPropertyValue('--accent').trim());
   check(newAccent.toLowerCase() === '#6d28d9', 'color violeta efectivo', newAccent);
+
+  const serie = await page.evaluate(() => {
+    const host = document.createElement('div');
+    host.innerHTML = '<svg class="chart"><path class="s1"></path><path class="a1"></path><circle class="end"></circle></svg><div class="legend"><span><i></i>Balance</span><span><i class="d"></i>Aportado</span></div><span id="serieInfo"></span>';
+    document.body.appendChild(host);
+    host.querySelector('#serieInfo').style.color = 'var(--info)';
+    const cs = sel => getComputedStyle(host.querySelector(sel));
+    const out = {
+      info: getComputedStyle(host.querySelector('#serieInfo')).color,
+      s1: cs('.s1').stroke,
+      a1: cs('.a1').fill,
+      end: cs('.end').fill,
+      legend: cs('.legend i').borderTopColor,
+      dash: cs('.legend i.d').borderTopColor
+    };
+    host.remove();
+    return out;
+  });
+  check(serie.s1 === serie.info && serie.a1 === serie.info && serie.end === serie.info && serie.legend === serie.info && serie.dash !== serie.info,
+    'con acento violeta la serie clara sigue a --info en línea, área, extremo y leyenda', JSON.stringify(serie));
 
   await mode.selectOption('dark');
   await accent.selectOption('custom');
@@ -89,6 +130,23 @@ try {
   }));
   check(custom.mode === 'dark' && custom.color.toLowerCase() !== '#000000',
     'color demasiado oscuro ajustado para contraste', JSON.stringify(custom));
+
+  const serieOscura = await page.evaluate(() => {
+    const host = document.createElement('div');
+    host.innerHTML = '<svg class="chart"><path class="a1"></path></svg><div class="legend"><i></i></div><span id="serieAccent"></span>';
+    document.body.appendChild(host);
+    host.querySelector('#serieAccent').style.color = 'var(--accent)';
+    const accent = getComputedStyle(host.querySelector('#serieAccent')).color;
+    const out = {
+      accent,
+      a1: getComputedStyle(host.querySelector('.a1')).fill,
+      legend: getComputedStyle(host.querySelector('.legend i')).borderTopColor
+    };
+    host.remove();
+    return out;
+  });
+  check(serieOscura.a1 === serieOscura.accent && serieOscura.legend === serieOscura.accent,
+    'en oscuro el área y la leyenda siguen al acento, no al azul de la capa clara', JSON.stringify(serieOscura));
 
   await page.reload({ waitUntil: 'domcontentloaded' });
   const persisted = await page.evaluate(() => ({

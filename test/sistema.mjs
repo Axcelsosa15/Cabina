@@ -39,6 +39,18 @@
        midió: las 328 celdas con borde de 1px tienen TODAS el mismo color; los
        otros cinco valores estaban todos sobre bordes de 0px. Comparar sin
        filtrar por ancho inventa cinco divergencias invisibles.
+     · EL TILE, QUE SON DOS PRIMITIVAS. Dentro de un grupo de métricas vale
+       18/18 px y fuera de uno 12/16. Es una regla con contexto
+       (`index.html:3839`), decidida viendo las capturas de las dos opciones en
+       el PR 1-A′, y `--panel-space` la hace seguir la densidad. Se escribe en
+       dos selectores en vez de en una excepción con dos valores: así cada
+       primitiva sigue exigiendo UN valor, que es lo que vigila esta prueba.
+     · LO QUE SIGUE OCULTO DESPUÉS DE ABRIR LA PESTAÑA. Los tiles de
+       Inversiones sólo aparecen con posiciones (`app.js:14582` oculta
+       `#ivOverview` sin datos). Se miden en un cubo `·oculta` aparte, porque
+       en un nodo oculto `getComputedStyle` resuelve los valores especificados
+       y no los usados. Cada cubo exige un solo valor por su cuenta; mezclarlos
+       inventaría divergencias.
      · LAS VARIANTES SEMÁNTICAS. `.chip.inv` es azul y `.chip.fut` es teal porque
        significan inversión y futuros; `td.r.pos` y `td.r.neg` llevan el color de
        la ganancia y de la pérdida. Eso es el sistema haciendo su trabajo, no
@@ -73,7 +85,16 @@ const PRIM = {
   'cabecera de panel': ['.panel > header', ['border-bottom-color']],
   'titulo de panel':   ['.panel > header h2', ['font-size', 'letter-spacing', 'color']],
   'cuerpo de panel':   ['.panel:not(:has(.cal)) > .body', ['padding-top', 'padding-left']],
-  'tile':              ['.tile', ['padding-top', 'padding-left']],
+  /* EL TILE SON DOS PRIMITIVAS, NO UNA CON EXCEPCIÓN. Medido en el PR 1-A′:
+     dentro de un grupo de métricas vale 18/18 px (`index.html:3839`, que sigue
+     `--panel-space` y por tanto la densidad) y fuera de uno vale 12/16. No es
+     un desajuste: es una regla con contexto, y se decidió conservarla viendo
+     las capturas de las dos opciones. Escribirla en DOS selectores es lo que
+     mantiene vivo el invariante «un valor por primitiva»; una excepción con
+     dos valores en una sola fila lo apagaría justo donde hace falta. El mismo
+     patrón que `.panel:not(:has(.cal)) > .body` usa para los calendarios. */
+  'tile de metricas':  [':is(.metric-overview,.metric-grid) > .tile', ['padding-top', 'padding-left']],
+  'tile suelto':       ['.tile:not(:is(.metric-overview,.metric-grid) > .tile)', ['padding-top', 'padding-left']],
   'boton primario':    ['.btn.primary:not(.sm)', ['background-image', 'color']],
   'campo numerico':    ['input[type=number]', ['border-top-left-radius', 'min-height', 'background-color']],
   'desplegable':       ['select', ['border-top-left-radius']],
@@ -127,6 +148,23 @@ for (const t of TABS) {
      elementos concretos en vez de sondear, el ayudante vive en `espera.mjs`
      donde `vacios.mjs` ya lo usa, y dos arreglos de una misma carrera son
      exactamente la clase de duplicado que este repositorio persigue. */
+  /* UNA PESTAÑA ACTIVA NO ES UNA PESTAÑA MOSTRANDO SUS PRIMITIVAS. Con el
+     predicado de visibilidad arreglado se vio lo que `offsetParent` tapaba:
+     esta prueba medía CERO tiles visibles en las 16 pestañas, porque los 27
+     viven detrás de un pliegue o de una vista que hay que elegir. Contaba los
+     plegados como visibles y por eso parecía medirlos. Así que la pestaña se
+     abre de verdad antes de muestrear: se elige la vista que trae las
+     métricas y se despliegan sus `<details>`. Lo que siga oculto después de
+     esto es lo que el usuario no puede ver sin más datos, y va a su cubo. */
+  await pag.evaluate(async x => {
+    const raiz = document.querySelector(`.tab[data-tab="${x}"]`);
+    if (!raiz) return;
+    const seg = raiz.querySelector('.seg button[data-v="resumen"]');
+    if (seg && !seg.classList.contains('on')) seg.click();
+    for (const d of raiz.querySelectorAll('details')) {
+      if (!d.open) { d.open = true; d.dispatchEvent(new Event('toggle')); }
+    }
+  }, t);
   await asentado(pag, Object.values(PRIM).map(([sel]) => `.tab[data-tab="${t}"] ${sel}`).join(', '));
   const r = await pag.evaluate(([tab, PRIM]) => {
     const raiz = document.querySelector(`.tab[data-tab="${tab}"]`);
@@ -135,13 +173,30 @@ for (const t of TABS) {
       out[nombre] = [];
       if (!raiz) continue;
       for (const el of raiz.querySelectorAll(sel)) {
-        if (!el.offsetParent) continue;
+        /* `offsetParent` NO ES UNA PRUEBA DE VISIBILIDAD, y esta prueba llevaba
+           midiendo con él. Medido en Chromium 158: dentro de un `<details>`
+           CERRADO devuelve no nulo y `getBoundingClientRect` devuelve la
+           geometría guardada de cuando estuvo abierto, porque el motor ya no
+           lo oculta con `display` sino que lo salta con
+           `content-visibility: hidden`, que `offsetParent` no mira. Y miente
+           al revés con `position: fixed`, donde es `null` aunque el nodo se
+           vea. `checkVisibility()` acierta en los dos casos. */
+        const oculta = !el.checkVisibility();
+        /* MEDIR SÓLO LO VISIBLE ES UN INVARIANTE A MEDIAS, y ya dio falsa
+           seguridad: el PR 1-A partió en dos el padding del tile y esta prueba
+           salió verde porque los 23 tiles afectados viven en secciones
+           plegadas. El usuario los ve en cuanto despliega, así que cuentan.
+           Van en un cubo APARTE y nunca mezclados con los visibles: en un nodo
+           oculto `getComputedStyle` resuelve los valores ESPECIFICADOS, no los
+           usados, y comparar las dos clases inventa divergencias. Cada cubo
+           exige por su cuenta un solo valor por propiedad. */
         const q = el.getBoundingClientRect();
-        if (!q.width || !q.height) continue;
+        if (!oculta && (!q.width || !q.height)) continue;
         const cs = getComputedStyle(el);
         /* El color de un borde que no se dibuja no es un valor del sistema. */
         if (nombre === 'celda con borde' && parseFloat(cs.borderBottomWidth) === 0) continue;
         out[nombre].push({
+          oculta,
           id: `${el.tagName.toLowerCase()}${el.className ? '.' + String(el.className).trim().split(/\s+/).slice(0, 2).join('.') : ''}`,
           v: Object.fromEntries(props.map(p => [p, cs.getPropertyValue(p)])),
         });
@@ -150,24 +205,33 @@ for (const t of TABS) {
     return out;
   }, [t, PRIM]);
   for (const [nombre, lista] of Object.entries(r)) {
-    mapa[nombre] = mapa[nombre] || {};
-    for (const { id, v } of lista) for (const [p, val] of Object.entries(v)) {
-      mapa[nombre][p] = mapa[nombre][p] || {};
-      (mapa[nombre][p][val] = mapa[nombre][p][val] || []).push(`${t}·${id}`);
+    for (const { id, v, oculta } of lista) {
+      const cubo = oculta ? `${nombre} ·oculta` : nombre;
+      mapa[cubo] = mapa[cubo] || {};
+      for (const [p, val] of Object.entries(v)) {
+        mapa[cubo][p] = mapa[cubo][p] || {};
+        (mapa[cubo][p][val] = mapa[cubo][p][val] || []).push(`${t}·${id}`);
+      }
     }
   }
 }
 await b.close(); srv.close();
 
 console.log('\n═══ UNA SOLA DEFINICIÓN DE CADA PRIMITIVA EN LAS OCHO PESTAÑAS ═══');
-for (const [nombre, [, props]] of Object.entries(PRIM)) {
+for (const [base, [, props]] of Object.entries(PRIM)) for (const cubo of [false, true]) {
+  const nombre = cubo ? `${base} ·oculta` : base;
   const vistas = mapa[nombre] || {};
   const total = vistas[props[0]] ? Object.values(vistas[props[0]]).flat().length : 0;
-  /* Cero instancias no es un verde: es que la prueba no midió nada, y eso ya
-     pasó una vez en este repositorio con siete pruebas sobre un fichero viejo. */
-  if (!total) { ok(false, `${nombre}: hay instancias que medir`, 'NINGUNA instancia visible en ninguna pestaña, ni con la semilla'); continue; }
+  /* Cero instancias OCULTAS no es un defecto: lo normal es que una primitiva
+     no tenga ninguna detrás de un pliegue. Cero VISIBLES sí: es que la prueba
+     no midió nada, y eso ya pasó una vez en este repositorio con siete pruebas
+     sobre un fichero viejo. */
+  if (!total) {
+    if (!cubo) ok(false, `${nombre}: hay instancias que medir`, 'NINGUNA instancia visible en ninguna pestaña, ni con la semilla');
+    continue;
+  }
   const malas = props.filter(p => Object.keys(vistas[p] || {}).length > 1);
-  ok(malas.length === 0, `${nombre.padEnd(18)} un solo valor en cada propiedad`,
+  ok(malas.length === 0, `${nombre.padEnd(26)} un solo valor en cada propiedad`,
      malas.length
        ? malas.map(p => `${p}: ` + Object.entries(vistas[p]).sort((a, z) => z[1].length - a[1].length)
            .map(([v, q]) => `${q.length}× ${v.slice(0, 34)} (${q[0]})`).join(' ≠ ')).join(' | ')
@@ -205,4 +269,24 @@ process.exit(fallos.length ? 1 : 0);
               padding-top:  32× 16px ≠ 1× 12px
               padding-left: 32× 17px ≠ 1× 12px
        Es el sabotaje que prueba que la excepción está donde dice estar: si
-       alguien la borra creyéndola de adorno, la prueba se lo dice. */
+       alguien la borra creyéndola de adorno, la prueba se lo dice.
+
+   SABOTAJES DEL CUBO OCULTO (05/12/2026), los dos con los mensajes que imprimió:
+
+   4 · dar otro padding a `.metric-overview > .tile`
+         ❌ tile de metricas
+              padding-top: 7× 18px (futuros·div.tile) ≠ 3× 27px (futuros·div.tile)
+         ❌ tile de metricas ·oculta
+              padding-top: 7× 18px (invest·div.tile)  ≠ 3× 27px (invest·div.tile)
+
+   5 · dar otro padding SÓLO a `#ivSecondaryTiles .tile`, que nunca se ve con
+       esta semilla porque Inversiones no tiene posiciones
+         ✅ tile de metricas           10 instancias
+         ❌ tile de metricas ·oculta
+              padding-top: 7× 27px (invest·div.tile) ≠ 3× 18px (invest·div.tile)
+         exit 1
+       Éste es el que justifica el cubo. El defecto no toca ni una instancia
+       visible, y es exactamente la clase de regresión que el PR 1-A introdujo
+       y que esta prueba dejó pasar en verde: 23 tiles cambiados de padding,
+       todos detrás de un pliegue. Sin el cubo oculto, el sabotaje 5 sale
+       verde y la prueba no sirve para el suelo que el PR 1-C va a mover. */

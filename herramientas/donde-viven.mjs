@@ -46,7 +46,10 @@ for (const t of TABS) {
       if (!raiz) continue;
       let els = [];
       try { els = raiz.querySelectorAll(s); } catch (_) { continue; }
-      for (const el of els) { o[s].total++; if (el.offsetParent) o[s].visibles++; }
+      /* checkVisibility() y no offsetParent: dentro de un <details> cerrado,
+         Chromium 158 devuelve offsetParent no nulo y geometria guardada, asi
+         que esos nodos se contaban como visibles. */
+      for (const el of els) { o[s].total++; if (el.checkVisibility()) o[s].visibles++; }
     }
     return o;
   }, [t, sels]);

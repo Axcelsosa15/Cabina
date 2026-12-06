@@ -906,5 +906,213 @@ eq(Q.cagr(1000, 0, 1), -1, "a cero es −100%");
 eq(Q.cagr(0, 100, 1), null, "sin inversión inicial no hay CAGR");
 eq(Q.cagr(1000, 1100, 0), null, "sin tiempo transcurrido tampoco");
 
+/* ═══ barras OHLC ═══ */
+grupo("barras · hora de pared a instante, con la zona dicha");
+{
+  const inv = Q.instanteEnZona("2026-01-15", "09:30", "America/New_York");
+  ok(inv.ok, "una hora de invierno se convierte");
+  eq(inv.value.ms, Date.UTC(2026, 0, 15, 14, 30), "09:30 de Nueva York en enero son 14:30 UTC");
+  eq(inv.value.offsetMinutos, -300, "y el desplazamiento es −5 h");
+
+  const ver = Q.instanteEnZona("2026-07-15", "09:30", "America/New_York");
+  eq(ver.value.ms, Date.UTC(2026, 6, 15, 13, 30), "la MISMA hora de pared en julio son 13:30 UTC");
+  eq(ver.value.offsetMinutos, -240, "porque en verano el desplazamiento es −4 h");
+
+  /* El domingo que el reloj salta: esa hora de pared no existe. Un offset
+     fijo la habria convertido en un instante perfectamente creible. */
+  const salto = Q.instanteEnZona("2026-03-08", "02:30", "America/New_York");
+  ok(!salto.ok && salto.error.code === "HORA_INEXISTENTE", "02:30 del salto de primavera no existe y se niega");
+
+  /* El domingo que el reloj vuelve: esa hora ocurre dos veces. Se elige la
+     primera, pero se DICE. */
+  const vuelta = Q.instanteEnZona("2026-11-01", "01:30", "America/New_York");
+  ok(vuelta.ok, "01:30 del otono se convierte");
+  ok(vuelta.warnings.some(w => w.code === "HORA_AMBIGUA"), "con el aviso de que ocurre dos veces");
+  eq(vuelta.value.ms, Date.UTC(2026, 10, 1, 5, 30), "y es la primera de las dos (−4 h, todavia EDT)");
+
+  ok(!Q.instanteEnZona("2026-01-15", "09:30", "Marte/Olympus").ok, "una zona que el entorno no conoce se niega");
+  ok(!Q.instanteEnZona("15-01-2026", "09:30", "America/New_York").ok, "una fecha que no es ISO se niega");
+}
+
+grupo("barras · lo que se niega a importar");
+{
+  const T = Date.UTC(2026, 0, 15, 14, 30);
+  const buenas = [
+    { ts: T, o: 17000, h: 17002, l: 16990, c: 17001 },
+    { ts: T + 60000, o: 17001, h: 17005, l: 17000, c: 17004 },
+  ];
+  const n = Q.normalizarBarras(buenas, { simbolo: "NQ", granularidadSeg: 60 });
+  ok(n.ok, "dos barras coherentes en la rejilla de NQ entran");
+  eq(n.value.tickSize, 0.25, "con el tick del contrato resuelto");
+  eq(n.value.huecos, 0, "sin huecos");
+
+  /* El fallo que nadie ve mirando: un fichero en otra escala de precios da
+     un MAE plausible y completamente falso. */
+  const escala = Q.normalizarBarras(
+    [{ ts: T, o: 17000.3, h: 17002, l: 16990, c: 17001 }], { simbolo: "NQ", granularidadSeg: 60 });
+  ok(!escala.ok && escala.error.code === "ESCALA_INCOMPATIBLE", "un precio fuera de la rejilla del tick rechaza el fichero entero");
+
+  const incoh = Q.normalizarBarras(
+    [{ ts: T, o: 17000, h: 16990, l: 17002, c: 17001 }], { simbolo: "NQ", granularidadSeg: 60 });
+  ok(!incoh.ok && incoh.error.code === "BARRA_INCOHERENTE", "un maximo por debajo del minimo no es una barra");
+
+  const falta = Q.normalizarBarras([{ ts: T, o: 17000, h: 17002, l: 16990 }], { simbolo: "NQ", granularidadSeg: 60 });
+  ok(!falta.ok && falta.error.code === "BARRA_INCOMPLETA", "una barra sin cierre no se completa sola");
+
+  const dup = Q.normalizarBarras([
+    { ts: T, o: 17000, h: 17002, l: 16990, c: 17001 },
+    { ts: T, o: 17000, h: 17002, l: 16990, c: 17001 },
+  ], { simbolo: "NQ", granularidadSeg: 60 });
+  ok(!dup.ok && dup.error.code === "BARRA_DUPLICADA", "dos barras con el mismo instante se niegan");
+
+  const rejilla = Q.normalizarBarras([
+    { ts: T, o: 17000, h: 17002, l: 16990, c: 17001 },
+    { ts: T + 60000, o: 17000, h: 17002, l: 16990, c: 17001 },
+    { ts: T + 95000, o: 17000, h: 17002, l: 16990, c: 17001 },
+  ], { granularidadSeg: 60, tickSize: 0.25 });
+  ok(!rejilla.ok && rejilla.error.code === "REJILLA_TEMPORAL", "una barra que no cae en la rejilla temporal se niega");
+
+  const ded = Q.normalizarBarras([
+    { ts: T, o: 1, h: 1, l: 1, c: 1 },
+    { ts: T + 300000, o: 1, h: 1, l: 1, c: 1 },
+    { ts: T + 600000, o: 1, h: 1, l: 1, c: 1 },
+  ], {});
+  ok(ded.ok && ded.value.granularidadSeg === 300, "sin granularidad dicha se deduce de las propias barras");
+  ok(ded.warnings.some(w => w.code === "GRANULARIDAD_DEDUCIDA"), "y se avisa de que se dedujo, no se declaro");
+
+  const hueco = Q.normalizarBarras([
+    { ts: T, o: 1, h: 1, l: 1, c: 1 },
+    { ts: T + 180000, o: 1, h: 1, l: 1, c: 1 },
+  ], { granularidadSeg: 60 });
+  eq(hueco.value.huecos, 2, "las barras que faltan se cuentan, no se rellenan");
+
+  ok(!Q.normalizarBarras([], { granularidadSeg: 60 }).ok, "sin barras no hay nada que normalizar");
+  ok(!Q.normalizarBarras([{ ts: T, o: 1, h: 1, l: 1, c: 1 }], {}).ok, "con una sola barra hay que decir la granularidad");
+}
+
+grupo("barras · MAE y MFE: el extremo es exacto, el borde no es tuyo");
+{
+  const T = Date.UTC(2026, 0, 15, 14, 30);
+  const g = 60, paso = 60000;
+  const crudas = [
+    { ts: T,             o: 17000, h: 17002, l: 16990, c: 17001 },
+    { ts: T + paso,      o: 17001, h: 17005, l: 17000, c: 17004 },
+    { ts: T + 2 * paso,  o: 17004, h: 17008, l: 16995, c: 16996 },
+    { ts: T + 3 * paso,  o: 16996, h: 17010, l: 16996, c: 17009 },
+    { ts: T + 4 * paso,  o: 17009, h: 17009.25, l: 17008, c: 17008.5 },
+  ];
+  const fuente = Q.normalizarBarras(crudas, { simbolo: "NQ", granularidadSeg: g }).value;
+  const op = { simbolo: "NQ", direccion: "long", entrada: 17000, stop: 16990, salida: 17009 };
+
+  /* Entrada y salida justo en el borde de la rejilla: las cuatro barras son
+     enteramente de la operacion y no hay nada que advertir. */
+  const justo = Q.excursionDeBarras(
+    Object.assign({}, op, { desdeMs: T, hastaMs: T + 4 * paso }), fuente).value;
+  eq(justo.cobertura, "completa", "con la ventana cubierta barra a barra la cobertura es completa");
+  eq(justo.barrasParciales, 0, "y ninguna barra queda a medias");
+  eq(justo.barras, 4, "la barra que EMPIEZA en el instante de salida es posterior a la operacion y no cuenta");
+  eq(justo.maePrecio, 16990, "el MAE de un largo es el minimo de los minimos");
+  eq(justo.mfePrecio, 17010, "y el MFE el maximo de los maximos");
+  eq(justo.maeCierto, 16990, "la cota cierta coincide con la posible");
+  eq(justo.ambiguo.length, 0, "asi que no hay ambiguedad que declarar");
+
+  /* Entrada a mitad de la primera barra: ese minimo pudo ocurrir ANTES de
+     entrar. El extremo se sigue dando, pero marcado y acotado. */
+  const medio = Q.excursionDeBarras(
+    Object.assign({}, op, { desdeMs: T + 30000, hastaMs: T + 4 * paso }), fuente).value;
+  eq(medio.barrasParciales, 1, "la barra de entrada no es entera de la operacion");
+  eq(medio.maePrecio, 16990, "la lectura del grafico sigue siendo 16990");
+  eq(medio.maeCierto, 16995, "pero lo CIERTO de la operacion es 16995");
+  eq(medio.margenMae, 5, "y la diferencia se publica en precio");
+  ok(medio.ambiguo.indexOf("barra_parcial") >= 0, "con el codigo de por que");
+
+  /* Una barra parcial que SI contiene el extremo lo marca... */
+  const bordeAlto = Q.excursionDeBarras(
+    Object.assign({}, op, { desdeMs: T, hastaMs: T + 3 * paso + 30000 }), fuente).value;
+  eq(bordeAlto.barrasParciales, 1, "salir a mitad de la cuarta barra la deja parcial");
+  eq(bordeAlto.mfePrecio, 17010, "su maximo sigue siendo la lectura del grafico");
+  eq(bordeAlto.mfeCierto, 17008, "pero lo cierto antes de salir es 17008");
+  ok(bordeAlto.ambiguo.indexOf("barra_parcial") >= 0, "y se marca, porque ese maximo pudo ocurrir tras la salida");
+
+  /* ...y una que NO lo contiene no ensucia nada. */
+  const bordeQuieto = Q.excursionDeBarras(
+    Object.assign({}, op, { desdeMs: T, hastaMs: T + 4 * paso + 30000 }), fuente).value;
+  eq(bordeQuieto.barrasParciales, 1, "la quinta barra tambien queda parcial");
+  eq(bordeQuieto.mfePrecio, 17010, "pero no mueve el MFE");
+  eq(bordeQuieto.maePrecio, 16990, "ni el MAE");
+  eq(bordeQuieto.ambiguo.length, 0, "una barra parcial que no toca ningun extremo no se advierte");
+
+  /* Un corto invierte que es adverso y que es favorable. */
+  const corto = Q.excursionDeBarras(
+    Object.assign({}, op, { direccion: "short", desdeMs: T, hastaMs: T + 4 * paso }), fuente).value;
+  eq(corto.maePrecio, 17010, "para un corto lo adverso es el maximo");
+  eq(corto.mfePrecio, 16990, "y lo favorable el minimo");
+
+  /* Fuera del fichero no se contesta con un cero. */
+  const fuera = Q.excursionDeBarras(
+    Object.assign({}, op, { desdeMs: T + 86400000, hastaMs: T + 86400000 + paso }), fuente).value;
+  eq(fuera.cobertura, "ninguna", "una operacion que el fichero no cubre se dice");
+  eq(fuera.maePrecio, null, "y su MAE es ausencia, no cero");
+  ok(fuera.razon !== null, "con su razon escrita");
+
+  /* Un hueco dentro de la ventana no es cobertura completa. */
+  const conHueco = Q.normalizarBarras([crudas[0], crudas[1], crudas[3]], { simbolo: "NQ", granularidadSeg: g }).value;
+  const h = Q.excursionDeBarras(Object.assign({}, op, { desdeMs: T, hastaMs: T + 4 * paso }), conHueco).value;
+  eq(h.cobertura, "parcial", "si falta una barra dentro de la ventana la cobertura es parcial");
+  eq(h.huecos, 1, "y se dice cuantas faltan");
+
+  ok(!Q.excursionDeBarras({ simbolo: "NQ", desdeMs: T, hastaMs: T + paso }, fuente).ok, "sin entrada no hay excursion");
+  ok(!Q.excursionDeBarras(Object.assign({}, op, { desdeMs: T + paso, hastaMs: T }), fuente).ok, "una salida anterior a la entrada se niega");
+}
+
+grupo("barras · el contrafactual del objetivo, y lo que la barra no puede decidir");
+{
+  const T = Date.UTC(2026, 0, 15, 14, 30);
+  const paso = 60000;
+  const fuente = Q.normalizarBarras([
+    { ts: T,             o: 17000, h: 17002, l: 16990, c: 17001 },
+    { ts: T + paso,      o: 17001, h: 17005, l: 17000, c: 17004 },
+    { ts: T + 2 * paso,  o: 17004, h: 17008, l: 16995, c: 16996 },
+    { ts: T + 3 * paso,  o: 16996, h: 17010, l: 16996, c: 17009 },
+  ], { simbolo: "NQ", granularidadSeg: 60 }).value;
+  const ventana = { desdeMs: T, hastaMs: T + 4 * paso };
+
+  const alcanza = Q.objetivoAlcanzable(
+    Object.assign({ simbolo: "NQ", direccion: "long", entrada: 17000, stop: 16980 }, ventana), fuente, 0.5).value;
+  eq(alcanza.objetivo, 17010, "medio R sobre un riesgo de 20 puntos es 17010");
+  eq(alcanza.alcanzado, true, "y se alcanzo");
+  eq(alcanza.cuando, T + 3 * paso, "en la cuarta barra");
+
+  const noAlcanza = Q.objetivoAlcanzable(
+    Object.assign({ simbolo: "NQ", direccion: "long", entrada: 17000, stop: 16997 }, ventana), fuente, 8).value;
+  eq(noAlcanza.alcanzado, false, "un objetivo lejano se resuelve en contra: el stop llego antes");
+  eq(noAlcanza.cuando, T, "y se dice en que barra: la primera ya baja a 16990");
+
+  const lejos = Q.objetivoAlcanzable(
+    Object.assign({ simbolo: "NQ", direccion: "long", entrada: 17000, stop: 16900 }, ventana), fuente, 5).value;
+  eq(lejos.alcanzado, false, "un objetivo que nunca se toca tampoco se alcanzo");
+  eq(lejos.cuando, null, "y no hay instante que dar");
+
+  /* El corazon del asunto: una sola barra con el stop Y el objetivo dentro.
+     El dato no dice cual vino antes, y aqui no se elige por el usuario. */
+  const unaBarra = Q.normalizarBarras(
+    [{ ts: T, o: 17000, h: 17010, l: 16990, c: 17005 }], { simbolo: "NQ", granularidadSeg: 60 }).value;
+  const ambigua = Q.objetivoAlcanzable(
+    { simbolo: "NQ", direccion: "long", entrada: 17000, stop: 16995, desdeMs: T, hastaMs: T + paso },
+    unaBarra, 1).value;
+  eq(ambigua.alcanzado, null, "con stop y objetivo en la misma barra no hay respuesta");
+  ok(ambigua.ambiguo.indexOf("orden_en_barra") >= 0, "se devuelve el codigo de por que");
+  ok(ambigua.razon.indexOf("60 s") >= 0, "y la razon dice a que resolucion deja de decidirse");
+
+  const sinCubrir = Q.objetivoAlcanzable(
+    { simbolo: "NQ", direccion: "long", entrada: 17000, stop: 16990, desdeMs: T + 86400000, hastaMs: T + 86400000 + paso },
+    fuente, 1).value;
+  eq(sinCubrir.alcanzado, null, "sin barras que cubran la operacion no se contesta ni si ni no");
+
+  ok(!Q.objetivoAlcanzable(Object.assign({ simbolo: "NQ", entrada: 17000 }, ventana), fuente, 1).ok, "sin stop no hay R que escalar");
+  ok(!Q.objetivoAlcanzable(Object.assign({ simbolo: "NQ", entrada: 17000, stop: 17000 }, ventana), fuente, 1).ok, "entrada igual al stop: riesgo cero se niega");
+  ok(!Q.objetivoAlcanzable(Object.assign({ simbolo: "NQ", entrada: 17000, stop: 16990 }, ventana), fuente, 0).ok, "un objetivo de 0 R no es un objetivo");
+}
+
 console.log(`\n${pass} ok · ${fail} fallos (avisos)`);
 if (fallos.length) { console.log("\nFALLOS:"); fallos.forEach(f => console.log("  ✗ " + f)); process.exit(1); }

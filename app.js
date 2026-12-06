@@ -246,6 +246,9 @@
   const fmtDay = new Intl.DateTimeFormat("es-ES", { timeZone: "America/New_York", weekday: "long", day: "numeric", month: "long" });
   function etAt(d) { const p = {}; for (const x of fmtParts.formatToParts(d)) p[x.type] = x.value; const hour = Number(p.hour) % 24; return { date: `${p.year}-${p.month}-${p.day}`, dow: p.weekday, min: hour * 60 + Number(p.minute) }; }
   function etNow() { return etAt(new Date()); }
+  const TD = typeof CabinaCmeDay !== "undefined" ? CabinaCmeDay : null;
+  function cmeTradeDate(n) { return TD ? TD.cmeTradeDate(n) : (n && n.date) || null; }
+  function brokerTradeDateOf(rec) { return TD ? TD.ofTrade(rec, etNow()) : null; }
   /* ---------- las sesiones del día ----------
      Una sola tabla manda sobre tres cosas: el reloj de arriba, a qué sesión
      pertenece cada operación y cuántas pre-sesiones hay que preparar. Los tramos
@@ -1329,7 +1332,15 @@
     "Antes de Asia": "Before Asia",
     "Apariencia": "Appearance", "Preferencias": "Preferences", "Datos": "Data",
     "Ayuda y atajos": "Help and shortcuts", "Tu espacio de trabajo": "Your workspace",
-    "Fuente": "Font", "Texto": "Text", "Pequeño": "Small", "Normal": "Normal", "Grande": "Large",
+    /* «Tipografía» y no «Fuente» A PROPÓSITO, y no es cosmética: el diccionario se
+       indexa por el texto ESPAÑOL, así que dos sentidos del mismo término no caben
+       en una clave. «Fuente» es la tipografía aquí y la procedencia en Estudio
+       («Fuente»: "Source", más abajo), y como un objeto literal deja ganar a la
+       última, la etiqueta de Apariencia se leía «Source» en inglés: medido en el
+       navegador, no deducido. Renombrar el español las separa de raíz y deja las
+       dos traducciones correctas. Si vuelve a aparecer un homónimo, `idioma.mjs`
+       lo caza antes de que llegue a la pantalla. */
+    "Tipografía": "Font", "Texto": "Text", "Pequeño": "Small", "Normal": "Normal", "Grande": "Large",
     "Equilibrada": "Balanced", "Aplicar": "Apply", "Datos y respaldos": "Data and backups",
     "Exportar copia": "Export backup", "Incluir capturas": "Include screenshots",
     "Restaurar una copia": "Restore backup", "Abrir demo": "Open demo", "Salir de demo": "Exit demo",
@@ -1367,6 +1378,8 @@
     "+ Rápido": "+ Quick",
     "1R en la simulación vale": "1R in the simulation is worth",
     "Ahora no": "Not now",
+    "Sin copia": "No backup",
+    "Hacer la copia": "Back up now",
     "Ajustes": "Settings",
     "Admin": "Admin",
     "Analizar": "Analyze",
@@ -2743,6 +2756,63 @@
   /* Subir lo de antes de tener cuenta. Nunca solo: el mismo navegador puede ser
      de otra persona. Por id, sin borrar nada de la cuenta, y la configuración
      sólo si la cuenta aún no tiene una — jamás encima de la tuya. */
+  /* Antes de subir registros locales a la cuenta, las capturas con { id } que
+     viven en IndexedDB tienen que llegar al bucket (mismo id) o ir embebidas
+     como data URI. Si no, la cuenta guarda referencias rotas. */
+  function imgsLocalesEnBundle(b) {
+    const out = [];
+    const walk = list => (list || []).forEach(im => { if (im && im.id && !im.data) out.push(im); });
+    Object.values(b.trades || {}).forEach(t => walk(t && t.images));
+    Object.values(b.playbooks || {}).forEach(p => walk(p && p.images));
+    Object.values(b.research || {}).forEach(d => {
+      walk(d && d.images);
+      if (d && d.scenes && typeof d.scenes === "object" && !Array.isArray(d.scenes)) {
+        Object.values(d.scenes).forEach(scene => { if (Array.isArray(scene)) walk(scene); });
+      }
+    });
+    return out;
+  }
+  async function blobADataUri(blob) {
+    return new Promise((res, rej) => {
+      const fr = new FileReader();
+      fr.onload = () => res(String(fr.result));
+      fr.onerror = () => rej(fr.error || new Error("read"));
+      fr.readAsDataURL(blob);
+    });
+  }
+  async function preservarCapturasLocales(b) {
+    const imgs = imgsLocalesEnBundle(b);
+    if (!imgs.length) return { migradas: 0, embebidas: 0 };
+    const local = capturasLocal();
+    const O = "/storage/v1/object";
+    const uid = nube.ses && nube.ses.uid;
+    let migradas = 0, embebidas = 0, fallidas = 0;
+    for (const im of imgs) {
+      const id = String(im.id);
+      let blob;
+      try { blob = await local.blob(id); }
+      catch (e) { fallidas++; continue; }
+      let subida = false;
+      if (uid) {
+        try {
+          const ruta = "capturas/" + encodeURIComponent(uid) + "/" + encodeURIComponent(id);
+          await nubeFetch(O + "/" + ruta, {
+            method: "POST", crudo: true, body: blob,
+            headers: { "content-type": blob.type || "application/octet-stream", "x-upsert": "true" },
+          });
+          subida = true; migradas++;
+        } catch (e) { subida = false; }
+      }
+      if (!subida) {
+        try { im.data = await blobADataUri(blob); embebidas++; }
+        catch (e) { fallidas++; }
+      }
+    }
+    if (fallidas) {
+      throw new Error("No se pudieron preservar " + fallidas + " captura(s) local(es). Exporta una copia con imágenes o vuelve a adjuntarlas antes de subir.");
+    }
+    return { migradas, embebidas };
+  }
   /* RESCATE SEGURO: este botón NO es una importación que reemplaza datos.
      Un error de lectura aborta TODA la operación antes de comenzar a escribir.
      Los IDs que existen en la nube quedan intactos y nunca se sobrescriben. */
@@ -2787,8 +2857,12 @@
       const l = lsRead(), b = { settings: state.cfgRemota ? null : (l.settings || null), days: l.days || {} };
       COLLS.forEach(n => { b[n] = l[n] || {}; });
       auDi("Subiendo…");
+      const shots = await preservarCapturasLocales(b);
       const r = await uploadOnlyMissing(b);
-      auDi(`Subido: ${plu(r.escritos, "registro", "registros")}; ${r.omitidos} coincidencias conservadas${r.fallos ? `, ${r.fallos} con error` : ""}. Los datos locales siguen guardados. Recargando…`, r.fallos ? "bad" : "good");
+      const shotNota = shots.migradas || shots.embebidas
+        ? ` · ${plu(shots.migradas + shots.embebidas, "captura preservada", "capturas preservadas")}`
+        : "";
+      auDi(`Subido: ${plu(r.escritos, "registro", "registros")}; ${r.omitidos} coincidencias conservadas${r.fallos ? `, ${r.fallos} con error` : ""}${shotNota}. Los datos locales siguen guardados. Recargando…`, r.fallos ? "bad" : "good");
       setTimeout(() => location.reload(), 1500);
     });
   });
@@ -2961,6 +3035,8 @@
     $("editToggle").hidden = name !== "cabina";
     if (name !== "cabina" && state.editing) setEditing(false);
     if (name === "cabina") {
+      /* El área operativa (preparación / registro) va abierta por defecto.
+         Sólo se fuerza si no hay cuentas: hay que poder crear la primera. */
       const fold = $("cabOpsFold");
       const n = (state.settings && state.settings.accounts || []).length;
       if (fold && !n) fold.open = true;
@@ -3078,21 +3154,107 @@
     const slug = String(label || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
     return (slug || "columna") + ":" + index;
   }
+  /* Preferencias de columna: v1 era un array de ocultas; v2 es un objeto
+     { hidden, order, widths, pinned }. Leer ambas. No migrar al leer: escribir
+     objeto sólo cuando el usuario usa orden/ancho/fijar. */
+  function columnPrefOf(raw) {
+    if (Array.isArray(raw)) return { hidden: raw.slice(), order: null, widths: {}, pinned: [] };
+    if (raw && typeof raw === "object") {
+      return {
+        hidden: Array.isArray(raw.hidden) ? raw.hidden.slice() : [],
+        order: Array.isArray(raw.order) && raw.order.length ? raw.order.slice() : null,
+        widths: raw.widths && typeof raw.widths === "object" ? { ...raw.widths } : {},
+        pinned: Array.isArray(raw.pinned) ? raw.pinned.slice() : []
+      };
+    }
+    return { hidden: [], order: null, widths: {}, pinned: [] };
+  }
+  function writeColumnPref(prefs, tabName, tableKey, conf) {
+    prefs.columns[tabName] = prefs.columns[tabName] && typeof prefs.columns[tabName] === "object" ? prefs.columns[tabName] : {};
+    const advanced = (conf.order && conf.order.length) || Object.keys(conf.widths || {}).length || (conf.pinned && conf.pinned.length);
+    prefs.columns[tabName][tableKey] = advanced
+      ? { hidden: conf.hidden || [], order: conf.order || null, widths: conf.widths || {}, pinned: conf.pinned || [] }
+      : (conf.hidden || []);
+  }
+  /* El índice del slug (`ano:0`) es el orden NATURAL al sellar, no el DOM
+     actual. Tras reordenar celdas, ordenar por ese índice recupera el original. */
+  function columnNaturalOrder(keys) {
+    return keys.slice().sort((a, b) => {
+      const ia = Number((String(a).match(/:(\d+)$/) || [])[1]);
+      const ib = Number((String(b).match(/:(\d+)$/) || [])[1]);
+      return (Number.isFinite(ia) ? ia : 0) - (Number.isFinite(ib) ? ib : 0);
+    });
+  }
+  function reconcileColumnOrder(order, naturalKeys) {
+    const seen = new Set();
+    const out = [];
+    (Array.isArray(order) ? order : []).forEach(k => {
+      if (naturalKeys.includes(k) && !seen.has(k)) { out.push(k); seen.add(k); }
+    });
+    naturalKeys.forEach(k => { if (!seen.has(k)) out.push(k); });
+    return out;
+  }
+  function stampColumnKeys(table) {
+    const headerRow = table.tHead?.rows?.[0] || table.querySelector("tr");
+    if (!headerRow) return [];
+    const headers = Array.from(headerRow.cells).filter(cell => cell.tagName === "TH");
+    if (headers.length < 2) return [];
+    const already = headers.every(th => th.dataset.colKey);
+    if (!already) {
+      /* Sellar en el orden DOM actual: debe ser el natural (tablas recién
+         renderizadas). No volver a sellar tras un reorder. */
+      headers.forEach((th, i) => {
+        const key = columnSlug(th.textContent.replace(/\s+/g, " ").trim(), i);
+        th.dataset.colKey = key;
+        Array.from(table.rows || []).forEach(row => { if (row.cells[i]) row.cells[i].dataset.colKey = key; });
+      });
+    }
+    return columnNaturalOrder(headers.map(th => th.dataset.colKey).filter(Boolean));
+  }
   function applyColumnPrefs() {
     const prefs = readViewPrefs();
     for (const tab of document.querySelectorAll(".tab")) {
       const tabName = tab.dataset.tab || "cabina";
       Array.from(tab.querySelectorAll("table")).forEach((table, tableIndex) => {
         const tableKey = viewTableKey(table, tabName, tableIndex);
-        const headerRow = table.tHead?.rows?.[0] || table.querySelector("tr");
-        if (!headerRow) return;
-        const headers = Array.from(headerRow.cells).filter(cell => cell.tagName === "TH");
-        if (headers.length < 2) return;
-        const hidden = new Set(Array.isArray(prefs.columns?.[tabName]?.[tableKey]) ? prefs.columns[tabName][tableKey] : []);
-        Array.from(table.rows || []).forEach(row => headers.forEach((th, columnIndex) => {
-          const cell = row.cells[columnIndex];
-          if (cell) cell.classList.toggle("user-column-hidden", hidden.has(columnSlug(th.textContent.trim(), columnIndex)));
-        }));
+        const natural = stampColumnKeys(table);
+        if (natural.length < 2) return;
+        const conf = columnPrefOf(prefs.columns?.[tabName]?.[tableKey]);
+        const hidden = new Set(conf.hidden);
+        const order = conf.order && conf.order.length
+          ? reconcileColumnOrder(conf.order, natural)
+          : natural.slice();
+        const pinned = conf.pinned.filter(k => order.includes(k) && !hidden.has(k));
+        const pinSet = new Set(pinned);
+        const visual = [...order.filter(k => pinSet.has(k)), ...order.filter(k => !pinSet.has(k))];
+        const headerNow = Array.from((table.tHead?.rows?.[0] || table.querySelector("tr"))?.cells || [])
+          .filter(cell => cell.tagName === "TH").map(th => th.dataset.colKey);
+        const needsReorder = headerNow.length === visual.length && headerNow.join("\0") !== visual.join("\0");
+        if (needsReorder) {
+          Array.from(table.rows || []).forEach(row => {
+            const byKey = {};
+            Array.from(row.cells || []).forEach(cell => { if (cell.dataset.colKey) byKey[cell.dataset.colKey] = cell; });
+            const frag = document.createDocumentFragment();
+            visual.forEach(k => { if (byKey[k]) frag.appendChild(byKey[k]); });
+            Object.keys(byKey).forEach(k => { if (!visual.includes(k) && byKey[k]) frag.appendChild(byKey[k]); });
+            if (frag.childNodes.length) row.appendChild(frag);
+          });
+        }
+        let left = 0;
+        visual.forEach(k => {
+          const cells = table.querySelectorAll('[data-col-key="' + CSS.escape(k) + '"]');
+          const w = Number(conf.widths[k]);
+          const isPinned = pinSet.has(k) && !hidden.has(k);
+          cells.forEach(cell => {
+            cell.classList.toggle("user-column-hidden", hidden.has(k));
+            cell.classList.toggle("user-column-pinned", isPinned);
+            if (Number.isFinite(w) && w > 0) { cell.style.width = w + "px"; cell.style.minWidth = w + "px"; }
+            else { cell.style.width = ""; cell.style.minWidth = ""; }
+            if (isPinned) { cell.style.position = "sticky"; cell.style.left = left + "px"; cell.style.zIndex = cell.tagName === "TH" ? "3" : "2"; }
+            else { cell.style.position = ""; cell.style.left = ""; cell.style.zIndex = ""; }
+          });
+          if (isPinned) left += (Number.isFinite(w) && w > 0 ? w : (cells[0]?.getBoundingClientRect().width || 80));
+        });
       });
     }
   }
@@ -3128,8 +3290,9 @@
   let cabLayoutSignature = "";
   let cabLayoutEditorSignature = "";
   function openCabOpsFold() {
-    /* Los paneles del lienzo viven dentro de #cabOpsFold (cerrado por defecto).
-       Sin abrirlo, getBoundingClientRect/offsetParent miden 0 y los asas no se ven. */
+    /* Los paneles del lienzo viven dentro de #cabOpsFold (abierto por defecto).
+       Si el usuario lo pliega, hay que abrirlo: si no, getBoundingClientRect
+       mide 0 y las asas del editor no se ven. */
     const fold = $("cabOpsFold");
     if (fold && !fold.open) fold.open = true;
   }
@@ -3338,17 +3501,52 @@
   const canvasDevice = () => cabCanvasMedia.matches ? "mobile" : "desktop";
   const canvasCols = () => cabCanvasMedia.matches ? 4 : 12;
   const canvasOverlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+  /* validCanvas es ESTRICTO: sirve al editor (canvasPropose). Un arrastre fuera
+     de la rejilla debe rechazarse, no «arreglarse» en silencio. normalizeCanvas
+     sólo se usa al CARGAR preferencias antiguas incompletas (paneles nuevos en
+     una actualización): conserva cajas conocidas y coloca las faltantes debajo. */
   function validCanvas(items) {
     if (!Array.isArray(items) || items.length !== cabLayoutPanels.size) return false;
+    const minW = cabCanvasMedia.matches ? 4 : 3, cols = canvasCols();
     const ids = new Set();
     for (const item of items) {
       if (!item || typeof item !== "object" || !cabLayoutPanels.has(item.id) || ids.has(item.id) ||
           !["x", "y", "w", "h"].every(k => Number.isInteger(item[k])) ||
-          item.x < 0 || item.y < 0 || item.y > 500 || item.w < (cabCanvasMedia.matches ? 4 : 3) ||
-          item.x + item.w > canvasCols() || item.h < 4 || item.h > 200) return false;
+          item.x < 0 || item.y < 0 || item.y > 500 || item.w < minW ||
+          item.x + item.w > cols || item.h < 4 || item.h > 200) return false;
       ids.add(item.id);
     }
     return items.every((item, i) => items.slice(i + 1).every(other => !canvasOverlap(item, other)));
+  }
+  function normalizeCanvas(items) {
+    if (!Array.isArray(items)) return null;
+    const minW = cabCanvasMedia.matches ? 4 : 3, cols = canvasCols();
+    const kept = [];
+    const seen = new Set();
+    for (const raw of items) {
+      /* null / basura / geometría ilegal = preferencia CORRUPTA: no se repara.
+         Sólo se completa un subconjunto de paneles conocidos y válidos (update
+         que añade uno). Un id retirado se ignora. */
+      if (raw == null || typeof raw !== "object") return null;
+      if (!cabLayoutPanels.has(raw.id)) continue;
+      if (seen.has(raw.id)) return null;
+      if (!["x", "y", "w", "h"].every(k => Number.isInteger(raw[k]))) return null;
+      if (raw.x < 0 || raw.y < 0 || raw.y > 500 || raw.w < minW || raw.x + raw.w > cols || raw.h < 4 || raw.h > 200) return null;
+      seen.add(raw.id);
+      kept.push({ id: raw.id, x: raw.x, y: raw.y, w: raw.w, h: raw.h, hidden: !!raw.hidden });
+    }
+    if (!kept.length) return null;
+    if (kept.some((item, i) => kept.slice(i + 1).some(other => canvasOverlap(item, other)))) return null;
+    let fondo = kept.reduce((max, item) => Math.max(max, item.y + item.h), 0);
+    for (const id of cabLayoutPanels.keys()) {
+      if (seen.has(id)) continue;
+      const neu = { id, x: 0, y: fondo, w: cols, h: 8, hidden: false };
+      while (kept.some(other => canvasOverlap(neu, other))) neu.y++;
+      kept.push(neu);
+      seen.add(id);
+      fondo = neu.y + neu.h;
+    }
+    return kept.length === cabLayoutPanels.size ? kept : null;
   }
   function captureCanvas() {
     const bounds = cabCanvas.getBoundingClientRect(), step = (bounds.width + 12) / canvasCols();
@@ -3414,7 +3612,9 @@
   }
   function applyCabCanvas(prefs) {
     const saved = prefs.pages.cabina?.canvas?.[canvasDevice()];
-    const items = cabCanvasDraft || saved;
+    /* El borrador del editor se valida en estricto; lo guardado se normaliza
+       (completa paneles nuevos) y luego también se exige estricto. */
+    const items = cabCanvasDraft || normalizeCanvas(saved);
     const valid = validCanvas(items);
     if (cabLayoutEditor) cabLayoutEditor.hidden = valid;
     if (valid) { paintCanvas(items); return true; }
@@ -3433,7 +3633,8 @@
     if (!$("cabCanvasTools")) return;
     openCabOpsFold();
     const saved = readViewPrefs().pages.cabina?.canvas?.[canvasDevice()];
-    cabCanvasDraft = validCanvas(saved) ? structuredClone(saved) : captureCanvas();
+    const normalized = normalizeCanvas(saved);
+    cabCanvasDraft = normalized ? structuredClone(normalized) : captureCanvas();
     /* Lo guardado NO lleva visibilidad: la lleva prefs.hidden.cabina. Se siembra
        el borrador desde ahí para que la casilla arranque diciendo la verdad. */
     const yaOcultos = panelOcultos();
@@ -3458,6 +3659,7 @@
     const proposed = cabCanvasDraft.map(item => item.id === id ? { ...item, ...patch } : item);
     if (!validCanvas(proposed)) {
       canvasMessage("Posición ocupada o tamaño fuera de límites. El panel conserva su última posición válida.");
+      updateCanvasFields(); /* Restituye los campos al borrador válido; no al tipeo rechazado. */
       return false;
     }
     cabCanvasDraft = proposed;
@@ -3557,7 +3759,15 @@
   });
   }
 
+  let applyingViewPrefs = false;
   function applyViewPrefs() {
+    /* applyColumnPrefs reordena celdas (childList). El observer de pestañas
+       vuelve a llamar aquí; sin este candado el arranque no termina. */
+    if (applyingViewPrefs) return;
+    applyingViewPrefs = true;
+    try { applyViewPrefsBody(); } finally { applyingViewPrefs = false; }
+  }
+  function applyViewPrefsBody() {
     const prefs = readViewPrefs();
     if (!applyCabCanvas(prefs)) applyCabLayout(prefs);
     document.body.dataset.density = window.CabinaAppearance.get().density;
@@ -3660,7 +3870,7 @@
     });
     const columnGroup = document.createElement("section"); columnGroup.className = "view-prefs-columns";
     const columnTitle = document.createElement("h3"); columnTitle.textContent = "Columnas de tablas"; columnGroup.append(columnTitle);
-    const columnNote = document.createElement("p"); columnNote.className = "view-prefs-note"; columnNote.textContent = "Oculta columnas que no necesitas. Los datos se conservan y las preferencias se guardan por pestaña."; columnGroup.append(columnNote);
+    const columnNote = document.createElement("p"); columnNote.className = "view-prefs-note"; columnNote.textContent = "Oculta, reordena, fija o ajusta el ancho. Los datos se conservan; las preferencias se guardan por pestaña."; columnGroup.append(columnNote);
     // Escanea todas las pestañas, no solo la activa: así puedes configurar columnas
     // de tablas de otras secciones sin que una pestaña vacía o sin datos bloquee el panel.
     const tabsWithTables = Array.from(document.querySelectorAll(".tab")).map(tab => ({
@@ -3684,7 +3894,9 @@
         const headers = Array.from(headerRow.cells).filter(cell => cell.tagName === "TH");
         if (headers.length < 2) return;
         const tableKey = viewTableKey(table, tableTabName, tableIndex);
-        const hiddenColumns = new Set(Array.isArray(prefs.columns?.[tableTabName]?.[tableKey]) ? prefs.columns[tableTabName][tableKey] : []);
+        stampColumnKeys(table);
+        const conf0 = columnPrefOf(prefs.columns?.[tableTabName]?.[tableKey]);
+        const hiddenColumns = new Set(conf0.hidden);
         const group = document.createElement("div"); group.className = "view-prefs-table-group";
         group.dataset.viewTab = tableTabName;
         group.dataset.viewTableKey = tableKey;
@@ -3692,23 +3904,66 @@
         const heading = document.createElement("strong");
         heading.textContent = panel ? viewLabel(panel, tableIndex) : "Tabla " + (tableIndex + 1);
         group.append(heading);
-        headers.forEach((th, columnIndex) => {
-          const labelText = th.textContent.replace(/\s+/g, " ").trim() || ("Columna " + (columnIndex + 1));
-          const key = columnSlug(labelText, columnIndex);
-          const label = document.createElement("label"); label.className = "view-prefs-item view-prefs-column-item";
+        const thByKey = {};
+        headers.forEach(th => { if (th.dataset.colKey) thByKey[th.dataset.colKey] = th; });
+        const naturalKeys = stampColumnKeys(table);
+        const displayOrder = conf0.order && conf0.order.length
+          ? reconcileColumnOrder(conf0.order, naturalKeys)
+          : naturalKeys.slice();
+        const pinned0 = new Set(conf0.pinned);
+        displayOrder.forEach((key, ordIdx) => {
+          const th = thByKey[key];
+          const labelText = (th?.textContent || "").replace(/\s+/g, " ").trim() || ("Columna " + (ordIdx + 1));
+          const row = document.createElement("div"); row.className = "view-prefs-item view-prefs-column-item";
           const input = document.createElement("input"); input.type = "checkbox"; input.checked = !hiddenColumns.has(key);
           input.setAttribute("aria-label", "Mostrar columna " + labelText);
           const text = document.createElement("span"); text.textContent = labelText;
           const stateLabel = document.createElement("small"); stateLabel.textContent = input.checked ? "Visible" : "Oculta"; stateLabel.style.color = "var(--muted,#a5adbb)";
-          input.addEventListener("change", () => {
+          const mut = (fn, { needOrder = false, rerender = true } = {}) => {
             const current = readViewPrefs();
-            current.columns[tableTabName] = current.columns[tableTabName] && typeof current.columns[tableTabName] === "object" ? current.columns[tableTabName] : {};
-            const list = new Set(Array.isArray(current.columns[tableTabName][tableKey]) ? current.columns[tableTabName][tableKey] : []);
-            if (input.checked) list.delete(key); else list.add(key);
-            current.columns[tableTabName][tableKey] = Array.from(list);
-            writeViewPrefs(current); applyColumnPrefs(); stateLabel.textContent = input.checked ? "Visible" : "Oculta";
+            const conf = columnPrefOf(current.columns?.[tableTabName]?.[tableKey]);
+            if (needOrder) conf.order = reconcileColumnOrder(conf.order, naturalKeys);
+            fn(conf);
+            writeColumnPref(current, tableTabName, tableKey, conf);
+            writeViewPrefs(current); applyColumnPrefs();
+            if (rerender) renderViewPrefs();
+          };
+          input.addEventListener("change", () => {
+            mut(conf => { if (input.checked) conf.hidden = conf.hidden.filter(k => k !== key); else if (!conf.hidden.includes(key)) conf.hidden.push(key); }, { rerender: false });
+            stateLabel.textContent = input.checked ? "Visible" : "Oculta";
           });
-          label.append(input, text, stateLabel); group.append(label); columnCount++;
+          const up = document.createElement("button"); up.type = "button"; up.className = "ghost"; up.textContent = "↑";
+          up.setAttribute("aria-label", "Subir columna " + labelText);
+          up.disabled = ordIdx === 0;
+          up.addEventListener("click", () => mut(conf => {
+            const i = conf.order.indexOf(key); if (i > 0) { const t = conf.order[i - 1]; conf.order[i - 1] = key; conf.order[i] = t; }
+          }, { needOrder: true }));
+          const down = document.createElement("button"); down.type = "button"; down.className = "ghost"; down.textContent = "↓";
+          down.setAttribute("aria-label", "Bajar columna " + labelText);
+          down.disabled = ordIdx === displayOrder.length - 1;
+          down.addEventListener("click", () => mut(conf => {
+            const i = conf.order.indexOf(key); if (i >= 0 && i < conf.order.length - 1) { const t = conf.order[i + 1]; conf.order[i + 1] = key; conf.order[i] = t; }
+          }, { needOrder: true }));
+          const pin = document.createElement("input"); pin.type = "checkbox"; pin.checked = pinned0.has(key);
+          pin.setAttribute("aria-label", "Fijar columna " + labelText);
+          pin.addEventListener("change", () => mut(conf => {
+            conf.pinned = pin.checked
+              ? [...new Set([...conf.pinned, key])]
+              : conf.pinned.filter(k => k !== key);
+          }, { rerender: false }));
+          const pinLab = document.createElement("span"); pinLab.textContent = "Fijar"; pinLab.style.fontSize = "11px"; pinLab.style.color = "var(--muted,#a5adbb)";
+          const width = document.createElement("input"); width.type = "number"; width.min = "40"; width.max = "640"; width.step = "10";
+          width.className = "view-prefs-col-width";
+          width.setAttribute("aria-label", "Ancho de columna " + labelText);
+          width.placeholder = "auto";
+          if (Number(conf0.widths[key]) > 0) width.value = String(conf0.widths[key]);
+          width.addEventListener("change", () => mut(conf => {
+            const n = Number(width.value);
+            if (Number.isFinite(n) && n >= 40) conf.widths[key] = Math.min(640, Math.round(n));
+            else delete conf.widths[key];
+          }, { rerender: false }));
+          row.append(input, text, stateLabel, up, down, pin, pinLab, width);
+          group.append(row); columnCount++;
         });
         columnGroup.append(group);
       });
@@ -5951,7 +6206,8 @@
     const previa = s.estado === "preparacion" ? sesionPrevia() : null;
     const props = s.estado === "preparacion" ? sesionPropuestasPrevias() : [];
     const ultimoCierre = s.cierres[s.cierres.length - 1] || null;
-    const sig = JSON.stringify([state.demo, cargando, state.day.date, state.day.sesion || null, state.day.closed, r, m, falt, cuentaId, FUT.selectedAccountId(), mercado,
+    const tradeHoySig = cmeTradeDate(n);
+    const sig = JSON.stringify([state.demo, cargando, state.day.date, state.day.sesion || null, state.day.closed, r, m, falt, cuentaId, FUT.selectedAccountId(), mercado, tradeHoySig,
       previa && previa.date, props.map(x => x.p.id), sesUi.form, sesUi.error, sesUi.aviso, state.day.setupsPlan || null, coll("playbooks").items.length,
       (state.settings.accounts || []).map(a => a.id + (a.name || ""))]);
     if (sig === sesUi.sig) return;
@@ -5964,9 +6220,14 @@
     const cuentaCtl = s.estado === "preparacion" && !state.demo
       ? `<select id="sesAcct" aria-label="Cuenta de trabajo"${cargando ? " disabled" : ""}><option value="">todas las cuentas</option>${acctOptions().map(([v, l]) => `<option value="${esc(v)}"${cuentaId === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>`
       : `<span id="sesAcctTxt">${esc(cuentaId ? (acctLabel(cuentaId) || "cuenta eliminada") : "todas las cuentas")}</span>`;
+    const tradeHoy = cmeTradeDate(n);
+    const tradeTxt = tradeHoy && tradeHoy !== state.day.date
+      ? `${esc(sesFecha(tradeHoy))} <small>CME · desde 18:00 ET (civil ${esc(sesFecha(state.day.date))})</small>`
+      : `${esc(sesFecha(tradeHoy || state.day.date))} <small>CME · igual a la civil</small>`;
     const cab = `<dl class="sesbar-id">
       <div><dt>Cuenta</dt><dd>${cuentaCtl}</dd></div>
-      <div><dt>Fecha operativa</dt><dd id="sesFechaOp">${esc(sesFecha(state.day.date))} <small>Nueva York</small></dd></div>
+      <div><dt>Fecha operativa</dt><dd id="sesFechaOp">${esc(sesFecha(state.day.date))} <small>civil · Nueva York</small></dd></div>
+      <div><dt>Trade date</dt><dd id="sesTradeDate">${tradeTxt}</dd></div>
       <div><dt>Sesión de mercado</dt><dd id="sesMercado">${esc(mercado)}</dd></div>
       <div><dt>Datos</dt><dd id="sesDatos" data-ok="${!cargando && !falt.length}">${esc(datosTxt)}</dd></div>
       <div><dt>Guardado</dt><dd id="sesGuardado">${esc(($("saveState") || {}).textContent || "—")}</dd></div></dl>`;
@@ -6057,6 +6318,23 @@
       <div class="sesbar-acc"><button type="button" class="btn sm ghost" data-ses-act="ver-prep">Checklist y reglas</button><button type="button" class="btn sm ghost" data-ses-act="ver-diario">Nota y capturas</button><button type="button" class="btn sm ghost" data-ses-act="estudio">Abrir en Estudio</button></div></details>`;
 
     caja.innerHTML = cab + estado + form + resumen + prep + plan;
+    /* D · área principal alineada al estado: prep / ops / review.
+       No oculta bloques: resalta el que toca y deja el resto usable. */
+    const fase = s.estado === "preparacion" ? "prep"
+      : s.estado === "cerrada" ? "review" : "ops";
+    const faseTxt = { prep: "Preparación", ops: "Registro", review: "Revisión" }[fase];
+    const foldSum = { prep: "Preparación · checklist, plan y cuentas",
+      ops: "Registro · operaciones de la sesión",
+      review: "Revisión · nota, cierre y Estudio" }[fase];
+    const pj = $("panelJournal"); if (pj) pj.dataset.fase = fase;
+    const meta = $("cabFaseMeta"); if (meta) meta.textContent = faseTxt;
+    const fold = $("cabOpsFold");
+    if (fold) {
+      fold.dataset.fase = fase;
+      const sum = fold.querySelector(":scope > summary");
+      if (sum) sum.textContent = foldSum;
+    }
+    const chk = $("panelCheck"); if (chk) chk.dataset.faseOn = fase === "prep" ? "true" : "false";
     /* Diseño estable con la sesión abierta: el editor de distribución espera. */
     const abierta = CS.ABIERTAS.includes(s.estado);
     ["cabCanvasEdit", "cabLayoutAdd", "cabLayoutReset"].forEach(id => { const b = $(id); if (b) { b.disabled = abierta; b.title = abierta ? "La distribución se edita con la sesión cerrada o en preparación" : ""; } });
@@ -8163,6 +8441,419 @@
     });
   }
 
+  /* ─── bars.js ─────────────────────────────────────────────── */
+  /* =========================================================================
+     QuantEngine · barras OHLC
+     -------------------------------------------------------------------------
+     De donde sale la excursion cuando no la teclea nadie.
+
+     `excursion.js` sabe calcular MAE y MFE, pero sus dos entradas son precios
+     que hay que leer del grafico a mano, operacion por operacion. Este modulo
+     los deriva de barras OHLC importadas de un fichero.
+
+     Tres cosas que este modulo NO hace, a proposito:
+
+     1) No inventa el orden dentro de una barra. Una barra da maximo y minimo,
+        no en que orden ocurrieron. MAE y MFE como EXTREMOS no dependen del
+        orden y salen exactos; cualquier pregunta de SECUENCIA (toco el stop
+        antes del objetivo?) es indecidible cuando los dos niveles caben en la
+        misma barra, y se devuelve sin resolver, con su codigo.
+
+     2) No da por tuyo el recorrido de una barra que no es entera tuya. Si
+        entraste a las 09:31:20, la barra de 09:31 contiene precio de antes de
+        tu entrada. Por eso se devuelven DOS cotas: la cierta (solo barras
+        enteramente dentro de la operacion) y la posible (incluyendo los bordes).
+        Cuando coinciden, no hay nada que advertir.
+
+     3) No adivina el huso. La operacion lleva hora de Nueva York y el fichero
+        puede venir en cualquier cosa; `instanteEnZona` convierte una hora de
+        pared a instante con la zona DICHA, y se niega cuando esa hora no
+        existe (salto de primavera) o avisa cuando ocurre dos veces (otono).
+     ========================================================================= */
+
+
+
+  /* Lo que una barra no puede decidir. Cada codigo viaja con el resultado:
+     un hueco en la pantalla con su razon, nunca un numero de relleno. */
+  const AMBIGUO = Object.freeze({
+    BARRA_PARCIAL: "barra_parcial",     // el extremo depende de una barra que no es entera de la operacion
+    ORDEN_EN_BARRA: "orden_en_barra",   // stop y objetivo en la misma barra: el orden no existe en el dato
+  });
+
+  const COBERTURA = Object.freeze({
+    COMPLETA: "completa",   // la ventana esta cubierta barra a barra
+    PARCIAL: "parcial",     // hay barras, pero faltan algunas dentro de la ventana
+    NINGUNA: "ninguna",     // el fichero no cubre esta operacion
+  });
+
+  const MIN = 60000;
+
+  /* ------------------------------------------------------------------ huso --
+     Desplazamiento de una zona IANA en un instante, leido del propio motor de
+     zonas del entorno. Sin tabla de husos propia y sin reloj: el instante se
+     pasa. Esto es lo que hace que marzo y noviembre no se cuelen. */
+  function offsetMinutos(ms, zona) {
+    let partes;
+    try {
+      partes = new Intl.DateTimeFormat("en-US", {
+        timeZone: zona, hour12: false,
+        year: "numeric", month: "2-digit", day: "2-digit",
+        hour: "2-digit", minute: "2-digit", second: "2-digit",
+      }).formatToParts(new Date(ms));
+    } catch (e) { return null; }
+    const p = {};
+    for (const x of partes) p[x.type] = x.value;
+    let h = Number(p.hour);
+    if (h === 24) h = 0;   // algunos entornos escriben la medianoche como 24
+    const comoUTC = Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), h, Number(p.minute), Number(p.second));
+    if (!Number.isFinite(comoUTC)) return null;
+    return (comoUTC - Math.floor(ms / 1000) * 1000) / MIN;
+  }
+
+  /* "2026-03-08" + "02:30" + "America/New_York" -> instante, o el motivo.
+     Devuelve ademas el desplazamiento usado, que es lo que hay que ensenar
+     cuando el usuario declara mal el huso del fichero. */
+  function instanteEnZona(fechaISO, horaHM, zona) {
+    const f = String(fechaISO || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!f) return Err("FECHA_INVALIDA", `«${fechaISO}» no es una fecha YYYY-MM-DD.`);
+    const t = String(horaHM || "").match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+    if (!t) return Err("HORA_INVALIDA", `«${horaHM}» no es una hora HH:MM.`);
+
+    const Y = Number(f[1]), M = Number(f[2]), D = Number(f[3]);
+    const H = Number(t[1]), Mi = Number(t[2]), S = Number(t[3] || 0);
+    if (M < 1 || M > 12 || D < 1 || D > 31 || H > 23 || Mi > 59 || S > 59) {
+      return Err("FECHA_INVALIDA", `«${fechaISO} ${horaHM}» no es un instante valido.`);
+    }
+
+    const pared = Date.UTC(Y, M - 1, D, H, Mi, S);
+
+    /* Dos desplazamientos candidatos: el de unas horas antes y el de unas horas
+       despues cubren cualquier transicion. Se queda el que REESCRIBE la misma
+       hora de pared; si ninguno lo hace, esa hora no existe en esa zona. */
+    const cand = [];
+    for (const sondeo of [pared - 6 * 3600000, pared + 6 * 3600000]) {
+      const off = offsetMinutos(sondeo, zona);
+      if (off === null) return Err("ZONA_DESCONOCIDA", `El entorno no conoce la zona «${zona}».`);
+      if (!cand.includes(off)) cand.push(off);
+    }
+
+    const validos = [];
+    for (const off of cand) {
+      const ms = pared - off * MIN;
+      if (offsetMinutos(ms, zona) === off && !validos.some(v => v.ms === ms)) validos.push({ ms, off });
+    }
+
+    if (!validos.length) {
+      return Err("HORA_INEXISTENTE",
+        `${fechaISO} ${horaHM} no existe en ${zona}: el reloj salta sobre esa hora.`,
+        { fecha: fechaISO, hora: horaHM, zona });
+    }
+    validos.sort((a, b) => a.ms - b.ms);
+    const r = Ok({ ms: validos[0].ms, offsetMinutos: validos[0].off, zona });
+    if (validos.length > 1) {
+      r.warnings.push({
+        code: "HORA_AMBIGUA",
+        message: `${fechaISO} ${horaHM} ocurre dos veces en ${zona}; se toma la primera.`,
+        detail: { candidatos: validos.map(v => v.ms) },
+      });
+    }
+    return r;
+  }
+
+  /* -------------------------------------------------------------- barras --
+     Entrada: [{ ts (ms), o, h, l, c }], ya en instantes. La conversion de
+     hora de pared a instante es del importador, no de aqui: aqui no se puede
+     adivinar de que fichero salio.
+
+     Comprueba lo que, si no se comprueba, produce un numero creible y falso:
+     - la rejilla: un fichero en otra escala de precios (puntos donde se
+       esperaban ticks) da un MAE plausible y completamente inventado.
+     - la coherencia OHLC: h < l, o fuera de [l,h], es un fichero mal mapeado.   */
+  function normalizarBarras(filas, opciones) {
+    const cfg = Object.assign({ granularidadSeg: null, tickSize: null, simbolo: null, overrides: null }, opciones || {});
+    const lista = Array.isArray(filas) ? filas : null;
+    if (!lista || !lista.length) return Err("SIN_BARRAS", "No hay barras que leer.");
+
+    let tick = toNum(cfg.tickSize);
+    if (tick === null && cfg.simbolo) {
+      const rc = resolveContract(cfg.simbolo, cfg.overrides);
+      if (!rc.ok) return rc;
+      tick = rc.value.tickSize;
+    }
+    if (tick !== null && !(tick > 0)) return Err("TICK_INVALIDO", "El tamano de tick debe ser positivo.");
+
+    const barras = [];
+    for (let i = 0; i < lista.length; i++) {
+      const f = lista[i] || {};
+      const ts = toNum(f.ts), o = toNum(f.o), h = toNum(f.h), l = toNum(f.l), c = toNum(f.c);
+      if (ts === null || o === null || h === null || l === null || c === null) {
+        return Err("BARRA_INCOMPLETA", `La barra ${i + 1} no trae ts, o, h, l y c numericos.`, { fila: i + 1 });
+      }
+      if (h < l || o > h || o < l || c > h || c < l) {
+        return Err("BARRA_INCOHERENTE",
+          `La barra ${i + 1} no es una barra: el maximo no contiene al minimo, a la apertura o al cierre.`,
+          { fila: i + 1, o, h, l, c });
+      }
+      if (tick !== null) {
+        for (const [nombre, v] of [["apertura", o], ["maximo", h], ["minimo", l], ["cierre", c]]) {
+          const q = v / tick;
+          if (Math.abs(q - Math.round(q)) > 1e-6) {
+            return Err("ESCALA_INCOMPATIBLE",
+              `La barra ${i + 1} tiene ${nombre} ${v}, que no cae en la rejilla de ${tick}. ` +
+              `El fichero esta en otra escala de precios: no se importa nada.`,
+              { fila: i + 1, campo: nombre, valor: v, tickSize: tick });
+          }
+        }
+      }
+      barras.push({ ts, o, h, l, c });
+    }
+
+    barras.sort((a, b) => a.ts - b.ts);
+    for (let i = 1; i < barras.length; i++) {
+      if (barras[i].ts === barras[i - 1].ts) {
+        return Err("BARRA_DUPLICADA", `Hay dos barras con el mismo instante (${barras[i].ts}).`, { ts: barras[i].ts });
+      }
+    }
+
+    /* Granularidad: la dicha, o la diferencia mas frecuente entre barras
+       consecutivas. Se deduce, pero se devuelve, para que quede a la vista. */
+    let g = toPosInt(cfg.granularidadSeg);
+    let gDeducida = false;
+    if (g === null) {
+      if (barras.length < 2) return Err("GRANULARIDAD_DESCONOCIDA", "Con una sola barra hay que decir la granularidad.");
+      const cuenta = new Map();
+      for (let i = 1; i < barras.length; i++) {
+        const d = (barras[i].ts - barras[i - 1].ts) / 1000;
+        cuenta.set(d, (cuenta.get(d) || 0) + 1);
+      }
+      let mejor = null, veces = -1;
+      for (const [d, n] of cuenta) if (n > veces || (n === veces && d < mejor)) { mejor = d; veces = n; }
+      g = toPosInt(mejor);
+      gDeducida = true;
+      if (g === null) return Err("GRANULARIDAD_DESCONOCIDA", "No se puede deducir la granularidad de estas barras.");
+    }
+
+    const paso = g * 1000;
+    const t0 = barras[0].ts;
+    for (let i = 0; i < barras.length; i++) {
+      if ((barras[i].ts - t0) % paso !== 0) {
+        return Err("REJILLA_TEMPORAL",
+          `La barra ${i + 1} no cae en la rejilla de ${g} s que marcan las demas.`,
+          { fila: i + 1, ts: barras[i].ts, granularidadSeg: g });
+      }
+    }
+
+    const esperadas = (barras[barras.length - 1].ts - t0) / paso + 1;
+    const r = Ok({
+      barras,
+      granularidadSeg: g,
+      granularidadDeducida: gDeducida,
+      tickSize: tick,
+      n: barras.length,
+      desde: t0,
+      hasta: barras[barras.length - 1].ts + paso,
+      huecos: Math.max(0, esperadas - barras.length),
+    });
+    if (gDeducida) {
+      r.warnings.push({ code: "GRANULARIDAD_DEDUCIDA", message: `Granularidad deducida: ${g} s.`, detail: { granularidadSeg: g } });
+    }
+    return r;
+  }
+
+  /* ------------------------------------------------------------- ventana --
+     Las barras que tocan [desdeMs, hastaMs]. Una barra cubre [ts, ts+paso).
+
+     `dentro`   : barras ENTERAMENTE dentro de la operacion. Lo que pasa ahi
+                  es tuyo sin discusion.
+     `parciales`: la barra de entrada y la de salida cuando no caen justo en
+                  el borde de la rejilla. Contienen precio que no es de esta
+                  operacion, y por eso se separan en vez de mezclarse. */
+  function ventanaDeBarras(barras, desdeMs, hastaMs, granularidadSeg) {
+    const lista = Array.isArray(barras) ? barras : null;
+    const g = toPosInt(granularidadSeg);
+    const a = toNum(desdeMs), b = toNum(hastaMs);
+    if (!lista) return Err("SIN_BARRAS", "No hay barras que recorrer.");
+    if (g === null) return Err("GRANULARIDAD_DESCONOCIDA", "Falta la granularidad de las barras.");
+    if (a === null || b === null) return Err("VENTANA_INVALIDA", "La ventana necesita dos instantes.");
+    if (b < a) return Err("VENTANA_INVALIDA", "La salida no puede ser anterior a la entrada.", { desdeMs: a, hastaMs: b });
+
+    const paso = g * 1000;
+    const cubren = [], dentro = [], parciales = [];
+    /* Una barra cubre [ts, ts+paso) y la operacion ocupa [a, b).
+
+       El borde de arriba es ESTRICTO a proposito: una barra que empieza justo
+       en el instante de salida es entera posterior a la operacion, y meterla
+       seria importar precio de despues de haber salido. Con la salida a mitad
+       de barra esa barra si entra, como parcial, que es lo que es.
+
+       Una operacion de duracion cero (a === b) no tiene intervalo: se toma la
+       barra que contiene el instante, y nada mas. */
+    const degenerada = a === b;
+    for (const bar of lista) {
+      const fin = bar.ts + paso;
+      if (fin <= a) continue;
+      if (degenerada ? bar.ts > a : bar.ts >= b) continue;
+      cubren.push(bar);
+      if (bar.ts >= a && fin <= b) dentro.push(bar);
+      else parciales.push(bar);
+    }
+
+    if (!cubren.length) {
+      return Ok({ cubren, dentro, parciales, cobertura: COBERTURA.NINGUNA, huecos: 0, granularidadSeg: g });
+    }
+
+    /* Huecos DENTRO de la ventana cubierta: el mercado cierra, y una operacion
+       a caballo de un cierre no tiene la ventana entera. Se cuenta, no se
+       rellena. */
+    const esperadas = (cubren[cubren.length - 1].ts - cubren[0].ts) / paso + 1;
+    const huecos = Math.max(0, esperadas - cubren.length);
+    /* Que la primera barra empiece despues de la entrada, o la ultima acabe
+       antes de la salida, tambien es falta de cobertura. */
+    const bordeCorto = cubren[0].ts > a || cubren[cubren.length - 1].ts + paso < b;
+
+    return Ok({
+      cubren, dentro, parciales,
+      cobertura: (huecos || bordeCorto) ? COBERTURA.PARCIAL : COBERTURA.COMPLETA,
+      huecos,
+      granularidadSeg: g,
+    });
+  }
+
+  function extremos(lista) {
+    if (!lista.length) return null;
+    let max = lista[0].h, min = lista[0].l;
+    for (const b of lista) { if (b.h > max) max = b.h; if (b.l < min) min = b.l; }
+    return { max, min };
+  }
+
+  /* --------------------------------------------------- excursion de barras --
+     op: { simbolo, direccion, entrada, stop, salida, desdeMs, hastaMs }
+
+     Devuelve los dos precios que `excursionDeOperacion` espera (`mae`, `mfe`)
+     mas la cota cierta y la posible. `mae`/`mfe` son la lectura del grafico:
+     la posible. Cuando difieren de la cierta se dice por que, y quien pinte
+     la pantalla decide si lo ensena con asterisco o no lo ensena. */
+  function excursionDeBarras(op, entrada) {
+    const o = op || {};
+    const fuente = entrada || {};
+    const e = toNum(o.entrada);
+    if (e === null) return Err("SIN_ENTRADA", "Sin precio de entrada no hay excursion que medir.");
+
+    const dir = dirOf(o.direccion);
+    const v = ventanaDeBarras(fuente.barras, o.desdeMs, o.hastaMs, fuente.granularidadSeg);
+    if (!v.ok) return v;
+    const w = v.value;
+
+    const base = {
+      cobertura: w.cobertura,
+      barras: w.cubren.length,
+      barrasDentro: w.dentro.length,
+      barrasParciales: w.parciales.length,
+      huecos: w.huecos,
+      granularidadSeg: w.granularidadSeg,
+      ambiguo: [],
+    };
+
+    if (w.cobertura === COBERTURA.NINGUNA) {
+      return Ok(Object.assign({}, base, {
+        maePrecio: null, mfePrecio: null, maeCierto: null, mfeCierto: null,
+        razon: "el fichero de barras no cubre el intervalo de esta operacion",
+      }));
+    }
+
+    const todo = extremos(w.cubren);
+    const cierto = extremos(w.dentro);
+
+    /* Para un largo lo adverso es el minimo y lo favorable el maximo; para un
+       corto, al contrario. El signo lo pone `dirOf`, no el usuario. */
+    const maePosible = dir > 0 ? todo.min : todo.max;
+    const mfePosible = dir > 0 ? todo.max : todo.min;
+    const maeCierto = cierto ? (dir > 0 ? cierto.min : cierto.max) : null;
+    const mfeCierto = cierto ? (dir > 0 ? cierto.max : cierto.min) : null;
+
+    const ambiguo = [];
+    if (maeCierto === null || mfeCierto === null || maeCierto !== maePosible || mfeCierto !== mfePosible) {
+      if (w.parciales.length) ambiguo.push(AMBIGUO.BARRA_PARCIAL);
+    }
+
+    return Ok(Object.assign({}, base, {
+      ambiguo,
+      maePrecio: maePosible,
+      mfePrecio: mfePosible,
+      maeCierto, mfeCierto,
+      /* Lo que hay que ensenar cuando la cota importa: cuanto del extremo
+         puede venir de fuera de la operacion, en precio. */
+      margenMae: maeCierto === null ? null : roundTo(Math.abs(maePosible - maeCierto), 8),
+      margenMfe: mfeCierto === null ? null : roundTo(Math.abs(mfePosible - mfeCierto), 8),
+      razon: null,
+    }));
+  }
+
+  /* ------------------------------------------------- contrafactual de salida --
+     «Y si el objetivo hubiera estado en 2R?»
+
+     Se recorre la ventana barra a barra. Si una barra toca el objetivo y NO el
+     stop, se alcanzo. Si toca el stop y no el objetivo, no. Si una sola barra
+     contiene los dos niveles, el dato no dice cual vino antes: se devuelve
+     `alcanzado: null` con `ORDEN_EN_BARRA`. Una politica que gane solo en las
+     operaciones decidibles no gana. */
+  function objetivoAlcanzable(op, entrada, objetivoR) {
+    const o = op || {};
+    const fuente = entrada || {};
+    const e = toNum(o.entrada), s = toNum(o.stop);
+    const k = toNum(objetivoR);
+    if (e === null) return Err("SIN_ENTRADA", "Sin precio de entrada no hay objetivo que situar.");
+    if (s === null) return Err("SIN_STOP", "El objetivo se expresa en R, y sin stop no hay R.");
+    if (k === null || !(k > 0)) return Err("OBJETIVO_INVALIDO", "El objetivo en R tiene que ser positivo.");
+
+    const dir = dirOf(o.direccion);
+    const riesgo = Math.abs(e - s);
+    if (!(riesgo > 0)) return Err("RIESGO_CERO", "La entrada y el stop son el mismo precio: no hay riesgo que escalar.");
+
+    const objetivo = e + dir * k * riesgo;
+
+    const v = ventanaDeBarras(fuente.barras, o.desdeMs, o.hastaMs, fuente.granularidadSeg);
+    if (!v.ok) return v;
+    const w = v.value;
+
+    const base = { objetivo, riesgo, objetivoR: k, cobertura: w.cobertura, barras: w.cubren.length, ambiguo: [] };
+    if (w.cobertura === COBERTURA.NINGUNA) {
+      return Ok(Object.assign({}, base, {
+        alcanzado: null, cuando: null,
+        razon: "el fichero de barras no cubre el intervalo de esta operacion",
+      }));
+    }
+
+    const tocaObjetivo = b => dir > 0 ? b.h >= objetivo : b.l <= objetivo;
+    const tocaStop = b => dir > 0 ? b.l <= s : b.h >= s;
+
+    for (const b of w.cubren) {
+      const oo = tocaObjetivo(b), ss = tocaStop(b);
+      if (!oo && !ss) continue;
+      const parcial = w.parciales.indexOf(b) >= 0;
+      const ambiguo = [];
+      if (oo && ss) ambiguo.push(AMBIGUO.ORDEN_EN_BARRA);
+      if (parcial) ambiguo.push(AMBIGUO.BARRA_PARCIAL);
+      if (oo && ss) {
+        return Ok(Object.assign({}, base, {
+          alcanzado: null, cuando: b.ts, ambiguo,
+          razon: `la barra de ${b.ts} contiene el stop y el objetivo: a ${w.granularidadSeg} s el dato no dice cual vino antes`,
+        }));
+      }
+      return Ok(Object.assign({}, base, {
+        alcanzado: oo, cuando: b.ts, ambiguo,
+        razon: parcial ? "el toque cae en una barra que no es entera de la operacion" : null,
+      }));
+    }
+
+    return Ok(Object.assign({}, base, {
+      alcanzado: false, cuando: null,
+      razon: w.cobertura === COBERTURA.PARCIAL
+        ? "no se toco en las barras disponibles, y faltan barras dentro de la ventana"
+        : "no se toco en ningun momento de la operacion",
+    }));
+  }
+
   /* ─── portfolio.js ─────────────────────────────────────────────── */
   /* =========================================================================
      QuantEngine · cartera (retorno con aportes en el tiempo)
@@ -8363,6 +9054,7 @@
    * - Las funciones auxiliares separan responsabilidades: normalizar, construir
    *   resultado de error y de éxito.
    */
+
 
 
 
@@ -8580,11 +9272,12 @@
     /* curva     */ construirCurva, metricasCurva, evaluarConsistencia, DD_TIPOS,
     /* riesgo    */ simularCuenta, barridoDeRiesgo, simularParametrico, probabilidadDeRacha,
     /* excursion */ analizarExcursion, excursionDeOperacion,
+    /* barras    */ normalizarBarras, ventanaDeBarras, excursionDeBarras, objetivoAlcanzable, instanteEnZona, AMBIGUO, COBERTURA,
     /* cartera   */ analizarCartera, irr, cagr,
     /* app       */ calcularTradeApp, rRealApp, rPlanApp, desdeTradeApp,
   };
 
-  return { QE_VERSION, Ok, Err, isOk, addWarn, unwrapOr, allOk, isFiniteNum, toNum, toInt, toPosInt, clamp, sym, roundHalfAway, roundTo, toCents, fromCents, sumCents, rng, randInt, randNormal, normalQuantile, zFor, normalCDF, CONTRACTS, rootOf, resolveContract, listContracts, valuarOperacion, dimensionar, dirOf, contratosDe, limpiar, momentos, cuantil, mediana, forma, ciProporcion, ciMedia, bootstrapCI, muestraMinima, significanciaMedia, veredicto, UMBRALES, analizarEdge, DD_TIPOS, sueloPara, construirCurva, metricasCurva, evaluarConsistencia, RESULTADO, simularCuenta, barridoDeRiesgo, simularParametrico, probabilidadDeRacha, margenDePerdida, topeDeGanancia, margenDeDrawdown, desdeTradeApp, calcularTradeApp, rRealApp, rPlanApp, excursionDeOperacion, analizarExcursion, analizarCartera, irr, vpn, valorCapitalizado, cagr, fechaMs, aniosEntre };
+  return { QE_VERSION, Ok, Err, isOk, addWarn, unwrapOr, allOk, isFiniteNum, toNum, toInt, toPosInt, clamp, sym, roundHalfAway, roundTo, toCents, fromCents, sumCents, rng, randInt, randNormal, normalQuantile, zFor, normalCDF, CONTRACTS, rootOf, resolveContract, listContracts, valuarOperacion, dimensionar, dirOf, contratosDe, limpiar, momentos, cuantil, mediana, forma, ciProporcion, ciMedia, bootstrapCI, muestraMinima, significanciaMedia, veredicto, UMBRALES, analizarEdge, DD_TIPOS, sueloPara, construirCurva, metricasCurva, evaluarConsistencia, RESULTADO, simularCuenta, barridoDeRiesgo, simularParametrico, probabilidadDeRacha, margenDePerdida, topeDeGanancia, margenDeDrawdown, desdeTradeApp, calcularTradeApp, rRealApp, rPlanApp, excursionDeOperacion, analizarExcursion, AMBIGUO, COBERTURA, instanteEnZona, normalizarBarras, ventanaDeBarras, excursionDeBarras, objetivoAlcanzable, analizarCartera, irr, vpn, valorCapitalizado, cagr, fechaMs, aniosEntre };
   })();
   
 
@@ -8669,6 +9362,10 @@
        justo lo que esto impide. */
     selectedAccountId() { return ft.acct && ft.acct !== "__none" && acctById(ft.acct) ? ft.acct : ""; },
     selectedAccount() { const id = FUT.selectedAccountId(); return id ? acctById(id) : null; },
+    /* Fecha civil ET vs trade date CME (18:00 ET). No sustituye days/<fecha>. */
+    civilDate(when) { return etAt(when ? new Date(when) : new Date()).date; },
+    tradeDate(when) { return cmeTradeDate(etAt(when ? new Date(when) : new Date())); },
+    brokerTradeDate(rec) { return brokerTradeDateOf(rec); },
     setSelectedAccount(id) {
       if (state.nube && !state.cfgConocida) return false;
       const v = id == null ? "" : String(id);
@@ -9168,8 +9865,8 @@
     const espera = imgValida(im) && im.data == null && A && !A.url(String(im.id));
     return `src="${esc(imgSrc(im))}" data-lightbox tabindex="0" role="button" aria-haspopup="dialog"` + (espera ? ` data-shot="${esc(String(im.id))}"` : "");
   }
-  /* El bucket «capturas» de la cuenta. Sin sesión no hay dónde guardar imágenes:
-     pb.assets se queda en null y la app lo dice. */
+  /* El bucket «capturas» de la cuenta. Sin sesión, capturasLocal() guarda en
+     IndexedDB de este navegador con la misma interfaz. */
   function capturasNube() {
     const O = "/storage/v1/object";
     const ruta = id => "capturas/" + encodeURIComponent(nube.ses ? nube.ses.uid : "") + "/" + encodeURIComponent(id);
@@ -9207,12 +9904,98 @@
       },
     };
   }
+  /* Capturas en este navegador, sin cuenta. Misma interfaz que capturasNube:
+     el documento guarda { id }; los bytes viven en IndexedDB. Si no se puede
+     persistir, upload falla (no se miente con un id efímero). «Subir lo de este
+     navegador» migra o embebe esas capturas vía preservarCapturasLocales. */
+  function capturasLocal() {
+    const DB = "cabina-capturas", TIENDA = "blobs";
+    const urls = new Map(), blobs = new Map(), pedidas = new Map(), mem = new Map();
+    let idb = null, roto = false, abriendo = null;
+    const nuevoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    const pinta = (id, u) => document.querySelectorAll("img[data-shot]").forEach(img => {
+      if (img.dataset.shot === id) { img.src = u; img.removeAttribute("data-shot"); }
+    });
+    function abre() {
+      if (idb || roto) return Promise.resolve(idb);
+      if (abriendo) return abriendo;
+      abriendo = new Promise(res => {
+        let req;
+        try { req = indexedDB.open(DB, 1); } catch (e) { roto = true; return res(null); }
+        req.onupgradeneeded = () => {
+          const d = req.result;
+          if (!d.objectStoreNames.contains(TIENDA)) d.createObjectStore(TIENDA, { keyPath: "id" });
+        };
+        req.onsuccess = () => { idb = req.result; res(idb); };
+        req.onerror = () => { roto = true; res(null); };
+        req.onblocked = () => { roto = true; res(null); };
+      });
+      const q = abriendo; q.then(() => { abriendo = null; });
+      return q;
+    }
+    function conTienda(modo, fn) {
+      return abre().then(d => {
+        if (!d) return null;
+        return new Promise(res => {
+          let t, req;
+          try { t = d.transaction(TIENDA, modo); req = fn(t.objectStore(TIENDA)); }
+          catch (e) { roto = true; return res(null); }
+          t.oncomplete = () => res(req ? req.result : true);
+          t.onerror = () => res(null);
+          t.onabort = () => res(null);
+        });
+      }).catch(() => null);
+    }
+    async function loadBlob(id) {
+      if (blobs.has(id)) return blobs.get(id);
+      if (mem.has(id)) return mem.get(id);
+      const row = await conTienda("readonly", store => store.get(id));
+      if (!row || !row.blob) throw new Error("captura no encontrada");
+      const b = row.blob;
+      if (!b.size || !/^image\/(png|jpeg|webp|gif)$/i.test(b.type)) throw new Error("captura vacía o tipo no admitido");
+      blobs.set(id, b);
+      return b;
+    }
+    return {
+      url: id => urls.get(id) || null,
+      blob: id => loadBlob(id),
+      carga(id) {
+        if (urls.has(id) || pedidas.has(id)) return pedidas.get(id);
+        const p = loadBlob(id)
+          .then(b => { const u = URL.createObjectURL(b); blobs.set(id, b); urls.set(id, u); pinta(id, u); return u; })
+          .catch(() => { pinta(id, IMG_RECHAZADA); return null; })
+          .finally(() => pedidas.delete(id));
+        pedidas.set(id, p); return p;
+      },
+      async upload(file) {
+        if (state.demo) throw { code: "demo" };
+        if (!/^image\/(png|jpeg|webp|gif)$/i.test(file.type || "")) throw { code: "type" };
+        const id = nuevoId();
+        /* Persistir ANTES de devolver el id: si IndexedDB falla, el editor no
+           debe creer que la captura sobrevivirá a una recarga. */
+        const ok = await conTienda("readwrite", store => store.put({
+          id, blob: file, type: file.type, size: file.size, at: Date.now(),
+        }));
+        if (!ok) throw { code: "persist" };
+        mem.set(id, file);
+        blobs.set(id, file);
+        urls.set(id, URL.createObjectURL(file));
+        return { id };
+      },
+      async delete(id) {
+        await conTienda("readwrite", store => { store.delete(id); });
+        mem.delete(id);
+        const u = urls.get(id); if (u) { URL.revokeObjectURL(u); urls.delete(id); blobs.delete(id); }
+      },
+    };
+  }
   function hasImg(x) { return !!(x && (x.id || x.data)); }
   // Includes linking the uploaded file to its real record, not just the request.
   let shotOperationsInFlight = 0;
   async function uploadShot(file) {
+    if (state.demo) throw { code: "demo" };
     if (!assetsReady()) throw { code: "no_assets" };
-    if (!/^image\//.test(file.type)) throw { code: "type" };
+    if (!/^image\/(png|jpeg|webp|gif)$/i.test(file.type || "")) throw { code: "type" };
     if (file.size > ASSET_MAX) throw { code: "size" };
     const r = await pb.assets.upload(file);
     return { id: r.id, caption: "", name: file.name };
@@ -9220,7 +10003,9 @@
   function uploadErrMsg(err) {
     const c = err && err.code;
     const st = err && err.status;
-    if (c === "no_assets") return "entra con tu cuenta para adjuntar capturas";
+    if (c === "demo") return "sal de la demo para adjuntar capturas";
+    if (c === "no_assets") return "no hay dónde guardar capturas en este dispositivo";
+    if (c === "persist") return "no se pudo guardar la captura en este navegador (almacenamiento lleno o bloqueado)";
     if (c === "sin_conexion") return "sin conexión: la captura no se subió";
     if (c === "type" || st === 415 || /mime/i.test(c || "")) return "solo imágenes (png, jpg, webp, gif)";
     if (c === "size" || st === 413) return "imagen demasiado grande (máx. 20 MB)";
@@ -9260,9 +10045,12 @@
       const grid = st.imgs.length
         ? `<div class="pbimgs">${st.imgs.map((im, i) => `<figure class="pbimg" data-i="${i}"><img ${imgAttrs(im)} alt="captura ${i + 1}" loading="lazy"><input class="tin small cap" type="text" data-cap="${i}" value="${esc(im.caption || "")}" placeholder="qué se ve" aria-label="Nota de la captura ${i + 1}">${isFut ? `<select class="tin small" data-scene="${i}" aria-label="Fase y temporalidad de captura ${i + 1}" style="width:100%;margin-top:5px">${tradeShotOptions(im.scene)}</select>` : ""}<button type="button" class="icon del" data-act="rm" data-i="${i}" title="Quitar captura">×</button></figure>`).join("")}</div>`
         : "";
+      const donde = state.nube
+        ? "en tu cuenta"
+        : "en este navegador (bórralo y se pierden; exporta una copia para conservarlas)";
       box.innerHTML = `<span class="lab">Capturas · antes, durante y después</span>` + (isFut ? `<span class="help">Asigna cada captura a un momento para verla en ESTUDIO.</span>` : "") + grid + (assetsReady()
-        ? `<div class="imgbar"><button type="button" class="btn sm" data-act="add" data-source="gallery">+ Galería</button><button type="button" class="btn sm" data-act="add" data-source="camera">Tomar foto</button><span class="help">${st.imgs.length ? plu(st.imgs.length, "captura adjunta", "capturas adjuntas") : "adjunta el gráfico para revisar la entrada"}</span></div>`
-        : `<p class="help" style="font-family:var(--font-mono);font-size:11.5px;color:var(--dim);margin:4px 0 0">${st.imgs.length ? plu(st.imgs.length, "captura adjunta", "capturas adjuntas") + ", traídas en un respaldo. Las capturas nuevas se guardan en tu cuenta: entra con ella para añadir más." : "Las capturas se guardan en tu cuenta, no en este navegador: entra con ella para adjuntarlas."}</p>`);
+        ? `<div class="imgbar"><button type="button" class="btn sm" data-act="add" data-source="gallery">+ Galería</button><button type="button" class="btn sm" data-act="add" data-source="camera">Tomar foto</button><span class="help">${st.imgs.length ? plu(st.imgs.length, "captura adjunta", "capturas adjuntas") + " · " + donde : "adjunta el gráfico para revisar la entrada · se guarda " + donde}</span></div>`
+        : `<p class="help" style="font-family:var(--font-mono);font-size:11.5px;color:var(--dim);margin:4px 0 0">${st.imgs.length ? plu(st.imgs.length, "captura adjunta", "capturas adjuntas") + ", traídas en un respaldo. Este dispositivo no puede guardar capturas nuevas." : "Este dispositivo no puede guardar capturas."}</p>`);
     };
     draw();
     box.addEventListener("input", e => { const i = e.target.dataset.cap; if (i != null && st.imgs[Number(i)]) st.imgs[Number(i)].caption = e.target.value.slice(0, 120); });
@@ -9310,6 +10098,176 @@
     const ims = t.images || []; if (!ims.length) return '<span class="noshot">—</span>';
     return `<img class="thumb" ${imgAttrs(ims[0])} alt="captura de ${esc(t.instrument || t.asset || "la operación")}" loading="lazy">${ims.length > 1 ? `<span class="shotn">+${ims.length - 1}</span>` : ""}`;
   }
+  /* ═══════════ EL MAE Y EL MFE, DESDE UN CSV DE BARRAS ═══════════
+     F1 de docs/PLAN_BARRAS_EXCURSION.md. `FUT.barras` ya sabe leer un fichero
+     de barras y derivar la excursión de una operación; esto es la puerta.
+
+     VA DENTRO DEL EDITOR, no en un diálogo propio, porque el editor es uno
+     solo: abrir otro encima robaría la edición a medias (lo mismo que impide
+     `avisaConflicto`).
+
+     Y NO ESCRIBE EN EL ALMACÉN. Rellena los dos campos del formulario y nada
+     más: guardar sigue siendo el botón de guardar, con su validación y su
+     única puerta de escritura. Por eso tampoco puede pisar nada en silencio —
+     el valor viejo está delante, en su campo, hasta que alguien pulsa. */
+  function barrasBloque(fieldsEl, vals) {
+    const ref = fieldsEl.querySelector("#ef_mfe");
+    const anchor = ref ? ref.closest(".fld") : null;
+    const box = document.createElement("div");
+    box.className = "fld w6";
+    box.id = "barrasBloque";
+
+    const ZONAS = [
+      ["America/New_York", "Nueva York (la del mercado)"],
+      ["UTC", "UTC"],
+      ["America/Chicago", "Chicago"],
+      ["Europe/Madrid", "Madrid"],
+      ["Europe/London", "Londres"],
+    ];
+    box.innerHTML = `<details class="ui-disclosure">
+      <summary>Sacar el MAE y el MFE de un CSV de barras</summary>
+      <span class="help">Un fichero de barras OHLC de esta operación. No sale de tu navegador y no se guarda: se leen las barras de su ventana, se calculan las dos cifras y se escriben arriba. Guardar sigue siendo tu botón.</span>
+      <div class="fld"><label class="lab" for="barFile">El fichero</label>
+        <input type="file" id="barFile" accept=".csv,.txt,text/csv,text/plain"></div>
+      <div class="fld"><label class="lab" for="barZona">En qué hora están sus marcas de tiempo</label>
+        <select id="barZona">${ZONAS.map(z => `<option value="${esc(z[0])}">${esc(z[1])}</option>`).join("")}</select>
+        <div class="help">No se adivina: en marzo y en noviembre una hora de diferencia saca el MAE de otro momento del día.</div></div>
+      <div class="fld"><label class="lab" for="barGran">Segundos por barra</label>
+        <input type="number" id="barGran" step="1" inputmode="numeric" placeholder="vacío = se deduce de las propias barras">
+        <div class="help">60 para barras de un minuto. Si se deja vacío se deduce y se dice que se dedujo.</div></div>
+      <div id="barMapa"></div>
+      <div id="barSalida"></div>
+    </details>`;
+    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(box, anchor.nextSibling);
+    else fieldsEl.appendChild(box);
+
+    const st = { lectura: null, nombre: "", mapa: {}, elegido: {} };
+    const $$ = id => box.querySelector("#" + id);
+
+    /* LA OPERACIÓN SE LEE DEL FORMULARIO, NO DE LA FOTO DE AL ABRIR.
+       `vals` es lo que había cuando se abrió el editor: en una operación nueva
+       está vacío, y en una existente no recoge la hora que acabas de corregir
+       dos campos más arriba. Se compone con los campos vivos, igual que hace
+       `edPintaRiesgo`, para que la ventana sea la que se está escribiendo. */
+    const opAhora = () => {
+      const g = k => { const e = fieldsEl.querySelector("#ef_" + k); return e ? e.value : undefined; };
+      const o = Object.assign({}, vals);
+      for (const k of ["instrument", "direction", "entry", "stop", "exit", "date", "time", "exitTime", "exitDate", "mae", "mfe"]) {
+        const v = g(k);
+        if (v !== undefined) o[k] = v;
+      }
+      return o;
+    };
+    const zona = () => $$("barZona").value;
+    const gran = () => { const v = $$("barGran").value.trim(); const n = Number(v); return v && isFinite(n) && n > 0 ? n : null; };
+
+    const di = (html, mal) => { $$("barSalida").innerHTML = `<p class="synced ${mal ? "bad" : "good"}"><span class="dotg"></span><span>${html}</span></p>`; };
+
+    function pintaMapa() {
+      const z = $$("barMapa");
+      if (!st.lectura) { z.innerHTML = ""; return; }
+      const cab = st.lectura.cabecera || [];
+      /* TODOS EMPIEZAN EN «— ninguna —», igual que el importador de
+         operaciones: no se adivina la cabecera de nadie, ni la de un fichero
+         de barras que «seguro» trae Open/High/Low/Close. */
+      z.innerHTML = `<div class="help">${esc(st.nombre)} · ${plu(st.lectura.filas.length, "fila", "filas")} y ${plu(cab.length, "columna", "columnas")}. Di qué columna es qué:</div>`
+        + FUT.barras.campos.map(([k, label, , , ayuda]) => `<div class="fld"><label class="lab" for="barc_${k}">${esc(label)}</label>`
+            + `<select id="barc_${k}" data-barc="${k}"><option value="-1">— ninguna —</option>`
+            + cab.map((c, i) => `<option value="${i}" ${String(st.mapa[k]) === String(i) ? "selected" : ""}>${esc(c || "(columna " + (i + 1) + ")")}</option>`).join("")
+            + `</select>${ayuda ? `<div class="help">${esc(ayuda)}</div>` : ""}</div>`).join("")
+        + `<button type="button" class="btn sm" id="barVer">Ver qué sale</button>`;
+    }
+
+    function pintaPrevio() {
+      if (!st.lectura) { di("Elige primero un fichero de barras.", true); return; }
+      let r;
+      try { r = FUT.barras.previo(opAhora(), st.lectura, st.mapa, st.elegido, { zona: zona(), granularidadSeg: gran() }); }
+      catch (e) { di("No se pudo leer el fichero: " + esc((e && e.message) || "error desconocido") + ".", true); return; }
+
+      const out = [];
+      /* Lo que el fichero no resuelve se pregunta, no se elige. */
+      if (r.ambiguas && r.ambiguas.length) {
+        out.push(`<p class="synced bad"><span class="dotg"></span><span>${esc(r.razon || "")}</span></p>`);
+        out.push(r.ambiguas.map(a => a.que === "orden"
+          ? `<div class="fld"><label class="lab" for="bare_orden">Orden de la fecha</label><select id="bare_orden" data-bare="orden"><option value="">— elige —</option><option value="dmy">día/mes/año</option><option value="mdy">mes/día/año</option><option value="ymd">año-mes-día</option></select></div>`
+          : `<div class="fld"><label class="lab" for="bare_${esc(a.que)}">Separador decimal de ${esc(a.label)}</label><select id="bare_${esc(a.que)}" data-bare="${esc(a.que)}"><option value="">— elige —</option><option value=".">punto</option><option value=",">coma</option></select></div>`).join(""));
+        out.push(`<button type="button" class="btn sm" id="barVer2">Ver qué sale</button>`);
+        $$("barSalida").innerHTML = out.join("");
+        return;
+      }
+
+      if (r.rechazadas && r.rechazadas.length) {
+        const muestra = r.rechazadas.slice(0, 5).map(x => `fila ${x.n}: ${esc(x.por || x.razon || "")}`).join(" · ");
+        out.push(`<p class="synced bad"><span class="dotg"></span><span>${plu(r.rechazadas.length, "fila no entró", "filas no entraron")} y por eso no se cuentan: ${muestra}${r.rechazadas.length > 5 ? " …" : ""}</span></p>`);
+      }
+
+      if (!r.listo) {
+        out.push(`<p class="synced bad"><span class="dotg"></span><span>${esc(r.razon || "No se puede derivar la excursión de esta operación.")}</span></p>`);
+        $$("barSalida").innerHTML = out.join("");
+        return;
+      }
+
+      const ex = r.excursion, n = r.normaliza;
+      const num = v => v == null ? "—" : String(v);
+      out.push(`<div class="edrisk">`
+        + `<div><span class="k">MAE</span><span class="v">${num(ex.maePrecio)}</span><span class="s">lo más en contra</span></div>`
+        + `<div><span class="k">MFE</span><span class="v">${num(ex.mfePrecio)}</span><span class="s">lo más a favor</span></div>`
+        + `<div><span class="k">Barras</span><span class="v">${ex.barras}</span><span class="s">${n.granularidadSeg} s cada una${n.granularidadDeducida ? " (deducido)" : ""}</span></div>`
+        + `</div>`);
+
+      /* La cobertura y la ambigüedad NO son decoración: dicen cuánto se puede
+         apoyar en esas dos cifras. Si una barra del borde no es entera de la
+         operación, el extremo pudo pasar fuera de ella y se publica la cota. */
+      if (ex.cobertura !== "completa") {
+        out.push(`<p class="synced bad"><span class="dotg"></span><span>Cobertura <b>${esc(ex.cobertura)}</b>${n.huecos ? `: faltan ${plu(n.huecos, "barra", "barras")} dentro de la ventana` : ""}. La cifra sale, pero con un agujero detrás.</span></p>`);
+      }
+      if (ex.ambiguo && ex.ambiguo.indexOf("barra_parcial") >= 0) {
+        out.push(`<p class="synced bad"><span class="dotg"></span><span>El extremo viene de una barra que no es entera de esta operación: a ${n.granularidadSeg} s pudo ocurrir antes de entrar o después de salir. Lo <b>cierto</b> dentro de la operación es MAE ${num(ex.maeCierto)} y MFE ${num(ex.mfeCierto)}${ex.margenMae ? ` — hasta ${num(ex.margenMae)} de diferencia` : ""}.</span></p>`);
+      }
+      if (r.conflicto) {
+        out.push(`<p class="synced bad"><span class="dotg"></span><span>Ya tienes escrito a mano MAE ${num(r.conflicto.manual.mae)} y MFE ${num(r.conflicto.manual.mfe)}. Nada se cambia hasta que pulses abajo, y entonces se sustituyen por los de arriba.</span></p>`);
+      }
+
+      out.push(`<button type="button" class="btn sm" id="barUsar">Escribir estas dos cifras arriba</button>`);
+      out.push(`<span class="help">No se guarda nada todavía: rellena los campos de MAE y MFE y tú decides con «Guardar».</span>`);
+      $$("barSalida").innerHTML = out.join("");
+      box._ex = ex;
+    }
+
+    box.addEventListener("change", async e => {
+      const f = e.target;
+      if (f.id === "barFile") {
+        const file = f.files && f.files[0];
+        if (!file) { st.lectura = null; pintaMapa(); $$("barSalida").innerHTML = ""; return; }
+        let txt = "";
+        try { txt = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result)); fr.onerror = () => rej(fr.error); fr.readAsText(file); }); }
+        catch (err) { di("No se pudo leer el fichero.", true); return; }
+        st.lectura = FUT.csv.lee(txt);
+        st.nombre = file.name || "el fichero";
+        st.mapa = {}; st.elegido = {};
+        pintaMapa();
+        $$("barSalida").innerHTML = (st.lectura.avisos || []).length
+          ? `<p class="synced"><span class="dotg"></span><span>${esc(st.lectura.avisos.join(" "))}</span></p>` : "";
+        return;
+      }
+      if (f.dataset && f.dataset.barc) { st.mapa[f.dataset.barc] = Number(f.value); return; }
+      if (f.dataset && f.dataset.bare) { st.elegido[f.dataset.bare] = f.value; return; }
+    });
+
+    box.addEventListener("click", e => {
+      const b = e.target.closest("button"); if (!b) return;
+      if (b.id === "barVer" || b.id === "barVer2") { pintaPrevio(); return; }
+      if (b.id === "barUsar") {
+        const ex = box._ex; if (!ex) return;
+        const pon = (id, v) => { const el = fieldsEl.querySelector("#" + id); if (!el || v == null) return; el.value = String(v); el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); };
+        pon("ef_mae", ex.maePrecio);
+        pon("ef_mfe", ex.mfePrecio);
+        di("Escritas arriba: MAE " + (ex.maePrecio == null ? "—" : ex.maePrecio) + " y MFE " + (ex.mfePrecio == null ? "—" : ex.mfePrecio) + ". <b>Todavía no está guardado</b>: pulsa «Guardar».");
+        return;
+      }
+    });
+  }
+
   function tradeFields(type) {
     const pbs = coll("playbooks").items.filter(p => p.type === type).map(p => [p.id, p.name]);
     if (type === "futuros") return [
@@ -9560,6 +10518,8 @@
           box.innerHTML = `<label><input type="checkbox" id="ef_stopUnknown"${values.stopUnknown === true ? " checked" : ""}> No recuerdo el stop de esta operación</label><span class="help">Importada de un CSV, y ningún bróker exporta el stop. Marcarlo la saca de la cola sin inventar un número; seguirá sin contar en R.</span>`;
           if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(box, anchor.nextSibling); else fieldsEl.appendChild(box);
         }
+        /* La puerta del CSV de barras, al lado de los dos campos que rellena. */
+        if (type === "futuros") { try { barrasBloque(fieldsEl, vals); } catch (e) { } }
         shots = attachShots(fieldsEl, vals.images, type);
         if (!isNew && type === "futuros" && vals.date) {
           const nav = document.createElement("div");
@@ -9637,6 +10597,10 @@
            porque `values` la arrastra tal cual. */
         if (isNew && !rec.source) rec.source = "manual";
         if (isNew) { const ref = sesionRefPara(rec); if (ref) rec.sessionRef = ref; }
+        /* Trade date CME: metadato aparte de `date`. Se resella en alta y en
+           edición de fecha/hora para no dejar un valor viejo (p. ej. rápido
+           tras 18:00 y luego hora de la mañana). No inventa en importadas. */
+        if (type === "futuros" && TD) TD.seal(rec, { prev: isNew ? null : t, nowEt: etNow() });
         // Freeze configured entry limits only for a new manual record today.
         // This is a registration-time inference, never proof of broker compliance.
         if (isNew && type === "futuros" && rec.date === state.today && state.cfgConocida) {
@@ -9655,11 +10619,14 @@
         const usuarioAlGuardar = nube.ses && nube.ses.uid;
         const escritura = coll("trades").set(rec.id, rec);
         if (shots && shots.removals.length && assetsReady()) {
-          /* El bucket sólo se limpia DESPUÉS de confirmar la escritura; un
-             conflicto o un cancel no debe romper una referencia existente. */
+          /* El almacén (bucket o IndexedDB local) sólo se limpia DESPUÉS de
+             confirmar la escritura; un conflicto o un cancel no debe romper una
+             referencia existente. Con cuenta se exige que siga siendo el mismo
+             usuario; sin cuenta basta con que el almacén local siga listo. */
           const retiradas = [...new Set(shots.removals)];
           Promise.resolve(escritura).then(async () => {
-            if (sinGuardar.has("trades/" + rec.id) || !nube.ses || nube.ses.uid !== usuarioAlGuardar || !assetsReady()) return;
+            if (sinGuardar.has("trades/" + rec.id) || !assetsReady()) return;
+            if (state.nube && (!nube.ses || nube.ses.uid !== usuarioAlGuardar)) return;
             for (const id of retiradas) {
               const enTrade = coll("trades").items.some(t => (t.images || []).some(im => im.id === id));
               const enPlaybook = coll("playbooks").items.some(p => (p.images || []).some(im => im.id === id));
@@ -10087,6 +11054,7 @@
         id: uid("t"), createdAt: Date.now(), updatedAt: Date.now(),
       });
       { const ref = sesionRefPara(rec); if (ref) rec.sessionRef = ref; }
+      if (TD) TD.seal(rec, { prev: null, nowEt: etNow() });
       if (qk.cal) rec.quality = qk.cal;
       if (qk.tags.length) rec.tags = qk.tags.join(", ");
       coll("trades").set(rec.id, rec);
@@ -11961,10 +12929,11 @@
       <td class="r">${x.fees ? money(x.fees) : "—"}</td><td class="r ${x.payouts ? "pos" : ""}">${x.payouts ? money(x.payouts) : "—"}</td>
       <td class="r ${x.payouts - x.fees > 0 ? "pos" : x.payouts - x.fees < 0 ? "neg" : ""}">${money(x.payouts - x.fees)}</td></tr>`).join("")}</tbody></table>`;
   }
-  /* LA TABLA. Una fila por cuenta: qué costó, cuánto duró, cómo acabó y qué
-     dejó. «Duró» se mide del primer al último día OPERADO, no de la compra a la
-     quema: es lo que se puede medir con lo que hay, y se dice así en la
-     cabecera para que no se lea como otra cosa. */
+  /* LAS TARJETAS. Misma fuente que la tabla vieja (`FUT.ciclos` + reglas prop):
+     caja/payouts/«sin dato» con el lenguaje de Bitácora, y encima el veredicto
+     de Cabina (LISTA/AVISO/…, salud, colchón). No es un clon pixel a pixel ni
+     un segundo motor: cada tarjeta reutiliza `evaluateRules` / `accountHealth`.
+     «Duró» se mide del primer al último día OPERADO, no de la compra a la quema. */
   function renderCuTabla(todas) {
     const ciclos = FUT.ciclos().filter(c => cuf.ver === "todas" || (cuf.ver === "quemadas" ? c.quemada : c.viva));
     $("cuN").textContent = `${ciclos.length} de ${todas.length}`;
@@ -11978,29 +12947,50 @@
        aprender de los errores; la cuenta sana no es la noticia. */
     ciclos.sort((a, b) => (b.quemada ? 1 : 0) - (a.quemada ? 1 : 0) ||
       (b.quema.fecha || b.ultimoDia || "").localeCompare(a.quema.fecha || a.ultimoDia || ""));
-    const fila = c => {
+    const tarjeta = c => {
       const dur = c.diasOperados ? plu(c.diasOperados, "día", "días") : CU_SIN;
-      return `<tr data-cu="${esc(c.id)}">
-        <td class="ui"><b>${esc(c.nombre)}</b>${c.firma ? `<span class="dim"> · ${esc(c.firma)}</span>` : ""}</td>
-        <td><span class="chip ${c.cls}">${esc(c.label)}</span></td>
-        <td class="mono">${c.comprada ? esc(c.comprada) : CU_SIN}</td>
-        <td class="mono">${c.quemada ? (c.quema.apuntada ? esc(c.quema.fecha) : CU_SIN) : ""}</td>
-        <td class="r">${dur}</td>
-        <td class="r">${c.ops || "—"}</td>
-        <td class="r">${c.fees ? money(c.fees) : CU_SIN}</td>
-        <td class="r ${c.payouts ? "pos" : ""}">${c.payouts ? money(c.payouts) : "—"}</td>
-        <td class="r ${c.caja > 0 ? "pos" : c.caja < 0 ? "neg" : ""}">${c.fees || c.payouts ? money(c.caja) : CU_SIN}</td></tr>`;
+      const ev = FUT.evaluateRules(c.id);
+      const a = acctById(c.id);
+      const h = a ? accountHealth(a, ev) : null;
+      const hCls = !h ? "dim" : h.muerta ? "bad" : h.score == null ? "dim" : h.score >= 60 ? "good" : h.score >= 30 ? "warn" : "bad";
+      const saludTxt = !h ? "—" : h.score == null ? "sin medir" : h.score + "%";
+      const colchon = ev && ev.dd && ev.dd.ok ? money(ev.dd.buffer) : null;
+      const cajaCls = c.caja > 0 ? "good" : c.caja < 0 ? "bad" : "dim";
+      /* Fechas reales van en <b>; «sin dato» (CU_SIN) no: `.cu-card-meta b`
+         pinta texto primario y taparía el `.dim` del hueco. */
+      const metaDato = v => v ? `<b>${esc(v)}</b>` : CU_SIN;
+      const meta = [
+        `<span>Comprada ${metaDato(c.comprada)}</span>`,
+        c.quemada ? `<span>Quemada ${metaDato(c.quema.apuntada ? c.quema.fecha : "")}</span>` : "",
+        `<span>Ops <b>${c.ops || "—"}</b></span>`,
+      ].filter(Boolean).join("");
+      return `<article class="cu-card${c.quemada ? " burned" : ""}" data-cu="${esc(c.id)}" tabindex="0" role="link" aria-label="Abrir operaciones de ${esc(c.nombre)}">
+        <header class="cu-card-head">
+          <span class="firm">${c.firma ? esc(c.firma) : "sin firma"}</span>
+          <span class="name">${esc(c.nombre)}</span>
+          <span class="chip ${c.cls}">${esc(c.label)}</span>
+        </header>
+        <div class="cu-card-prop">
+          <span class="chip ${ST_CLS[ev.status] || ""}" title="${esc(ev.reason || ev.why || "")}">${ST_ICON[ev.status] || ""} ${ST_LABEL[ev.status] || esc(ev.status || "—")}</span>
+          <span class="mono ${hCls}">salud ${saludTxt}</span>
+          <span class="mono ${colchon == null ? "dim" : (ev.dd.buffer <= 0 ? "bad" : "")}">colchón ${colchon == null ? "sin dato" : colchon}</span>
+        </div>
+        <div class="kpis cu-card-kpis">
+          ${kpi("Costó", c.fees ? money(c.fees) : "—", c.fees ? "bad" : "dim", c.fees ? "evaluación y resets" : "sin dato")}
+          ${kpi("Cobrado", c.payouts ? money(c.payouts) : "—", c.payouts ? "good" : "dim", c.payouts ? "retiros" : "ningún retiro")}
+          ${kpi("Neto", c.fees || c.payouts ? money(c.caja) : "—", c.fees || c.payouts ? cajaCls : "dim", c.fees || c.payouts ? "cobrado − pagado" : "sin dato")}
+          ${kpi("Operados", c.diasOperados ? String(c.diasOperados) : "—", c.diasOperados ? "" : "dim", c.diasOperados ? dur : "sin dato")}
+        </div>
+        <div class="cu-card-meta">${meta}</div>
+      </article>`;
     };
-    $("cuTabla").innerHTML = `<table class="t"><thead><tr>
-      <th>Cuenta</th><th>Estado</th><th>Comprada</th><th>Quemada</th>
-      <th class="r">operados</th><th class="r">ops</th><th class="r">costó</th><th class="r">cobrado</th><th class="r">neto</th>
-      </tr></thead><tbody>${ciclos.map(fila).join("")}</tbody></table>`;
+    $("cuTabla").innerHTML = `<div class="cu-cards">${ciclos.map(tarjeta).join("")}</div>`;
     const sinFecha = ciclos.filter(c => c.quemada && !c.quema.apuntada).length;
     const sinCompra = ciclos.filter(c => !c.comprada).length;
     const avisos = [];
     if (sinCompra) avisos.push(`${plu(sinCompra, "cuenta no tiene", "cuentas no tienen")} un movimiento de costo apuntado, así que no se sabe cuándo se compró ni qué costó`);
     if (sinFecha) avisos.push(`${plu(sinFecha, "quemada no tiene", "quemadas no tienen")} fecha de quema: se apunta en ⚙ Ajustes de la cuenta`);
-    $("cuTablaNota").innerHTML = (avisos.length ? `<p class="ui-status warn">${avisos.join(". ")}.</p>` : "") + `<details class="ui-disclosure"><summary>Qué cuenta como día operado</summary><p>«Operados» son los días con operaciones registradas, del primero al último; no el tiempo entre compra y quema.</p></details>`;
+    $("cuTablaNota").innerHTML = (avisos.length ? `<p class="ui-status warn">${avisos.join(". ")}.</p>` : "") + `<details class="ui-disclosure"><summary>Qué cuenta como día operado</summary><p>«Operados» son los días con operaciones registradas, del primero al último; no el tiempo entre compra y quema. Clic en una tarjeta abre Operaciones filtrada por esa cuenta.</p></details>`;
   }
   /* EL PATRÓN. Lo único de esta pestaña que enseña algo de verdad, porque es lo
      único que mira varias cuentas a la vez. Cuenta en CUÁNTAS cuentas aparece
@@ -12072,11 +13062,21 @@
       : "";
   }
   $("cuFiltro").addEventListener("change", e => { cuf.ver = e.target.value; renderCuentas(); });
-  /* Clic en una fila: lleva al journal filtrado por esa cuenta. Es la pregunta
-     siguiente, siempre: «¿y qué operé ahí?». */
+  /* Clic (o Enter/Espacio) en una tarjeta: lleva al journal filtrado por esa
+     cuenta. Es la pregunta siguiente, siempre: «¿y qué operé ahí?». */
+  function cuAbreOps(id) {
+    if (!id) return;
+    FUT.setSelectedAccount(id); goTo("futuros", { account: id, view: "diario" });
+  }
   $("cuTabla").addEventListener("click", e => {
-    const tr = e.target.closest("tr[data-cu]"); if (!tr) return;
-    FUT.setSelectedAccount(tr.dataset.cu); goTo("futuros", { account: tr.dataset.cu, view: "diario" });
+    const card = e.target.closest("[data-cu]"); if (!card) return;
+    cuAbreOps(card.dataset.cu);
+  });
+  $("cuTabla").addEventListener("keydown", e => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const card = e.target.closest("[data-cu]"); if (!card) return;
+    e.preventDefault();
+    cuAbreOps(card.dataset.cu);
   });
   if ($("cuVerOps")) $("cuVerOps").addEventListener("click", () => {
     const id = FUT.selectedAccountId() || "";
@@ -17179,13 +18179,7 @@
       /* Misma puerta que Exportar en Ajustes → Datos: abre el diálogo con la
          opción de capturas. Un click() silencioso sobre #bkExport saltaba esa
          elección y dejaba al usuario en Resumen. */
-      { g: "Acciones", i: "⤓", t: "Descargar copia de seguridad", s: "", f: () => {
-        showTab("ajustes");
-        const datos = document.getElementById("settingsTabData");
-        if (datos) selectSettingsTab(datos);
-        renderBackup();
-        openSettingsDialog("settingsExport");
-      } },
+      { g: "Acciones", i: "⤓", t: "Descargar copia de seguridad", s: "", f: abreExportar },
 
       { g: "Ir a", i: "▣", t: "Inicio", s: "C", f: ir("cabina") },
       { g: "Ir a", i: "▤", t: "Operaciones · resumen", s: "F", f: ir("futuros", "resumen") },
@@ -17481,7 +18475,7 @@
   const enlace = nubeDesdeEnlace();
   nube.ses = sesLee();
   if (nube.ses) { state.nube = true; state.db = nubeDb(); state.store = "db"; pb.assets = capturasNube(); }
-  else state.db = localDb(state.store === "memory");
+  else { state.db = localDb(state.store === "memory"); pb.assets = capturasLocal(); }
   connectDb();
   pintaCuentaBtn();
   try { avisaPapelera(); pintaSel(); } catch (e) { }
@@ -18188,6 +19182,189 @@
               emparejarEjecuciones: impEmparejarEjecuciones, camposEjecuciones: IMP_EJEC_CAMPOS,
               previoEjecuciones: impPrevioEjecuciones };
 
+  /* ── BARRAS OHLC PARA UNA OPERACIÓN ──────────────────────────────────────
+     El MAE y el MFE de una operación salen de `QE.excursionDeBarras`, pero
+     alguien tiene que llevarle las barras. Esta capa lee un CSV de barras y
+     deriva la excursión de UNA operación: un fichero, una ventana.
+
+     Tres decisiones, y las tres son decisiones:
+
+       · EL HUSO SE DECLARA. La operación lleva hora de Nueva York; el fichero
+         puede venir en cualquier cosa, y en marzo y noviembre eso se separa
+         una hora. No se adivina: se pregunta, y `QE.instanteEnZona` se niega
+         si la hora de pared no existe en la zona dicha.
+       · EL INSTRUMENTO NO SE LEE DEL FICHERO, lo dice la operación. Quien
+         importa está afirmando «estas barras son de este instrumento», y la
+         rejilla del tick comprueba esa afirmación: un fichero de otro
+         contrato o en otra escala de precios se rechaza entero.
+       · UNA OPERACIÓN SIN HORA NO TIENE VENTANA. Sin hora de entrada o de
+         salida no hay intervalo que medir, y se dice; no se asume el cierre
+         de la sesión ni la medianoche.
+
+     Puras: entra texto, un mapeo y una operación; sale estructura. No tocan el
+     almacén ni la pantalla, así que `test/barras.mjs` las prueba sin escribir
+     nada. Lo que se expone es el lector, no el escritor. */
+
+  const BAR_CAMPOS = [
+    ["date", "Fecha",    "fecha", true, "se puede apuntar a la misma columna que la hora si viene todo junto"],
+    ["time", "Hora",     "hora",  true, "con segundos si los trae; sin hora no hay barra que situar"],
+    ["o",    "Apertura", "num",   true, ""],
+    ["h",    "Máximo",   "num",   true, ""],
+    ["l",    "Mínimo",   "num",   true, ""],
+    ["c",    "Cierre",   "num",   true, ""],
+  ];
+  const BAR_OBLIG = BAR_CAMPOS.filter(c => c[3]).map(c => c[0]);
+  const barLabel = k => { const c = BAR_CAMPOS.find(x => x[0] === k); return c ? c[1] : k; };
+
+  /* Como `csvHora`, pero sin tirar los segundos: una barra de 15 s los
+     necesita, y una de 1 min no los trae, así que no sobran nunca. */
+  function barHora(raw) {
+    const s = String(raw == null ? "" : raw).trim();
+    const m = s.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap])\.?m\.?/i) || s.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+    if (!m) return null;
+    let h = Number(m[1]); const min = Number(m[2]), seg = Number(m[3] || 0);
+    const suf = (m[4] || "").toLowerCase();
+    if (suf === "p" && h < 12) h += 12;
+    if (suf === "a" && h === 12) h = 0;
+    if (h > 23 || min > 59 || seg > 59) return null;
+    const p = n => String(n).padStart(2, "0");
+    return p(h) + ":" + p(min) + ":" + p(seg);
+  }
+
+  /* El separador decimal por columna y el orden de la fecha, con las MISMAS
+     reglas que el importador de operaciones: «no se puede saber» es una
+     respuesta, sale en `ambiguas` y bloquea hasta que alguien la decida. */
+  function barrasPlan(lectura, mapa, elegido) {
+    elegido = elegido || {};
+    const decimal = {}, ambiguas = [];
+    BAR_CAMPOS.forEach(([k, , tipo]) => {
+      if (tipo !== "num") return;
+      const i = mapa[k]; if (i == null || i < 0) return;
+      const celdas = impCol(lectura, i);
+      const auto = csvDecimal(celdas);
+      decimal[k] = elegido["dec_" + k] || auto;
+      if (!decimal[k] && impHaySep(celdas)) ambiguas.push({ campo: k, que: "dec_" + k, label: barLabel(k) });
+    });
+    let orden = "";
+    const idf = mapa.date;
+    if (idf != null && idf >= 0) {
+      const celdas = impCol(lectura, idf);
+      orden = elegido.orden || csvOrdenFecha(celdas);
+      if (!orden && impHayFecha(celdas)) ambiguas.push({ campo: "date", que: "orden", label: barLabel("date") });
+    }
+    return { decimal, orden, ambiguas };
+  }
+
+  /* Fila a fila, a instantes. Lo ilegible NO entra y se dice por qué, con el
+     número de fila que se ve al abrir el CSV en una hoja de cálculo. */
+  function barrasFilas(lectura, mapa, plan, zona) {
+    const filas = [], rechazadas = [];
+    const cel = (f, k) => { const i = mapa[k]; return i == null || i < 0 ? "" : (f[i] == null ? "" : f[i]); };
+    (lectura.filas || []).forEach((f, idx) => {
+      const n = idx + 2;
+      const fecha = csvFecha(cel(f, "date"), plan.orden);
+      if (!fecha) { rechazadas.push({ n, razon: "la fecha no se puede leer" }); return; }
+      const hora = barHora(cel(f, "time"));
+      if (!hora) { rechazadas.push({ n, razon: "la hora no se puede leer" }); return; }
+      const inst = QE.instanteEnZona(fecha, hora, zona);
+      if (!inst.ok) { rechazadas.push({ n, razon: inst.error.message }); return; }
+      const vals = {};
+      let mal = null;
+      for (const k of ["o", "h", "l", "c"]) {
+        const v = csvNumero(cel(f, k), plan.decimal[k]);
+        if (v == null) { mal = barLabel(k).toLowerCase() + " no se puede leer"; break; }
+        vals[k] = v;
+      }
+      if (mal) { rechazadas.push({ n, razon: mal }); return; }
+      filas.push({ ts: inst.value.ms, o: vals.o, h: vals.h, l: vals.l, c: vals.c, _n: n });
+    });
+    return { filas, rechazadas };
+  }
+
+  /* La ventana de la operación, en instantes. Entrada y salida son hora de
+     Nueva York, como todo lo que escribe la app (`etNow`). */
+  const BAR_ZONA_OP = "America/New_York";
+  function barrasVentana(t) {
+    const o = t || {};
+    if (!o.date || !o.time) return { err: "Esta operación no trae hora de entrada. Sin ella no hay ventana que medir, y no se va a suponer una." };
+    if (!o.exitTime) return { err: "Esta operación no trae hora de salida. Sin ella no hay ventana que medir, y no se va a suponer una." };
+    const a = QE.instanteEnZona(o.date, o.time, BAR_ZONA_OP);
+    if (!a.ok) return { err: "La hora de entrada no se puede situar: " + a.error.message };
+    const b = QE.instanteEnZona(o.exitDate || o.date, o.exitTime, BAR_ZONA_OP);
+    if (!b.ok) return { err: "La hora de salida no se puede situar: " + b.error.message };
+    if (b.value.ms < a.value.ms) return { err: "La salida es anterior a la entrada: revisa las horas de la operación antes de importar barras." };
+    return { desdeMs: a.value.ms, hastaMs: b.value.ms };
+  }
+
+  /* La vista previa completa: qué se leyó, qué se rechazó, qué excursión sale,
+     y si eso choca con un MAE/MFE escrito a mano. No escribe nada. */
+  function barrasPrevio(t, lectura, mapa, elegido, opciones) {
+    const cfg = Object.assign({ zona: "America/New_York", granularidadSeg: null }, opciones || {});
+    const faltan = BAR_OBLIG.filter(k => mapa[k] == null || mapa[k] < 0).map(barLabel);
+    const plan = barrasPlan(lectura, mapa, elegido);
+    const out = {
+      plan, faltan, ambiguas: plan.ambiguas, zona: cfg.zona,
+      leidas: 0, rechazadas: [], normaliza: null, barras: null,
+      ventana: null, excursion: null, conflicto: null,
+      listo: false, razon: null,
+    };
+    if (faltan.length) { out.razon = "Falta decir qué columna es " + faltan.join(", ") + "."; return out; }
+    if (plan.ambiguas.length) { out.razon = "Hay " + plu(plan.ambiguas.length, "decisión", "decisiones") + " que el fichero no resuelve: decídela antes de seguir."; return out; }
+
+    const v = barrasVentana(t);
+    if (v.err) { out.razon = v.err; return out; }
+    out.ventana = { desdeMs: v.desdeMs, hastaMs: v.hastaMs };
+
+    const leido = barrasFilas(lectura, mapa, plan, cfg.zona);
+    out.leidas = leido.filas.length;
+    out.rechazadas = leido.rechazadas;
+    if (!leido.filas.length) { out.razon = "Ninguna fila del fichero se pudo leer como barra."; return out; }
+
+    const norm = QE.normalizarBarras(leido.filas, { simbolo: t.instrument, granularidadSeg: cfg.granularidadSeg });
+    if (!norm.ok) {
+      out.normaliza = { ok: false, code: norm.error.code, message: norm.error.message, detail: norm.error.detail };
+      out.razon = norm.error.message;
+      return out;
+    }
+    out.normaliza = { ok: true, granularidadSeg: norm.value.granularidadSeg,
+                      granularidadDeducida: norm.value.granularidadDeducida,
+                      tickSize: norm.value.tickSize, huecos: norm.value.huecos,
+                      avisos: norm.warnings.slice() };
+    out.barras = norm.value;
+
+    const ex = QE.excursionDeBarras({
+      simbolo: t.instrument, direccion: t.direction, entrada: Number(t.entry),
+      stop: t.stop == null || t.stop === "" ? null : Number(t.stop),
+      salida: t.exit == null || t.exit === "" ? null : Number(t.exit),
+      desdeMs: v.desdeMs, hastaMs: v.hastaMs,
+    }, norm.value);
+    if (!ex.ok) { out.razon = ex.error.message; return out; }
+    out.excursion = ex.value;
+
+    if (ex.value.maePrecio == null && ex.value.mfePrecio == null) {
+      out.razon = ex.value.razon || "El fichero no cubre el intervalo de esta operación.";
+      return out;
+    }
+
+    /* Lo escrito a mano no se pisa: si no coincide, se enseñan los dos y
+       elige quien importa. Misma gramática que un conflicto entre dispositivos. */
+    const manMae = t.mae == null || t.mae === "" ? null : Number(t.mae);
+    const manMfe = t.mfe == null || t.mfe === "" ? null : Number(t.mfe);
+    const dif = (a, b) => a != null && b != null && Math.abs(a - b) > 1e-9;
+    if (dif(manMae, ex.value.maePrecio) || dif(manMfe, ex.value.mfePrecio)) {
+      out.conflicto = {
+        manual: { mae: manMae, mfe: manMfe },
+        derivado: { mae: ex.value.maePrecio, mfe: ex.value.mfePrecio },
+      };
+    }
+    out.listo = true;
+    return out;
+  }
+
+  FUT.barras = { campos: BAR_CAMPOS, obligatorios: BAR_OBLIG, zonaOperacion: BAR_ZONA_OP,
+                 hora: barHora, plan: barrasPlan, filas: barrasFilas,
+                 ventana: barrasVentana, previo: barrasPrevio };
+
   /* ── LA PANTALLA ──────────────────────────────────────────────────────────
      Tres decisiones que son decisiones, no detalles:
 
@@ -18658,7 +19835,7 @@
            convertiria un respaldo ajeno en una baliza. Cuenta como fallo, que es lo
            que es, y el resumen del empaquetado ya los muestra. */
         if (!imgValida(im)) { failed++; done++; continue; }
-        if (!capt()) throw new Error("sin cuenta");
+        if (!capt()) throw new Error("sin almacenamiento de capturas");
         const blob = await capt().blob(String(im.id));
         if (!blob.size || !/^image\/(png|jpeg|webp|gif)$/i.test(blob.type)) throw new Error("captura vacía o ilegible");
         im.data = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result)); fr.onerror = () => rej(fr.error); fr.readAsDataURL(blob); });
@@ -18739,7 +19916,13 @@
       const perdidas = b.imagesInlined && b.imagesInlined.failed;
       $("bkRetry").hidden = !perdidas;
       if (!perdidas) {
-        try { localStorage.setItem(bkLastKey(), new Date().toISOString()); } catch (_) { /* Download completed; the date is optional local metadata. */ }
+        /* Se anota la fecha Y los recuentos de ese momento, para que el aviso
+           pueda decir cuántos registros entraron después. Un silencio anterior
+           sobra: la copia que pedía ya está hecha. */
+        try {
+          localStorage.setItem(bkLastKey(), JSON.stringify(BR().sello(Date.now(), bkCuentaActual())));
+          localStorage.removeItem(bkDismissKey());
+        } catch (_) { /* Download completed; the date is optional local metadata. */ }
         renderBackup();
       }
       bkSay(`Archivo ${how} · ${bkSize(txt)} · ${st.text}.` + (withImgs ? ` ${plu(st.inlined, "captura va dentro", "capturas van dentro")}${perdidas ? `, ${plu(perdidas, "no se pudo leer", "no se pudieron leer")}. Copia incompleta: reintenta para incluirlas` : ""}.` : st.images ? ` ${plu(st.images, "captura se queda", "capturas se quedan")} en esta cabina.` : ""), !!perdidas);
@@ -19129,7 +20312,72 @@
   }
 
   function bkLastKey() { return "cabina:last-backup:v1:" + (state.nube && nube.ses ? nube.ses.uid : "local"); }
+  /* El silencio del aviso, por dueño igual que la fecha: la pregunta es «¿ya le
+     dijo ESTA persona que ahora no?», y sin cuenta todavía no hay ninguna. Su
+     AUSENCIA significa «nunca lo silenció», no «silenciado»: el mismo
+     razonamiento que BIENV_KEY y el idioma. */
+  function bkDismissKey() { return "cabina:backup-dismissed:v1:" + (state.nube && nube.ses ? nube.ses.uid : "local"); }
+  function bkLee(clave) { try { return localStorage.getItem(clave); } catch (e) { return null; } }
+  /* LOS RECUENTOS DE AHORA. Son los de las colecciones vivas y los días en
+     memoria, no los del sello del fichero: `bkSellos` cuenta lo que entró en el
+     JSON —incluidos días que `allDayDocs()` trae de la base— y restar dos
+     fuentes distintas dejaría una diferencia constante que ninguna descarga
+     podría bajar a cero, o sea un aviso imposible de apagar. Una sola función
+     los produce, y es la misma que se guarda al exportar: por eso descargar
+     siempre apaga la barra. */
+  function bkCuentaActual() {
+    const c = { days: (state.dias || []).length };
+    BK_PARTS.forEach(([k]) => { if (k !== "days") c[k] = coll(k).items.length; });
+    return c;
+  }
+  const BR = () => (typeof CabinaBackupReminder !== "undefined" ? CabinaBackupReminder : null);
+  function bkEstado() {
+    const br = BR(); if (!br) return null;
+    return br.evaluate({ now: Date.now(), counts: bkCuentaActual(), last: bkLee(bkLastKey()), dismissed: bkLee(bkDismissKey()) });
+  }
+  /* El texto. Dice la cifra cuando la hay y el MOTIVO cuando no: un cero en el
+     sitio de «no se puede medir» es indistinguible de «lo tienes todo copiado»,
+     que es justo la frase que esta barra existe para no decir. */
+  function bkTextoBar(ev) {
+    const edad = ev.sinceDays === null ? null : ev.sinceDays === 0 ? "hoy" : "hace " + plu(ev.sinceDays, "día", "días");
+    const cuanto = ev.unbacked === null
+      ? "No se puede decir cuánto trabajo no está copiado (" + ev.unbackedReason + ")"
+      : plu(ev.unbacked, "registro", "registros") + (ev.unbacked === 1 ? " no está" : " no están") + " en ninguna copia fuera de Cabina";
+    const ultima = ev.status === "sin-registrar" ? "No consta ninguna copia de esta cabina."
+      : edad === null ? "No se puede medir desde cuándo: la fecha guardada es posterior al reloj de este dispositivo."
+      : "La última copia es de " + edad + ".";
+    return cuanto + ". " + ultima;
+  }
+  /* LO QUE LA BARRA CALLA, que es la mitad del trabajo:
+
+       · En DEMO los datos son inventados y `bkExport` ya está deshabilitado.
+       · ANTES DE QUE LAS LECTURAS ESTÉN CONFIRMADAS. Con cuenta, durante
+         «cargando datos» los recuentos valen 0, y avisar ahí diría «nada sin
+         copia» de una cabina llena. Se exige lo MISMO que exige ese rótulo.
+       · NUNCA POR ENCIMA DE UN ESTADO PEOR. Un conflicto, un SIN GUARDAR, una
+         sesión caducada o un backend incompatible ya mandan copiar el respaldo y
+         son más urgentes: esta barra no compite con ellos por el sitio.
+       · Con CERO REGISTROS no hay nada que copiar. */
+  function pintaBackupBar() {
+    const bar = $("backupBar"); if (!bar) return;
+    const listo = state.listo && !state.demo
+      && (!state.nube || (state.cfgConocida && state.daysKnown && state.dayKnown && !COLLS.some(n => !coll(n).loaded)));
+    const peor = (typeof conflictos !== "undefined" && conflictos.size > 0)
+      || (typeof sinGuardar !== "undefined" && sinGuardar.size > 0)
+      || (state.nube && (nube.caducada || nube.occ === false));
+    const ev = listo && !peor ? bkEstado() : null;
+    bar.hidden = !(ev && ev.shouldRemind);
+    /* El texto sólo se reescribe si cambió: `role="status"` lo anuncia a un lector
+       de pantalla, y repintar la misma frase en cada fanout lo haría repetirla. */
+    if (ev && ev.shouldRemind) {
+      const txt = bkTextoBar(ev), msg = $("backupBarMsg");
+      if (msg.textContent !== txt) msg.textContent = txt;
+    }
+  }
   function renderBackup() {
+    /* La barra se pinta ANTES del corte de abajo: vive fuera del diálogo, así que
+       un panel de ajustes que no esté en el DOM no puede dejarla sin repintar. */
+    pintaBackupBar();
     const meta = $("bkMeta"); if (!meta) return;
     const parts = [];
     BK_PARTS.forEach(([k, one, many]) => { if (k === "days") return; const n = coll(k).items.length; if (n) parts.push(plu(n, one, many)); });
@@ -19137,8 +20385,12 @@
     eachImage({ trades: coll("trades").items, playbooks: coll("playbooks").items, research: coll("research").items }, im => { if (hasImg(im)) imgs++; });
     meta.textContent = parts.length ? parts.join(" · ") + (imgs ? " · " + plu(imgs, "captura", "capturas") : "") : "sin datos todavía";
     const last = $("bkLastBackup");
-    try { const date = localStorage.getItem(bkLastKey()); last.textContent = date && Number.isFinite(Date.parse(date)) ? "Último respaldo: " + new Date(date).toLocaleString(idioma() === "en" ? "en-US" : "es", { dateStyle: "medium", timeStyle: "short" }) + " · descarga iniciada" : "Último respaldo: Sin registrar"; }
-    catch (_) { last.textContent = "Último respaldo: Sin registrar"; }
+    /* Lee las DOS formas del registro: el JSON con recuentos y la cadena ISO
+       suelta que escribían las versiones anteriores. Nadie pierde su fecha. */
+    const ultima = BR() ? BR().leeSello(bkLee(bkLastKey())) : null;
+    last.textContent = ultima
+      ? "Último respaldo: " + new Date(ultima.at).toLocaleString(idioma() === "en" ? "en-US" : "es", { dateStyle: "medium", timeStyle: "short" }) + " · descarga iniciada"
+      : "Último respaldo: Sin registrar";
     ["bkExportOpen", "bkImportOpen", "bkShow", "bkPaste", "bkExport"].forEach(id => { $(id).disabled = !!state.demo || (id === "bkExport" && bkExporting); });
     if (state.demo) bkSay("Sal de la demo para gestionar tus respaldos.");
     const nota = $("bkModeNote"), modos = $("bkModes");
@@ -19158,6 +20410,33 @@
           ? "Sin esto el archivo pesa poco, pero la única captura que tienes se queda en esta cabina."
           : `Sin esto el archivo pesa poco, pero las ${imgs} capturas se quedan en esta cabina.`;
   }
+  /* LA ÚNICA PUERTA PARA ABRIR LA EXPORTACIÓN DESDE FUERA DE AJUSTES, y el
+     comentario de la paleta de comandos ya decía por qué: «un click() silencioso
+     sobre #bkExport saltaba esa elección —la de las capturas— y dejaba al
+     usuario en Resumen». Y hay una razón más, medida al escribir esta barra: el
+     diálogo vive DENTRO del panel de Ajustes, así que `showModal()` sobre él sin
+     estar en esa pestaña no pinta nada —`display:none` gana— y un error de
+     descarga se quedaba sin un sitio donde verse. Por eso se llega a la
+     exportación por el mismo camino que una persona: pestaña, categoría,
+     diálogo. La paleta y esta barra llaman aquí; no hay una segunda copia que
+     pueda divergir. */
+  function abreExportar() {
+    showTab("ajustes");
+    const datos = document.getElementById("settingsTabData");
+    if (datos) selectSettingsTab(datos);
+    renderBackup();
+    openSettingsDialog("settingsExport");
+  }
+  /* El botón LLEVA a la copia, no la hace a tus espaldas: la opción de meter las
+     capturas cambia lo que el archivo contiene, y elegirla es de quien copia. */
+  $("backupBarExport").addEventListener("click", abreExportar);
+  /* «Ahora no» anota el punto en que se calló. El aviso vuelve cuando el trabajo
+     pase de ahí: un silencio que no se levanta nunca convierte el recordatorio
+     en nada, y uno que vuelve en cada recarga enseña a ignorarlo. */
+  $("backupBarNo").addEventListener("click", () => {
+    try { localStorage.setItem(bkDismissKey(), JSON.stringify(BR().sello(Date.now(), bkCuentaActual()))); } catch (e) { }
+    pintaBackupBar();
+  });
   $("bkImgs").addEventListener("change", renderBackup);
   document.querySelectorAll('input[name="bkmode"]').forEach(input => input.addEventListener("change", renderBackup));
   // renderAll() ya corrió más arriba, cuando las constantes de este bloque aún no existían.
@@ -19936,7 +21215,7 @@
     root.innerHTML = '<div class="study-scene-head">' +
       '<h4>Capturas</h4>' +
       '<span class="study-note" id="studyScenesCount">' + (total ? estudioEsc(plu(total, "captura", "capturas")) : "0 capturas") + '</span></div>' +
-      (assetsReady() ? '' : '<p class="study-note">Entra con tu cuenta para adjuntar capturas.</p>') + grupos +
+      (assetsReady() ? '' : '<p class="study-note">Este dispositivo no puede guardar capturas.</p>') + grupos +
       (estudioTradeImgs().length ? '<div class="study-capture-actions">' + editAction + '</div>' : '') + extras +
       '<details class="study-scene-help ui-disclosure"><summary class="study-note" style="cursor:pointer">¿Cómo funcionan las capturas?</summary>' +
       '<p class="study-note" style="margin:6px 0">Las imágenes de FUTUROS aparecen al guardar el trade; las de ESTUDIO quedan en la revisión, sin modificar la operación.</p></details>';

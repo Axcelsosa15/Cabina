@@ -152,7 +152,13 @@ rige; probado en `test/versiones.mjs` y `test/versiones-ui.mjs`.
 ### `days/<fecha>`
 
 `{ date, checks, checksBy, levels, result, trades, broke, note, closed,
-resultManual, pre, pres, updatedAt }`. La fecha es la de Nueva York (`etNow()`).
+resultManual, pre, pres, updatedAt }`. La fecha es el día **civil** de Nueva York
+(`etNow().date`). El trade date CME de índices (rollover 18:00 ET) es distinto:
+`CabinaCmeDay` en `trade-date.js`. No sustituye la clave de `days/<fecha>`.
+
+`trades/<id>.brokerTradeDate` (opcional) aparece en futuros registrados a mano
+cuando el trade date CME ≠ `date`. No se inventa en importaciones ni en
+historial sin hora.
 
 #### `days/<fecha>.sesion` — la sesión operativa
 
@@ -202,9 +208,13 @@ que `processRules`. Modelo: `session-state.js`. Pruebas: `test/sesion-modelo.mjs
 
 ### Capturas
 
-En el documento sólo va `{ id, caption, name }`. La imagen está en el bucket privado
-`capturas`, en `<user_id>/<id>`. Un respaldo con «meter las capturas dentro» las
-convierte en `{ data: "data:image/…;base64,…" }`, que se enseña tal cual.
+En el documento sólo va `{ id, caption, name }`. Con cuenta, la imagen está en el
+bucket privado `capturas`, en `<user_id>/<id>`. Sin cuenta, los bytes viven en
+IndexedDB (`cabina-capturas`) de este navegador bajo el mismo `id`. Un respaldo con
+«meter las capturas dentro» las convierte en `{ data: "data:image/…;base64,…" }`,
+que se enseña tal cual. Entrar en una cuenta no migra sola; el botón «Subir lo de este navegador» sí
+preserva las capturas locales (sube al bucket con el mismo `id` o las embebe
+como `data:` si el bucket falla).
 
 ## Supabase
 
