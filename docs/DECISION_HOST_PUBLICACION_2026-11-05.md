@@ -121,3 +121,13 @@ orden que quedaba:
 Lo que sigue sin medirse, y no se puede desde aquí: si existe un sitio de
 Netlify atado a este repositorio. No hay credenciales ni herramientas de Netlify
 en esta sesión. `netlify.toml` no da ninguna otra señal de vida.
+
+## Retirado el 6 de diciembre de 2026
+
+Medido otra vez: `https://www.cabina.site/` responde `server: Vercel` y
+`cache-control: public, max-age=0, must-revalidate`. `netlify.toml` no aplica.
+Se borró, junto con el esquema Drizzle y `netlify/database/`: era una copia de
+`cabina_docs` sin RLS y la aplicación no la lee. El esquema vigente sigue en
+`supabase/migrations`. `pagina.yml` se queda: es la lista de lo que se publica
+y el espejo de GitHub Pages, que redirige al dominio. `vercel.json` se queda:
+es la política que el dominio está sirviendo.
