@@ -35,7 +35,24 @@ try {
   ok(nums.join(',') === '01,02,03,04', 'el alta numera 01, 02, 03, 04 en ese orden', nums.join(','));
   ok(await page.locator('#ef_name').isVisible() && !(await page.locator('details.ed-more').evaluate(d => d.open)),
     'una cuenta nueva enseña el nombre y deja el resto en Más detalles');
+  await page.locator('details.ed-more > summary').click();
+  const rejilla = await page.locator('details.ed-more').evaluate(el => {
+    const cs = getComputedStyle(el);
+    const campo = el.querySelector('#ef_size');
+    return {
+      display: cs.display,
+      columnas: cs.gridTemplateColumns.split(' ').length,
+      span: campo ? getComputedStyle(campo.closest('.fld')).gridColumnStart : '',
+    };
+  });
+  ok(rejilla.display === 'grid' && rejilla.columnas === 6 && rejilla.span === 'span 2',
+    'Más detalles abierto conserva la rejilla de seis columnas', JSON.stringify(rejilla));
   await page.locator('#edCancel').click();
+
+  await page.locator('[data-ses-act="iniciar"]').click();
+  await page.waitForFunction(() => /Activa/i.test(document.getElementById('sesEstado')?.textContent || ''));
+  ok(!/INCOMPLETA/.test(await page.locator('#jStrip').innerText()),
+    'al iniciar la sesión, la tira deja de decir INCOMPLETA');
 
   await page.locator('#tabnav .tabbtn[data-tab="futuros"]').click();
   await page.locator('#ftNew').click();

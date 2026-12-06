@@ -4593,6 +4593,7 @@
     $("goCount").textContent = `${done}/${n}`;
     updateGoBox();
     if (typeof renderSesion === "function") renderSesion();
+    if (typeof renderSessionStrip === "function") renderSessionStrip();
   }
   // La caja de permiso se recalcula cada segundo: depende de los checks Y del reloj.
   function updateGoBox() {
@@ -5898,6 +5899,7 @@
     fillQtDest(); renderQtNote();
     try { paintGateButtons(); } catch (e) { }
     renderSesion();
+    renderSessionStrip();
   }
 
   /* ═══════════════ DIAGNÓSTICO ═══════════════
