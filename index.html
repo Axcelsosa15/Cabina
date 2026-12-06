@@ -5585,6 +5585,77 @@ html[data-cabina-visual-theme] .view-prefs-item input{accent-color:var(--accent)
 .sesbar :is(button,select,textarea,input,summary):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media(max-width:560px){.sesbar-id,.sesbar-res{grid-template-columns:repeat(2,minmax(0,1fr))}.sesbar-acc .btn{flex:1 1 150px}}
 
+/* Lectura del journal y de las curvas.
+   Las celdas de cuenta y setup heredaban overflow-wrap:anywhere y partían
+   «Evaluación» a media palabra; la fila medía ~99px. Los números, la fecha
+   y el nombre van en una línea y la tabla se desplaza. La lección sí parte,
+   pero por palabras y con un ancho mínimo. */
+#jrTable table.t :is(td, th),
+#mxTabla table.t :is(td, th) {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+  vertical-align: middle;
+}
+#jrTable table.t td.notes {
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
+  min-width: 14rem;
+  max-width: 22rem;
+  vertical-align: top;
+}
+#jrTable table.t td.act { white-space: nowrap; }
+#jrTable table.t td.act .btn { min-height: 36px; white-space: nowrap; }
+#jrTable table.t td.r.pos,
+#jrTable table.t td.r.neg,
+#mxTabla table.t td.r.pos,
+#mxTabla table.t td.r.neg { font-weight: 650; }
+.qec:has(> .qv.good) { box-shadow: inset 3px 0 0 var(--positive); }
+.qec:has(> .qv.bad) { box-shadow: inset 3px 0 0 var(--negative); }
+.seg button.active,
+.seg button[aria-pressed="true"] {
+  box-shadow: var(--sh-1), inset 0 -2px 0 var(--accent);
+  color: var(--text);
+}
+.seg button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  z-index: 1;
+}
+svg.chart .bar.pos, .chart .bar.pos { fill: var(--positive) !important; }
+svg.chart .bar.neg, .chart .bar.neg { fill: var(--negative) !important; }
+.chart .s1 { stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }
+.chart .a1 { opacity: .18; }
+svg.chart .s1.up, .chart .s1.up { stroke: var(--positive) !important; }
+svg.chart .s1.down, .chart .s1.down { stroke: var(--negative) !important; }
+svg.chart .a1.up, .chart .a1.up { fill: var(--positive) !important; }
+svg.chart .a1.down, .chart .a1.down { fill: var(--negative) !important; }
+svg.chart .end.up, .chart .end.up { fill: var(--positive) !important; }
+svg.chart .end.down, .chart .end.down { fill: var(--negative) !important; }
+.demobar {
+  border-style: solid;
+  border-width: 1px 1px 1px 3px;
+  border-color: color-mix(in srgb, var(--warning) 45%, var(--line));
+  border-left-color: var(--warning);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-ui);
+}
+.demobar b { color: var(--warning); }
+.demobar > span { color: var(--muted); line-height: 1.4; }
+@media (max-width: 1279px) {
+  .demobar { flex-wrap: nowrap; align-items: center; gap: 8px; padding: 8px 10px; margin-bottom: 10px; }
+  .demobar > span {
+    flex: 1 1 auto; min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .demobar > b, .demobar .editbtn { flex: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .qec, .seg button, #jrTable tbody tr { transition: none; }
+}
+
 </style>
 </head>
 <body>
@@ -5695,7 +5766,7 @@ html[data-cabina-visual-theme] .view-prefs-item input{accent-color:var(--accent)
 
 <div class="demobar" id="demoBar" hidden>
   <b>Demo</b>
-  <span>Datos de ejemplo · los cambios del journal no se guardan.</span>
+  <span title="Datos de ejemplo · los cambios del journal no se guardan.">Datos de ejemplo · los cambios del journal no se guardan.</span>
   <button type="button" class="editbtn" id="demoExit" style="margin-left:auto">Salir de demo</button>
 </div>
 <div class="cuentabar" id="cuentaBar" hidden>
