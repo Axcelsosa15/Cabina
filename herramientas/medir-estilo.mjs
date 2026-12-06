@@ -117,10 +117,17 @@ async function escenario(etqTema, prefs, densidad, ancho, claveDada) {
              plegadas, y la consolidación del tile se verificó sobre 4 de 27 sin
              que nadie lo dijera. Una sección plegada se despliega en cuanto el
              usuario la abre, así que su cascada es tan real como la demás.
+             VISIBILIDAD: `checkVisibility()`, no `offsetParent`. Medido en
+             Chromium 158: un nodo dentro de un <details> CERRADO devuelve
+             `offsetParent` no nulo y un rect de 335x100 — geometría guardada de
+             cuando estuvo abierto. El motor ya no lo oculta con `display`, lo
+             salta con `content-visibility: hidden`, y `offsetParent` no mira
+             eso; al revés miente también con `position: fixed`, donde es null
+             aunque el nodo se vea. `checkVisibility()` acierta en los dos.
              Van en otro cubo porque `getComputedStyle` de un nodo oculto
              resuelve lo especificado y no lo usado (una anchura sale `auto`, no
              en px): mezclarlos inventaría divergencias que no existen. */
-          const oculta = !el.offsetParent;
+          const oculta = !el.checkVisibility();
           if (!oculta) {
             const q = el.getBoundingClientRect();
             if (!q.width || !q.height) continue;

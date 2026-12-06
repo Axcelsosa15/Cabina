@@ -102,6 +102,37 @@ una primitiva queda sin verificar.
 node herramientas/donde-viven.mjs ".cards .card,.empty"
 ```
 
+## `capturas-tile.mjs` — las dos opciones de padding del tile, en imagen
+
+Captura Operaciones e Inversiones con todas las secciones desplegadas, a 1366 y
+390, en claro y oscuro, en dos estados: tal cual está hoy y con un solo padding
+(12/16) forzado en tiempo de ejecución con `addStyleTag`. No edita `index.html`.
+Las posiciones de Inversiones se siembran por la puerta de la app
+(`INV.createPosition`), no en `test/semilla.json`: la semilla la comparten las
+137 suites y no se mueve por una captura.
+
+Comprueba lo que fotografía: si el estado «unificado» no deja **un solo**
+padding en los tiles visibles de cada captura, termina en rojo. Una imagen que
+no es la maqueta que dice ser es peor que ninguna imagen.
+
+```
+node herramientas/capturas-tile.mjs /ruta/de/salida
+```
+
+## La trampa de la visibilidad: `offsetParent` miente
+
+Medido en Chromium 158: un nodo dentro de un `<details>` **cerrado** devuelve
+`offsetParent` no nulo y un `getBoundingClientRect` de 335×100 — geometría
+guardada de cuando estuvo abierto. El motor ya no lo oculta con `display`: lo
+salta con `content-visibility: hidden`, y `offsetParent` no mira eso.
+`offsetParent` miente también al revés, con `position: fixed`, donde es `null`
+aunque el nodo se vea.
+
+Consecuencia concreta: los tres tiles de `#ftStreaks` se contaban como visibles
+con un padding que nadie estaba viendo. Las tres herramientas usan ahora
+`el.checkVisibility()`, que acierta en los dos casos. Cualquier medición tomada
+antes de este cambio tiene el cubo «visible» contaminado y hay que repetirla.
+
 ## Protocolos que aplican
 
 - **21** — no se mide compartiendo máquina. Un rojo en esas condiciones es una

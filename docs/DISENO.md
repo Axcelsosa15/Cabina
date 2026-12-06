@@ -158,6 +158,32 @@ bloque existente y no introduce una pila de frameworks, hacks ni nuevas tablas.
 La documentación `docs/ARCHITECTURE.md` menciona código inline antiguo;
 el `index.html` actual carga `./app.js`. El código vigente prevalece.
 
+## Excepción declarada · el padding del tile · 2026-12-05
+
+El tile tiene DOS valores de padding, y es deliberado:
+
+| Dónde vive el tile | Padding |
+|---|---|
+| Dentro de un grupo de métricas (`.metric-overview` / `.metric-grid`) | 18/18 |
+| Fuera de uno (p. ej. la tira de rachas, `#ftStreaks`) | 12/16 |
+| Cualquiera, a ≤700 px | 12/14 |
+
+`index.html:3839` es una regla con contexto, no un desajuste heredado, y usa
+`--panel-space`, así que el tile de métricas sigue la densidad que el usuario
+elige. Se decidió conservando los dos valores tras capturar las dos opciones
+con `herramientas/capturas-tile.mjs`: unificar a 12/16 apretaba las tarjetas sin
+ganar nada —el bloque de métricas de Operaciones bajaba de 910 a 838 px— y
+medido con `checkVisibility()` **no hay ninguna pantalla donde los dos valores
+se vean juntos**: los 13 tiles de Operaciones y los 10 de Inversiones son todos
+de grupo de métricas.
+
+`test/sistema.mjs` no lo trata como una excepción con dos valores, que apagaría
+su invariante: son **dos primitivas** con un selector cada una, igual que los
+calendarios se excluyen del cuerpo de panel por su contenedor. Y mide además
+las instancias OCULTAS en un cubo aparte, porque el PR 1-A partió este padding
+en dos y la prueba salió verde: los 23 tiles afectados vivían detrás de un
+pliegue, y `offsetParent` los contaba como visibles.
+
 ## Comp puertas de aceptación
 
 Ningún cambio pasa a `main` si hay un FAIL de CI. El informe de cada PR debe
