@@ -34,22 +34,37 @@ repositorio no arrastre un segundo host ni un segundo esquema que nadie usa.
   sigue en `supabase/migrations`.
 - Esta página.
 
-**Queda para la etapa 2, a propósito.** Juntar las 16 rutas en unas ocho
-cambia identificadores que las pruebas tratan como contrato. La tabla de
-operaciones en tarjetas, quitar el calendario de Inicio y rehacer Ajustes
-con el mismo casco que el resto también. No se hacen a medias en esta etapa.
+La navegación visible queda en ocho destinos. Las rutas viejas siguen
+abriendo su panel: `#estadisticas` es la pestaña Estadísticas dentro de
+Analítica, `#historial` y `#diario` viven en Operaciones, y
+`#playbook`, `#ideas` y `#calc` viven en Estudio. `#edge?parte=estadisticas`
+también llega.
+
+**Lo que era la etapa 2 y ya está aquí.** Ocho destinos en la barra.
+Analítica reúne Estadísticas, Correlaciones e Insights. Operaciones reúne
+Historial y Diario. Estudio reúne Estrategias, Oportunidades y Calculadora.
+Inicio ya no repite el calendario ni la tira de P&L ni el bloque
+«Preparación» de dentro de la sesión. En el teléfono la tabla de
+operaciones se lee como fichas. Ajustes usa el mismo tamaño de título que
+el resto.
 
 **Hecho cuando.**
 
-- `test/lectura-visual.mjs` pasa: fila ≤ 72 px a 1440 px, ≤ 80 px a 390 px,
-  curva en positivo con `--positive`, etiquetas de eje únicas, aviso de demo
-  ≤ 64 px a 390 px.
+- `test/lectura-visual.mjs` pasa: fila ≤ 72 px a 1440 px, ficha con el
+  nombre de cada dato a 390 px, curva en positivo con `--positive`,
+  etiquetas de eje únicas, aviso de demo ≤ 64 px a 390 px.
+- `test/navegacion-grupos.mjs` pasa: ocho destinos visibles y los hashes
+  viejos abren la pestaña nueva.
 - `test/cache-publicada.mjs` pasa sin `netlify.toml`.
 - `npm test` sale en verde.
 - `curl -sI https://www.cabina.site/` sigue respondiendo `server: Vercel`
   con `cache-control: public, max-age=0, must-revalidate`.
 
 ## Etapa 2 · Journal y analítica al nivel de un diario de pago
+
+Juntar Analítica, Estadísticas, Correlaciones e Insights, y meter
+Historial y Diario dentro de Operaciones, ya está en la etapa 1. Aquí
+queda lo que esa unión todavía no responde.
 
 **Objetivo.** Que Operaciones y Analítica respondan, sin salir de la
 pantalla, las tres preguntas del día: cuánto llevo, dónde lo gané o lo

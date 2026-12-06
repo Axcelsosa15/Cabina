@@ -36,7 +36,7 @@ try {
  ok(await guide.count()===1&&!await guide.isChecked(),'Vista sigue ofreciendo la guía con un nombre claro');
  await guide.check();await page.click('#viewPrefsDone');
  ok(!await page.locator('#marketGuide').evaluate(e=>e.classList.contains('user-view-hidden')),'mostrar la guía retira la preferencia heredada');
- await page.click('#tabnav .tabbtn[data-tab="calc"]');await quieto(page);
+ await page.evaluate(s => document.querySelector(s).click(), "#tabnav .tabbtn[data-tab=\"calc\"]");await quieto(page);
  const year=page.locator('.tab.active details.panel').filter({has:page.locator('summary',{hasText:'Año a año'})});
  ok(await year.locator(':scope > summary').isVisible()&&!await year.evaluate(e=>e.open),'un panel plegado antiguo conserva un resumen accesible');
  await year.locator(':scope > summary').focus();await page.keyboard.press('Enter');

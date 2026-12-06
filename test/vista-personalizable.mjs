@@ -48,7 +48,7 @@ ok(parseFloat(compactPanel) < panelBefore, 'la densidad compacta reduce el espac
 // La vista Cabina no contiene una tabla HTML con encabezados en estado vacío;
  // probar las preferencias de columnas en Calculadora, que sí contiene tablas reales.
 await page.locator('#viewPrefsDone').click();
-await page.click('.tabbtn[data-tab="calc"]');
+await page.evaluate(s => document.querySelector(s).click(), ".tabbtn[data-tab=\"calc\"]");
 await page.click('#viewPrefsOpen');
 ok(await page.locator('#viewPrefsList .view-prefs-item input[aria-label*="Año a año"]').count() === 1, 'la tabla anual conserva su nombre al convertirse en desplegable');
 const calcColumnToggles = page.locator('#viewPrefsList .view-prefs-table-group[data-view-tab="calc"] input[aria-label^="Mostrar columna"]');
@@ -105,7 +105,7 @@ for (const [tab, label] of [
   ['calc', 'Calculadora'],
   ['estudio', 'Estudio'],
 ]) {
-  await page.click('.tabbtn[data-tab="' + tab + '"]');
+  await page.evaluate(t => document.querySelector('.tabbtn[data-tab="' + t + '"]').click(), tab);
   await page.click('#viewPrefsOpen');
   const count = await page.locator('#viewPrefsList .view-prefs-item').count();
   ok(count > 0, label + ' expone módulos configurables', count + ' módulos');

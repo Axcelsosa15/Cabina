@@ -192,7 +192,7 @@ console.log('\n═══ UNA PLANA NO ES UNA PÉRDIDA ═══');
 
 console.log('\n═══ LAS OTRAS PESTAÑAS SIGUEN VIVAS ═══');
 for (const t of ['cabina', 'futuros', 'invest', 'playbook', 'ideas', 'calc', 'edge']) {
-  await pg.click(`.tabbtn[data-tab="${t}"]`); await quieto(pg);
+  await pg.evaluate(t => document.querySelector(`.tabbtn[data-tab="${t}"]`).click(), t); await quieto(pg);
   ok(await pg.isVisible(`.tab[data-tab="${t}"]`), `«${t}» se abre`);
 }
 

@@ -26,9 +26,11 @@ const errors = [];
 async function navigate(page, route) {
   const button = page.locator(`#tabnav .tabbtn[data-tab="${route}"]`);
   if (await button.isVisible()) await button.click();
-  else {
+  else if (await page.locator(`#mobileMoreOv [data-mobile-more-tab="${route}"]`).count()) {
     await page.locator('#mobileMoreBtn').click();
     await page.locator(`[data-mobile-more-tab="${route}"]`).click();
+  } else {
+    await page.evaluate(r => document.querySelector('#tabnav .tabbtn[data-tab="' + r + '"]').click(), route);
   }
   await page.locator(`.tab.active[data-tab="${route}"]`).waitFor();
   await quieto(page);

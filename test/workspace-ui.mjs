@@ -47,7 +47,7 @@ try {
         const radius = checkPanel ? parseFloat(getComputedStyle(checkPanel).borderTopLeftRadius) : 0;
         return {
           active: !!tab?.classList.contains('active'),
-          panels: [accts, checkPanel, rules, cal].every(visible),
+          panels: [accts, checkPanel, rules].every(visible) && !!cal && !visible(cal),
           radius,
           checklist: !!document.getElementById('checkList'),
           editingControls: !!document.getElementById('addRule') && !!document.getElementById('addCheck')
@@ -64,7 +64,7 @@ try {
           && ids.every((id,i) => i === 0 || !!(document.getElementById(ids[i-1]).compareDocumentPosition(document.getElementById(id)) & Node.DOCUMENT_POSITION_FOLLOWING));
       });
       check(cabOrder, width + 'px · resumen, prep, registro y revisión en ese orden');
-      const statusFits = await page.locator('#jStrip > div').nth(2).locator('.v').evaluate(value => {
+      const statusFits = await page.locator('#sesEstado').evaluate(value => {
         const status = value.textContent;
         value.textContent = '▲ RESTRINGIDA';
         const fits = value.scrollWidth <= value.clientWidth + 1;

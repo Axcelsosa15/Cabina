@@ -25,7 +25,7 @@ const ok = (c, t, d) => { console.log(`  ${c ? '✅' : '❌'} ${t}${d != null ? 
 const cerca = (a, e, tol = 0.005) => a != null && Math.abs(a - e) <= tol;
 const txt = sel => p.textContent(sel).then(x => x.replace(/\s+/g, ' ').trim());
 
-await p.click('.tabbtn[data-tab="playbook"]'); await p.waitForTimeout(400);
+await p.evaluate(s => document.querySelector(s).click(), ".tabbtn[data-tab=\"playbook\"]"); await p.waitForTimeout(400);
 
 console.log('\n═══ la tesis es OTRA entidad, no una estrategia más ═══');
 /* Una estrategia del playbook se reutiliza y no tiene ticker ni precio de
@@ -140,7 +140,7 @@ await p.waitForFunction(n => typeof TES !== 'undefined' && TES.all().length >= n
                cuentas: d ? (d.settings.accounts || []).length : '—' }; }).catch(() => ({}));
     throw new Error(`esperaba >= ${antesDeRecargar} tesis · antes de recargar el disco tenía ${discoAntes} · ahora ${JSON.stringify(est)}`);
   });
-await p.click('.tabbtn[data-tab="playbook"]'); await p.waitForTimeout(300);
+await p.evaluate(s => document.querySelector(s).click(), ".tabbtn[data-tab=\"playbook\"]"); await p.waitForTimeout(300);
 await p.click('#pbNav .tabbtn[data-v="tesis"]'); await p.waitForTimeout(400);
 ok(await p.$$eval('#pbCards .card', n => n.length) >= 2,
    `las ${antesDeRecargar} tesis se guardan y vuelven`);
@@ -153,7 +153,7 @@ await p.evaluate(() => {
   TES.create({ id: 'ts_p', asset: 'MNQ', tipo: 'futuro', bias: 'long', status: 'planificada',
                entrada: 21000, stop: 20975, tp1: 21075, capital: 25000, riesgoPct: 1 });
 });
-await p.click('.tabbtn[data-tab="playbook"]'); await p.waitForTimeout(300);
+await p.evaluate(s => document.querySelector(s).click(), ".tabbtn[data-tab=\"playbook\"]"); await p.waitForTimeout(300);
 await p.click('#pbNav .tabbtn[data-v="tesis"]'); await p.waitForTimeout(400);
 await p.click('#pbCards .card[data-id="ts_p"] button[data-act="tsop"]'); await p.waitForTimeout(600);
 const pre = await p.evaluate(() => ['instrument', 'direction', 'entry', 'stop', 'target', 'qty']
@@ -177,7 +177,7 @@ console.log('\n═══ vender no cierra la tesis, pero tampoco se calla ══
 /* El post-mortem es un paso deliberado de la plantilla, no un efecto de vender.
    Si nadie avisa, la lección no se escribe nunca — y la lección es lo único de
    la jugada que sirve en la siguiente. */
-await p.click('.tabbtn[data-tab="playbook"]'); await p.waitForTimeout(500);
+await p.evaluate(s => document.querySelector(s).click(), ".tabbtn[data-tab=\"playbook\"]"); await p.waitForTimeout(500);
 const nudge = await p.evaluate(() => { const e = document.querySelector('.card[data-id="ts_p"] .tsnudge'); return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; });
 ok(/ya cerró/.test(nudge), 'la ficha avisa de que la operación cerró', nudge.slice(0, 80));
 /* La comparación planeado vs real vive en la baldosa de R:R, no aquí: decirla

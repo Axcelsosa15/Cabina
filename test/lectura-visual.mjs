@@ -91,8 +91,11 @@ try {
     '390px · el documento no se desplaza en horizontal');
   await movil.page.evaluate(() => document.querySelector('#tabnav .tabbtn[data-tab="futuros"]').click());
   await movil.page.locator('#ftSeg [data-v="diario"]').click();
-  const altoMovil = await movil.page.locator('#jrTable tbody tr[data-id]').first().evaluate(tr => tr.getBoundingClientRect().height);
-  ok(altoMovil > 0 && altoMovil <= 80, '390px · la fila del journal no se apila en varias líneas', String(Math.round(altoMovil)));
+  const ficha = await movil.page.locator('#jrTable tbody tr[data-id]').first().evaluate(tr => ({
+    alto: tr.getBoundingClientRect().height,
+    etiquetas: [...tr.children].filter(td => td.dataset.label).length,
+  }));
+  ok(ficha.alto > 80 && ficha.etiquetas >= 8, '390px · la operación se lee como ficha, con el nombre de cada dato', JSON.stringify(ficha));
   ok(movil.errors.length === 0, 'cero errores de aplicación en el teléfono', movil.errors.join(' | '));
   await movil.ctx.close();
 } finally {

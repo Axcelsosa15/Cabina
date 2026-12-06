@@ -43,7 +43,7 @@ try {
   page.on('pageerror', e => errors.push(e.message));
   await page.goto('http://127.0.0.1:' + servidor.address().port + '/');
   await page.waitForFunction(() => typeof window.FUT !== 'undefined');
-  await page.locator('#tabnav [data-tab="playbook"]').click();
+  await page.evaluate(s => document.querySelector(s).click(), "#tabnav [data-tab=\"playbook\"]");
   await page.locator('#pbCards .card[data-id="p_real"]').waitFor();
   await page.locator('#pbCards .card[data-id="p_real"] [data-act="img"]').click();
   await page.locator('#pbFile').setInputFiles({ name: 'real-pendiente.png', mimeType: 'image/png', buffer: PNG });

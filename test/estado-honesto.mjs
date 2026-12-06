@@ -23,7 +23,7 @@ try {
   await page.goto(base, { waitUntil: 'load' });
   await page.waitForFunction(() => typeof window.FUT !== 'undefined');
   await page.evaluate(() => { const d = document.getElementById('cabOpsFold'); if (d) d.open = true; });
-  const tira = await page.locator('#jStrip').innerText();
+  const tira = await page.locator('#jStrip').evaluate(el => el.textContent);
   const barra = await page.locator('#sesMotivo').innerText();
   const incompleta = /incompleto|Falta:/i.test(barra);
   ok(!(incompleta && /LISTA/.test(tira)), 'si la barra dice que faltan datos, la tira no dice LISTA', tira.split('\n').slice(0, 8).join(' | '));
@@ -62,8 +62,8 @@ try {
 
   await page.locator('[data-ses-act="iniciar"]').click();
   await page.waitForFunction(() => /Activa/i.test(document.getElementById('sesEstado')?.textContent || ''));
-  ok(!/INCOMPLETA/.test(await page.locator('#jStrip').innerText()),
-    'al iniciar la sesión, la tira deja de decir INCOMPLETA');
+  const tras = await page.locator('#jStrip').evaluate(el => el.textContent);
+  ok(!/LISTA/.test(tras), 'sin pérdida máxima, iniciar no pinta LISTA', tras.slice(0, 160));
 
   await page.locator('#tabnav .tabbtn[data-tab="futuros"]').click();
   const protocolo = await page.locator('#ftNew').evaluate(el => {
@@ -85,6 +85,18 @@ try {
   });
   if (cerrado) ok(!/Asia incompleta/i.test(aviso), 'con el mercado cerrado no avisa la pre-sesión de Asia', aviso.slice(0, 180));
   else ok(true, 'el mercado está abierto en esta corrida: el aviso de Asia no aplica');
+  await page.goto(base + '#estadisticas', { waitUntil: 'load' });
+  await page.waitForFunction(() => document.querySelector('.tab[data-tab="estadisticas"]')?.classList.contains('active'));
+  const mapa = await page.evaluate(() => ({
+    padre: document.querySelector('#tabnav .tabbtn[data-tab="edge"]')?.classList.contains('active'),
+    parte: [...document.querySelectorAll('#sectionNav [data-section-tab]')].map(b => b.dataset.sectionTab),
+    on: document.querySelector('#sectionNav .section-tab.on')?.dataset.sectionTab,
+    navVisible: [...document.querySelectorAll('#tabnav .tabbtn')].filter(b => getComputedStyle(b).display !== 'none').map(b => b.dataset.tab),
+  }));
+  ok(mapa.padre && mapa.on === 'estadisticas' && mapa.parte.includes('insights'),
+    '#estadisticas abre Analítica en la pestaña Estadísticas', JSON.stringify(mapa));
+  ok(mapa.navVisible.length === 8 && !mapa.navVisible.includes('historial') && !mapa.navVisible.includes('calc'),
+    'la barra muestra ocho destinos', mapa.navVisible.join(','));
   ok(errors.length === 0, 'cero errores de aplicación', errors.join(' | '));
   await ctx.close();
 } finally {

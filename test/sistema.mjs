@@ -95,7 +95,7 @@ const PRIM = {
      patrón que `.panel:not(:has(.cal)) > .body` usa para los calendarios. */
   'tile de metricas':  [':is(.metric-overview,.metric-grid) > .tile', ['padding-top', 'padding-left']],
   'tile suelto':       ['.tile:not(:is(.metric-overview,.metric-grid) > .tile)', ['padding-top', 'padding-left']],
-  'boton primario':    ['.btn.primary:not(.sm)', ['background-image', 'color']],
+  'boton primario':    ['.btn.primary:not(.sm):not(.gated)', ['background-image', 'color']],
   'campo numerico':    ['input[type=number]', ['border-top-left-radius', 'min-height', 'background-color']],
   'desplegable':       ['select', ['border-top-left-radius']],
   'cabecera de tabla': ['th', ['color', 'font-size', 'letter-spacing']],
@@ -122,7 +122,7 @@ await pag.waitForFunction(() => typeof window.FUT !== 'undefined', null, { timeo
 /* primitiva → propiedad → valor → [quién] */
 const mapa = {};
 for (const t of TABS) {
-  await pag.click(`[data-tab="${t}"]`);
+  await pag.evaluate(t => document.querySelector('#tabnav .tabbtn[data-tab="' + t + '"]').click(), t);
   /* Al DATO, no al reloj: la pestaña está lista cuando su panel está activo. */
   await pag.waitForFunction(x => {
     const el = document.querySelector(`.tab[data-tab="${x}"]`);

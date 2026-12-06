@@ -100,9 +100,9 @@ const vivo = await p.evaluate(async () => {
   t.click();
   await new Promise(r => setTimeout(r, 250));
   const a = document.querySelector('.tabbtn.active');
-  return a ? a.getAttribute('data-tab') : 'ninguna activa';
+  return { nav: a ? a.getAttribute('data-tab') : '', panel: document.querySelector('.tab.active')?.dataset.tab || '' };
 });
-ok(vivo === 'calc', 'la cabina responde a los clics con la barra puesta', 'pestaña activa=' + vivo);
+ok(vivo.nav === 'estudio' && vivo.panel === 'calc', 'la cabina responde: Calculadora abre dentro de Estudio', JSON.stringify(vivo));
 /* Y el clic de verdad, con el ratón: `evaluate` esquivaría un overlay que
    Playwright sí notaría. Si algo tapa la pestaña, esto expira. */
 await p.click('.tabbtn[data-tab="cabina"]', { timeout: 5000 });

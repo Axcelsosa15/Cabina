@@ -312,8 +312,18 @@ const cp = await cctx.newPage();
 const cerrs = []; cp.on('pageerror', e => cerrs.push(e.message));
 await cp.goto(`http://127.0.0.1:${csrv.address().port}/`, { waitUntil: 'load' });
 await cp.waitForFunction(() => typeof window.FUT !== 'undefined', null, { timeout: 20000 });
-const pestanas = await cp.evaluate(() => [...document.querySelectorAll('.tabbtn[data-tab]')].map(x => x.dataset.tab));
-for (const t of pestanas) { await cp.click(`.tabbtn[data-tab="${t}"]`); await cp.waitForTimeout(250); }
+const mapaNav = await cp.evaluate(() => {
+  const all = [...document.querySelectorAll('#tabnav > .tabbtn[data-tab]')];
+  return {
+    pestanas: all.map(x => x.dataset.tab),
+    visibles: all.filter(x => getComputedStyle(x).display !== 'none').map(x => x.dataset.tab),
+  };
+});
+const pestanas = mapaNav.pestanas;
+for (const t of pestanas) {
+  await cp.evaluate(t => document.querySelector('#tabnav .tabbtn[data-tab="' + t + '"]').click(), t);
+  await cp.waitForTimeout(250);
+}
 const viol = await cp.evaluate(() => window.__csp);
 /* El recuento se escribe a mano A PROPOSITO: la lista se lee del DOM, asi que un
    selector roto devolveria cero pestañas y el barrido pasaria sin visitar
@@ -324,8 +334,8 @@ const viol = await cp.evaluate(() => window.__csp);
    datos del usuario; HISTORIAL, que pinta las dos familias en una tabla; y AJUSTES, que
    pinta el resumen de la copia con datos del usuario dentro --
    justo lo que una CSP mal puesta rompe. */
-ok(pestanas.length === 16 && pestanas.includes('estudio') && pestanas.includes('cuentas') && pestanas.includes('historial') && pestanas.includes('ajustes') && pestanas.includes('diario') && pestanas.includes('insights'),
-   'se recorrieron las dieciséis pestañas, incluidas ESTUDIO, CUENTAS, HISTORIAL, AJUSTES, DIARIO e INSIGHTS', pestanas.join(' · '));
+ok(pestanas.length === 16 && mapaNav.visibles.length === 8 && pestanas.includes('estudio') && pestanas.includes('cuentas') && pestanas.includes('historial') && pestanas.includes('ajustes') && pestanas.includes('diario') && pestanas.includes('insights'),
+   'ocho destinos visibles; se recorrieron los dieciséis paneles, incluidos ESTUDIO, CUENTAS, HISTORIAL, AJUSTES, DIARIO e INSIGHTS', mapaNav.visibles.join(' · '));
 ok(viol.length === 0, 'ninguna violación de CSP usando la app', viol.length ? viol.join(' | ') : 'ninguna');
 ok(cerrs.length === 0, 'y ningún error de página con la política puesta', cerrs.join(' | ') || 'ninguno');
 /* Sin red, ese fetch fallaría igual: lo que se afirma es que lo para la CSP, o

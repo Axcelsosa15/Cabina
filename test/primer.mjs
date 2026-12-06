@@ -75,7 +75,7 @@ console.log('\n═══ UN DESCONOCIDO ═══');
   const ins = f.reglas.find(r => r.role === 'instrument');
   ok(!ins || !ins.allow, 'sin restriccion de instrumento: nadie le dice «solo MNQ» sin haberlo escrito', ins ? `allow «${ins.allow}»` : 'sin regla de instrumento');
   for (const t of ['cabina', 'futuros', 'invest', 'playbook', 'ideas', 'calc']) {
-    await p.click(`[data-tab="${t}"]`); await p.waitForTimeout(200);
+    await p.evaluate(t => document.querySelector('#tabnav .tabbtn[data-tab="' + t + '"]').click(), t); await p.waitForTimeout(200);
   }
   await p.click('[data-tab="cabina"]'); await p.waitForTimeout(300);
   /* #accts vive dentro de #cabOpsFold; innerText no incluye <details> cerrado. */
@@ -100,7 +100,11 @@ console.log('\n═══ UN DESCONOCIDO ═══');
   } else {
     await p.click(sel); await p.click('#settingsDemoEnter');
   }
-    if (vuelta && vuelta !== 'ajustes') await p.click(`#tabnav .tabbtn[data-tab="${vuelta}"]`);
+    if (vuelta && vuelta !== 'ajustes') {
+      const btn = p.locator(`#tabnav .tabbtn[data-tab="${vuelta}"]`);
+      if (await btn.isVisible()) await btn.click();
+      else await p.evaluate(t => { location.hash = t; }, vuelta);
+    }
   };
   await enAjustes(p, '#demoToggle'); await p.waitForTimeout(900);
   const demo = await foto(p);
