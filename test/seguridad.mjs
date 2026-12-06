@@ -282,13 +282,15 @@ console.log('\n═══ CSP · aunque entrara código ajeno, no puede sacar nad
    de la app es inline, así que script-src lleva 'unsafe-inline': la CSP NO
    impide que corra código inyectado. Lo que impide es que ese código hable con
    nadie que no sea el proyecto Supabase (connect-src) o se chive pidiendo una
-   imagen (img-src sólo data: y blob:). Ese es su valor aquí, y no se vende otro. */
+   imagen de otro origen (img-src es 'self', data: y blob:). 'self' deja pasar
+   los iconos de esta misma página —el navegador pide apple-touch-icon.png
+   solo— y sigue impidiendo que una imagen se pida fuera. */
 const csp = (html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/) || [])[1] || '';
 const dir = Object.fromEntries(csp.split(';').map(x => x.trim()).filter(Boolean).map(x => { const [k, ...v] = x.split(/\s+/); return [k, v]; }));
 ok(!!csp, 'la página declara una CSP', csp ? csp.length + ' caracteres' : 'no hay <meta> de CSP');
 ok(JSON.stringify(dir['default-src']) === `["'none'"]`, "default-src 'none': todo lo no listado está prohibido", (dir['default-src'] || []).join(' '));
 ok(JSON.stringify(dir['connect-src']) === JSON.stringify([NUBE]), 'connect-src es SOLO el proyecto Supabase', (dir['connect-src'] || []).join(' '));
-ok(JSON.stringify((dir['img-src'] || []).slice().sort()) === JSON.stringify(['blob:', 'data:']), 'img-src sólo data: y blob: — ninguna imagen se pide fuera', (dir['img-src'] || []).join(' '));
+ok(JSON.stringify((dir['img-src'] || []).slice().sort()) === JSON.stringify(["'self'", 'blob:', 'data:']), "img-src es 'self', data: y blob: — iconos de este origen, ninguna imagen de fuera", (dir['img-src'] || []).join(' '));
 ok(JSON.stringify(dir['base-uri']) === `["'none'"]` && JSON.stringify(dir['form-action']) === `["'none'"]`, "base-uri y form-action 'none'");
 ok(!(dir['script-src'] || []).some(x => /^https?:|\*/.test(x)), 'script-src no admite ningún origen externo', (dir['script-src'] || []).join(' '));
 /* Y LO QUE ANTES NO SE PODIA AFIRMAR. Mientras la aplicacion fue inline, la

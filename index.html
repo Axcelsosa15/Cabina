@@ -9,7 +9,7 @@
      hable con alguien que no sea el proyecto Supabase (connect-src) o se chive
      pidiendo una imagen (img-src sólo data: y blob:). Las fuentes de Google son
      el único recurso externo. test/seguridad.mjs. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; manifest-src 'self'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: blob:; connect-src https://lazniuuedlhqomfyykvf.supabase.co; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; manifest-src 'self'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src https://lazniuuedlhqomfyykvf.supabase.co; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Cabina · cockpit de sesión</title>
 <meta name="description" content="Cabina: trading, inversiones y estudio profundo de mercados, macroeconomía y riesgo.">
@@ -3112,15 +3112,15 @@ body.editing .check li > .tools button { min-width: 34px; min-height: 34px; }
 @media (max-width: 700px) {
   .tabnav#tabnav { overflow-x: hidden; justify-content: space-between; }
   #tabnav .tabbtn { position: relative; }
-  /* Dock Bitácora: Inicio · Operaciones · Analítica · Diario · Más.
-     Estudio y el resto viven en el sheet «Más». */
+  /* Dock: Inicio · Operaciones · Analítica · Calendario · Más.
+     Diario y el resto viven en el sheet «Más». */
   #tabnav .tabbtn[data-tab="cuentas"],
   #tabnav .tabbtn[data-tab="historial"],
   #tabnav .tabbtn[data-tab="playbook"],
   #tabnav .tabbtn[data-tab="ideas"],
   #tabnav .tabbtn[data-tab="calc"],
   #tabnav .tabbtn[data-tab="ajustes"],
-  #tabnav .tabbtn[data-tab="calendario"],
+  #tabnav .tabbtn[data-tab="diario"],
   #tabnav .tabbtn[data-tab="estadisticas"],
   #tabnav .tabbtn[data-tab="correlaciones"],
   #tabnav .tabbtn[data-tab="insights"],
@@ -3129,11 +3129,11 @@ body.editing .check li > .tools button { min-width: 34px; min-height: 34px; }
   #tabnav .tabbtn[data-tab="cabina"],
   #tabnav .tabbtn[data-tab="futuros"],
   #tabnav .tabbtn[data-tab="edge"],
-  #tabnav .tabbtn[data-tab="diario"] { flex: 1 1 0; min-width: 0; }
+  #tabnav .tabbtn[data-tab="calendario"] { flex: 1 1 0; min-width: 0; }
   #tabnav .tabbtn[data-tab="cabina"] { order: 1; }
   #tabnav .tabbtn[data-tab="futuros"] { order: 2; }
   #tabnav .tabbtn[data-tab="edge"] { order: 3; }
-  #tabnav .tabbtn[data-tab="diario"] { order: 4; }
+  #tabnav .tabbtn[data-tab="calendario"] { order: 4; }
   #tabnav #mobileMoreBtn { order: 5; }
   #tabnav .tabbtn .n:empty { display: none; }
   /* Los rótulos del dock son ::after; la línea activa de escritorio no puede
@@ -5652,6 +5652,23 @@ svg.chart .end.down, .chart .end.down { fill: var(--negative) !important; }
   }
   .demobar > b, .demobar .editbtn { flex: none; }
 }
+.btn.primary, #quickBtn, #ftNew, #ivNew, #qtGo {
+  background: var(--accent) !important;
+  background-image: none !important;
+  color: var(--accent-ink) !important;
+  border-color: var(--accent) !important;
+}
+.tab th, .hint, .help, .edsec-h, .panel > header .meta, .note {
+  color: var(--muted);
+}
+.tab th { font-size: 12.5px; }
+.hint, .help, .edsec-h { font-size: 13px; line-height: 1.45; }
+details.ed-more { grid-column: 1 / -1; border-top: 1px solid var(--line); margin-top: 8px; }
+details.ed-more > summary { cursor: pointer; min-height: 44px; padding: 12px 2px; font-weight: 600; }
+.settings-heading h1 { font-size: clamp(22px, 2.2vw, 28px); }
+@media (max-width: 700px) {
+  .topbar .brand { margin-bottom: 2px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .qec, .seg button, #jrTable tbody tr { transition: none; }
 }
@@ -5743,7 +5760,7 @@ svg.chart .end.down, .chart .end.down { fill: var(--negative) !important; }
     </header>
     <div class="mobile-more-grid">
       <h3 class="mobile-more-label">Operar</h3>
-      <button type="button" data-mobile-more-tab="calendario">Calendario</button>
+      <button type="button" data-mobile-more-tab="diario">Diario</button>
       <h3 class="mobile-more-label">Analizar</h3>
       <button type="button" data-mobile-more-tab="estadisticas">Estadísticas</button>
       <button type="button" data-mobile-more-tab="correlaciones">Correlaciones</button>
@@ -5999,7 +6016,7 @@ svg.chart .end.down, .chart .end.down { fill: var(--negative) !important; }
         <section class="cab-fase" data-cab-fase="prep" id="cabFasePrep" aria-labelledby="cabFasePrepT">
           <h3 class="cab-fase-t" id="cabFasePrepT">Preparación</h3>
           <div class="cab-session-account"><label class="lab" for="cabAcct">Cuenta de trabajo</label><select id="cabAcct"><option value="">todas las cuentas</option></select></div>
-          <p class="hint cab-fase-hint">Checklist, ventana y reglas: panel Pre-sesión. Confirma el plan en la barra de arriba.</p>
+          <p class="hint cab-fase-hint">La lista y la ventana están en Pre-sesión, justo debajo. El plan se confirma en la barra de arriba.</p>
         </section>
         <section class="cab-fase" data-cab-fase="ops" id="cabFaseOps" aria-labelledby="cabFaseOpsT">
           <h3 class="cab-fase-t" id="cabFaseOpsT">Registro</h3>
@@ -6111,7 +6128,7 @@ svg.chart .end.down, .chart .end.down { fill: var(--negative) !important; }
 </div>
 </details>
 <div class="cab-canvas-editor">
-<button type="button" class="btn" id="cabCanvasEdit">Editar posición y tamaño</button>
+<button type="button" class="btn ghost" id="cabCanvasEdit">Editar posición y tamaño</button>
 <div id="cabCanvasTools" hidden>
 <div class="cab-layout-tools">
 <label>Panel <select id="cabCanvasPanel"></select></label>

@@ -4142,7 +4142,8 @@
     edCfg = cfg;
     $("edSave").disabled = false;
     $("edTitle").textContent = cfg.title;
-    $("edFields").innerHTML = cfg.fields.map(f => {
+    let plegado = false;
+    const cuerpo = cfg.fields.map(f => {
       const v = cfg.values[f.key];
       const w = f.w ? " w" + f.w : "";
       if (f.type === "nota") return `<p class="ednota${w}">${esc(f.label)}</p>`;
@@ -4152,7 +4153,14 @@
          La sección no añade datos: ordena los que ya había y dice en una línea
          qué se contesta en ella. */
       if (f.type === "riesgo") return `<div class="edrisk" id="edRiesgo" hidden></div>`;
-      if (f.type === "seccion") return `<div class="edsec"><span class="edsec-n">${esc(f.n || "")}</span><h3>${esc(f.label)}</h3>${f.help ? `<span class="edsec-h">${esc(f.help)}</span>` : ""}</div>`;
+      if (f.type === "seccion") {
+        const cabeza = `<div class="edsec"><span class="edsec-n">${esc(f.n || "")}</span><h3>${esc(f.label)}</h3>${f.help ? `<span class="edsec-h">${esc(f.help)}</span>` : ""}</div>`;
+        if (f.fold && !plegado) {
+          plegado = true;
+          return `<details class="ed-more"${f.foldOpen ? " open" : ""}><summary>${esc(f.fold)}</summary>${cabeza}`;
+        }
+        return cabeza;
+      }
       if (f.type === "checkbox") return `<div class="fld chk${w}"><input type="checkbox" id="ef_${f.key}" ${v ? "checked" : ""}><label for="ef_${f.key}">${esc(f.label)}</label></div>`;
       let ctl;
       if (f.type === "select") ctl = `<select id="ef_${f.key}">${f.options.map(o => `<option value="${esc(o[0])}" ${String(v ?? "") === String(o[0]) ? "selected" : ""}>${esc(o[1])}</option>`).join("")}</select>`;
@@ -4166,6 +4174,7 @@
       else ctl = `<input type="${f.type || "text"}" id="ef_${f.key}" value="${esc(v ?? "")}" placeholder="${esc(f.ph || "")}" ${f.step ? `step="${f.step}"` : ""} ${f.type === "number" ? `inputmode="${f.inputmode || (Number(f.step) === 1 ? "numeric" : "decimal")}"` : ""}>`;
       return `<div class="fld${w}"><label class="lab" for="ef_${f.key}">${esc(f.label)}</label>${ctl}${f.help ? `<div class="help">${esc(f.help)}</div>` : ""}</div>`;
     }).join("");
+    $("edFields").innerHTML = cuerpo + (plegado ? "</details>" : "");
     clearEditorValidation();
     $("edDelete").hidden = !cfg.onDelete;
     const za = $("edAvisos"); if (za) { za.hidden = true; za.innerHTML = ""; }
@@ -4612,7 +4621,7 @@
     else if (done === n) { cls += " ready"; txt = inWindow ? "Lista completa y ventana abierta. Permiso para operar con las reglas duras." : cerrado ? "Lista completa. Mercado cerrado: hoy no hay sesión." : diaOff ? `Lista completa. Hoy no es día operativo${prox ? `: tu ventana vuelve el ${prox}` : " y no tienes ningún día marcado"}.` : toOpen > 0 ? `Lista completa. Faltan ${hhmm(toOpen)} para la apertura.` : "Lista completa. Fuera de la ventana operativa: sin entradas nuevas."; }
     else if (inWindow) { cls += " blocked"; txt = gateMissing.length ? `Ventana abierta y falta un paso que bloquea: ${gateMissing[0].t}. Hoy no se entra.` : `Ventana abierta con la lista a medias: faltan ${missing.length} ${missing.length === 1 ? "paso" : "pasos"}. Termínala o no se entra.`; }
     else if (gateMissing.length && done >= n - 2) { cls += " blocked"; txt = `Falta: ${gateMissing[0].t}. Sin ese check no hay sesión.`; }
-    else if (cerrado || diaOff) txt = `${cerrado ? "Mercado cerrado" : "Hoy no es día operativo"}. Faltan ${missing.length} ${missing.length === 1 ? "paso" : "pasos"} para tener la lista lista ${prox ? `para el ${prox}` : "para cuando marques un día"}.`;
+    else if (cerrado || diaOff) txt = `${cerrado ? "Mercado cerrado" : "Hoy no es día operativo"}. Faltan ${missing.length} ${missing.length === 1 ? "paso" : "pasos"} para completar la lista ${prox ? `antes del ${prox}` : "antes del próximo día operativo"}.`;
     else if (toOpen > 0 && toOpen <= 180) { cls += toOpen <= 30 && missing.length > 2 ? " blocked" : ""; txt = `Faltan ${missing.length} ${missing.length === 1 ? "paso" : "pasos"} y ${hhmm(toOpen)} para la apertura. Siguiente: ${next}`; }
     else txt = `Faltan ${missing.length} ${missing.length === 1 ? "paso" : "pasos"}. Siguiente: ${next}`;
     if (go.className !== cls) go.className = cls;
@@ -5842,6 +5851,11 @@
     const ev = FUT.evaluateRules(id, state.today);
     const r = ev.risk || {};
     const rotas = (ev.violations || []).length, avisos = (ev.warnings || []).length;
+    /* LISTA y «datos incompletos» no pueden convivir. Si la preparación aún
+       no tiene pérdida máxima, checklist o pre-sesión, el estado del día no
+       es que las reglas estén en verde: es que todavía no hay reglas que vigilar. */
+    const faltPrep = (typeof sesionFaltantes === "function" && CS && sesionHoy().estado === "preparacion") ? sesionFaltantes() : [];
+    const prepAbierta = ev.status === "READY" && faltPrep.length > 0;
     const cel = (k, v, cls, sub) => `<div><span class="k">${esc(k)}</span><div class="v ${cls || ""}">${v}</div><div class="s">${sub}</div></div>`;
     el.innerHTML =
       cel("P&L del día", dia.closed ? (dia.pnl >= 0 ? "+" : "") + money(dia.pnl) : "—",
@@ -5849,11 +5863,11 @@
           dia.closed ? `${plu(dia.closed, "cerrada", "cerradas")}${dia.n > dia.closed ? ` · ${dia.n - dia.closed} abierta${dia.n - dia.closed === 1 ? "" : "s"}` : ""}` : "sin operaciones") +
       cel("Operaciones", String(dia.n || 0), dia.n ? "" : "dim",
           dia.closed ? `<span class="pos">${dia.wins}</span> / <span class="neg">${dia.losses}</span>${dia.be ? ` / ${dia.be} BE` : ""}` : "ninguna todavía") +
-      cel("Estado", `${ST_ICON[ev.status]} ${ST_LABEL[ev.status]}`,
-          ev.status === "READY" ? "good" : ev.status === "WARNING" || ev.status === "RESTRICTED" ? "warn" : "bad",
-          rotas ? plu(rotas, "regla rota", "reglas rotas") : avisos ? plu(avisos, "aviso", "avisos") : "sin reglas rotas") +
+      cel("Estado", prepAbierta ? "▲ INCOMPLETA" : `${ST_ICON[ev.status]} ${ST_LABEL[ev.status]}`,
+          prepAbierta ? "warn" : ev.status === "READY" ? "good" : ev.status === "WARNING" || ev.status === "RESTRICTED" ? "warn" : "bad",
+          prepAbierta ? esc(faltPrep[0]) : rotas ? plu(rotas, "regla rota", "reglas rotas") : avisos ? plu(avisos, "aviso", "avisos") : "sin reglas rotas") +
       cel("Riesgo restante", r.ok ? money(r.remaining) : "—", r.ok ? r.cls : "dim",
-          r.ok ? `de ${money(r.max)}` : "sin regla de pérdida máxima");
+          r.ok ? `de ${money(r.max)}` : "falta la pérdida máxima del día");
   }
 
   function renderJournalDay() {
@@ -10384,7 +10398,9 @@
     if (k.streakHit) razones.push({ t: `${plu(k.streak, "pérdida seguida", "pérdidas seguidas")}`, d: `El límite son ${k.streakMax}. La regla dice cerrar el día.` });
     const n = state.settings.checks.length, marks = curChecks();
     const hechos = state.settings.checks.filter(c => marks[c.id]).length;
-    if (n && hechos < n) razones.push({ t: `Pre-sesión de ${sesShort(sesSel())} incompleta`, d: `${hechos} de ${n} pasos marcados.` });
+    /* Con el mercado cerrado la pre-sesión que se muestra es la SIGUIENTE
+       (Asia, el domingo). No es un protocolo roto de una operación de hoy. */
+    if (n && hechos < n && !marketClosed(etNow())) razones.push({ t: `Pre-sesión de ${sesShort(sesSel())} incompleta`, d: `${hechos} de ${n} pasos marcados.` });
     return { blocked: razones.length > 0, razones };
   }
   function gateHtml(g) {
@@ -13233,7 +13249,7 @@
     { key: "firm", label: "Firma", w: 2, ph: "Nombre de tu firma" },
     { key: "name", label: "Nombre de la cuenta", w: 2, ph: "Evaluación 50K" },
     { key: "kind", label: "Tipo", w: 2, ph: "Evaluación / Fondeada" },
-    { type: "seccion", n: "02", label: "Cuánto aguanta", help: "tamaño, drawdown y consistencia" },
+    { type: "seccion", n: "02", label: "Cuánto aguanta", help: "tamaño, drawdown y consistencia", fold: "Más detalles" },
     { key: "size", label: "Tamaño de la cuenta ($)", type: "number", step: "1000" },
     { key: "dd", label: "Drawdown máximo ($)", type: "number", step: "100" },
     { key: "ddKind", label: "Tipo de drawdown", type: "select", options: [], help: "bloqueado: sigue al pico y se congela · puro: sigue siempre · estático: fijo" },
@@ -13245,21 +13261,6 @@
     { key: "status", label: "Estado de la cuenta", type: "select", options: ESTADOS.map(x => [x[0], x[1]]) },
     { key: "total", label: "Ganancia previa ($)", type: "number", step: "10", w: 3, help: "lo que ya llevaba la cuenta antes de empezar a registrar aquí · en rojo se escribe con signo: -450" },
     { key: "best", label: "Mejor día previo ($)", type: "number", step: "10", w: 3, help: "el día verde más grande antes de registrar aquí · 0 si nunca hubo uno" },
-    /* ─── SI LA QUEMASTE ───
-       Dos campos, y los dos para una sola cuenta ya muerta. Van al final porque
-       en una cuenta viva no se tocan, y sólo hay dos porque es lo único que la
-       app no puede derivar: la fecha es un hecho que no está en ningún sitio
-       —una cuenta puede quemarse un día sin operaciones registradas— y la
-       lección es tu versión de los hechos.
-       NO HAY «¿por qué se quemó?» con opciones. El por qué sale de las
-       operaciones, en la pestaña de Cuentas, y preguntarlo aquí sería dejarte
-       elegir tu propio veredicto después de la condena. Ver docs/ERRORES.md. */
-    { type: "seccion", n: "04", label: "Si la quemaste", help: "sólo esto se pregunta: el resto se deriva de tus operaciones" },
-    { key: "burnedOn", label: "Día en que se quemó", type: "date", w: 3,
-      help: "vacío = no apuntado · la autopsia funciona igual, pero sin él no se puede medir cuánto duró" },
-    { key: "lesson", label: "Qué aprendiste", type: "text", w: 6,
-      ph: "subí tamaño para recuperar el día anterior",
-      help: "tu versión · se pinta al lado de lo que dicen tus operaciones, y no entra en ningún cálculo" },
     /* ─── EL CONTRATO DE ESTA FIRMA ───
        Vacío significa «heredo el protocolo», no «cero». Por eso ninguno lleva
        valor por defecto: un 0 puesto por la app diría «no puedes perder nada»,
@@ -13285,6 +13286,16 @@
     { key: "r_version", label: "Versión del contrato", w: 3, ph: "v2 · sept 2026" },
     { key: "r_notes", label: "Notas del contrato", type: "textarea", w: 6,
       help: "lo que no cabe en un número: noticias, fin de semana, escalado" },
+    /* ─── SI LA QUEMASTE ───
+       Dos campos, y los dos para una sola cuenta ya muerta. Van al final porque
+       en una cuenta viva no se tocan. El número sigue al orden en que se leen:
+       01 cuenta, 02 tamaño, 03 contrato, 04 quemada. */
+    { type: "seccion", n: "04", label: "Si la quemaste", help: "sólo esto se pregunta: el resto se deriva de tus operaciones" },
+    { key: "burnedOn", label: "Día en que se quemó", type: "date", w: 3,
+      help: "vacío = no apuntado · la autopsia funciona igual, pero sin él no se puede medir cuánto duró" },
+    { key: "lesson", label: "Qué aprendiste", type: "text", w: 6,
+      ph: "subí tamaño para recuperar el día anterior",
+      help: "tu versión · se pinta al lado de lo que dicen tus operaciones, y no entra en ningún cálculo" },
   ];
   /* El contrato viaja aplanado por el editor (r_maxLoss) y plegado en el modelo
      (a.rules.maxLoss). Estas dos funciones son la única frontera entre ambos. */
@@ -13401,7 +13412,10 @@
   }
   function openAccountEditor(a) {
     const isNew = !a;
-    const fields = ACCT_FIELDS.map(f => f.key === "ddKind" ? Object.assign({}, f, { options: DD_KINDS }) : f);
+    const fields = ACCT_FIELDS.map(f => {
+      const g = f.key === "ddKind" ? Object.assign({}, f, { options: DD_KINDS }) : f;
+      return g.fold ? Object.assign({}, g, { foldOpen: !isNew }) : g;
+    });
     /* Modo «nueva versión»: Guardar llama a addRuleset en vez de mutar la que
        rige. Vive en un objeto para que el panel lo lea y escriba sin cerrar
        sobre una copia de booleano. */
@@ -15745,7 +15759,7 @@
   /* =============================== INTERÉS COMPUESTO =============================== */
   const cc = { mode: "classic", view: "classic" };
   const CALC_HINTS = {
-    classic: "Cuánto crece el dinero que aportas y no tocas.",
+    classic: "Crecimiento de lo que aportas y dejas quieto.",
     trading: "Qué queda si retiras parte de la ganancia cada mes. Un escenario, no un plan.",
     risk: "Cuánto puedes arriesgar hoy sin quemar la cuenta, con tus números reales.",
   };
@@ -22135,7 +22149,7 @@
     const close = document.getElementById("mobileMoreClose");
     if (!nav || !trigger || !overlay || !close) return;
     /* Primarios en el dock: cabina, futuros, edge, diario. El resto es «Más». */
-    const secondary = new Set(["cuentas", "historial", "playbook", "ideas", "calc", "ajustes", "estadisticas", "correlaciones", "insights", "calendario", "invest", "estudio"]);
+    const secondary = new Set(["cuentas", "historial", "playbook", "ideas", "calc", "ajustes", "estadisticas", "correlaciones", "insights", "diario", "invest", "estudio"]);
     let previousOverflow = "";
     const sheet = overlay.querySelector(".mobile-more-sheet");
     const menuItems = [...overlay.querySelectorAll("[data-mobile-more-tab]")];

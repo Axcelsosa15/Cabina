@@ -21,10 +21,23 @@ repositorio no arrastre un segundo host ni un segundo esquema que nadie usa.
   El eje de analítica no repite la misma etiqueta cuando el recorrido es
   corto sobre un saldo grande.
 - El aviso de demo cabe en una fila en el teléfono y conserva el texto.
+- Inicio no dice LISTA en verde si faltan la pérdida máxima, el checklist
+  o la pre-sesión. Con el mercado cerrado no salta «Pre-sesión de Asia
+  incompleta». El alta de cuenta se numera 01–04 en el orden en que se lee,
+  y lo que no es el nombre queda detrás de «Más detalles».
+- En el teléfono el cuarto destino del dock es Calendario. Diario sigue
+  en Más. El botón primario de registrar es el mismo verde en la barra y
+  en las páginas. Los iconos de esta misma página pueden cargarse: `img-src`
+  incluye `'self'`.
 - Fuera: `netlify.toml`, el esquema Drizzle y las migraciones de Netlify
   Database. No tenían RLS y no los lee la aplicación. El esquema vigente
   sigue en `supabase/migrations`.
 - Esta página.
+
+**Queda para la etapa 2, a propósito.** Juntar las 16 rutas en unas ocho
+cambia identificadores que las pruebas tratan como contrato. La tabla de
+operaciones en tarjetas, quitar el calendario de Inicio y rehacer Ajustes
+con el mismo casco que el resto también. No se hacen a medias en esta etapa.
 
 **Hecho cuando.**
 
