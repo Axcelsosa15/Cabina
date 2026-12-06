@@ -5663,19 +5663,25 @@ svg.chart .end.down, .chart .end.down { fill: var(--negative) !important; }
 }
 .tab th { font-size: 12.5px; }
 .hint, .help, .edsec-h { font-size: 13px; line-height: 1.45; }
+/* Chromium envuelve el cuerpo de <details> en ::details-content. Una rejilla
+   de seis en el propio <details> deja ese cajón en la primera columna: el
+   tamaño mide la mitad que la firma aunque grid-column diga span 2. */
 details.ed-more {
   grid-column: 1 / -1;
+  min-width: 0;
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 16px 18px;
+  grid-template-columns: subgrid;
   border-top: 1px solid var(--line);
   margin-top: 8px;
-  padding-top: 8px;
 }
-details.ed-more > summary { grid-column: 1 / -1; cursor: pointer; min-height: 44px; padding: 12px 2px; font-weight: 600; }
-@media (max-width: 640px) {
-  details.ed-more { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+details.ed-more > summary,
+details.ed-more::details-content { grid-column: 1 / -1; }
+details.ed-more::details-content {
+  display: grid;
+  grid-template-columns: subgrid;
+  min-width: 0;
 }
+details.ed-more > summary { cursor: pointer; min-height: 44px; padding: 12px 2px; font-weight: 600; }
 .settings-heading h1 { font-size: clamp(22px, 2.2vw, 28px); }
 @media (max-width: 700px) {
   .topbar .brand { margin-bottom: 2px; }

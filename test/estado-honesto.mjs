@@ -36,17 +36,28 @@ try {
   ok(await page.locator('#ef_name').isVisible() && !(await page.locator('details.ed-more').evaluate(d => d.open)),
     'una cuenta nueva enseña el nombre y deja el resto en Más detalles');
   await page.locator('details.ed-more > summary').click();
-  const rejilla = await page.locator('details.ed-more').evaluate(el => {
-    const cs = getComputedStyle(el);
-    const campo = el.querySelector('#ef_size');
+  await page.locator('#ef_size').waitFor({ state: 'visible' });
+  /* El estilo computado miente: grid-column puede ser «span 2» y el campo
+     seguir midiendo una sola columna, porque el cuerpo vive en
+     ::details-content. Se compara el ancho real con el de la firma. */
+  const columna = () => page.evaluate(() => {
+    const ancho = el => Math.round(el.getBoundingClientRect().width);
     return {
-      display: cs.display,
-      columnas: cs.gridTemplateColumns.split(' ').length,
-      span: campo ? getComputedStyle(campo.closest('.fld')).gridColumnStart : '',
+      firm: ancho(document.getElementById('ef_firm').closest('.fld')),
+      size: ancho(document.getElementById('ef_size').closest('.fld')),
+      box: ancho(document.getElementById('edFields')),
     };
   });
-  ok(rejilla.display === 'grid' && rejilla.columnas === 6 && rejilla.span === 'span 2',
-    'Más detalles abierto conserva la rejilla de seis columnas', JSON.stringify(rejilla));
+  const desk = await columna();
+  ok(desk.firm > 80 && Math.abs(desk.size - desk.firm) <= 2,
+    '1280px · Más detalles usa la misma columna que la firma', JSON.stringify(desk));
+  await page.setViewportSize({ width: 390, height: 844 });
+  const movil = await columna();
+  ok(movil.firm > 80 && Math.abs(movil.size - movil.firm) <= 2 && movil.size >= movil.box - 48,
+    '390px · Más detalles no estrecha ni desborda los campos', JSON.stringify(movil));
+  ok(!(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)),
+    '390px · el alta abierta no desplaza el documento');
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.locator('#edCancel').click();
 
   await page.locator('[data-ses-act="iniciar"]').click();
