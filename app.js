@@ -3014,9 +3014,34 @@
       if (!jr.length) openJournal({ date: dia });
     }
   }
-  function showTab(name) {
+  const SECCIONES = {
+  futuros: [["futuros", "Operaciones"], ["historial", "Historial"], ["diario", "Diario"]],
+  edge: [["edge", "Analítica"], ["estadisticas", "Estadísticas"], ["correlaciones", "Correlaciones"], ["insights", "Insights"]],
+  estudio: [["estudio", "Estudio"], ["playbook", "Estrategias"], ["ideas", "Oportunidades"], ["calc", "Calculadora"]],
+};
+function padreDe(name) {
+  for (const p of Object.keys(SECCIONES)) if (SECCIONES[p].some(h => h[0] === name)) return p;
+  return name;
+}
+function pintaSeccion(name) {
+  const nav = $("sectionNav"); if (!nav) return;
+  const p = padreDe(name);
+  const hs = SECCIONES[p];
+  if (!hs) { nav.hidden = true; nav.innerHTML = ""; return; }
+  nav.hidden = false;
+  nav.innerHTML = hs.map(([id, lab]) => `<button type="button" class="section-tab${id === name ? " on" : ""}" data-section-tab="${id}" aria-pressed="${id === name}">${lab}</button>`).join("");
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest && e.target.closest("[data-section-tab]");
+  if (!b || !b.closest("#sectionNav")) return;
+  const target = document.querySelector('#tabnav .tabbtn[data-tab="' + b.dataset.sectionTab + '"]');
+  if (target) target.click();
+});
+function showTab(name) {
     const parsed = parseHash();
     if (!name) name = parsed.name;
+    const parte = new URLSearchParams(parsed.search || "").get("parte");
+    if (parte && SECCIONES[name] && SECCIONES[name].some(h => h[0] === parte)) name = parte;
     /* Defensa: un caller antiguo pasaba el hash entero (`futuros?ids=…`) y
        fallaba el lookup → caía a Inicio y tiraba los parámetros. */
     if (name && name.includes("?")) name = name.split("?")[0];
@@ -3026,11 +3051,13 @@
     switchingTabScroll = true;
     state.tab = name;
     document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.tab === name));
+    const padre = padreDe(name);
     document.querySelectorAll("#tabnav .tabbtn").forEach(b => {
-      const active = b.dataset.tab === name;
+      const active = b.dataset.tab === padre;
       b.classList.toggle("active", active);
       if (active) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
     });
+    pintaSeccion(name);
     aLaVista(document.querySelector("#tabnav .tabbtn.active"));
     $("editToggle").hidden = name !== "cabina";
     if (name !== "cabina" && state.editing) setEditing(false);
@@ -4622,7 +4649,7 @@
     else if (done === n) { cls += " ready"; txt = inWindow ? "Lista completa y ventana abierta. Permiso para operar con las reglas duras." : cerrado ? "Lista completa. Mercado cerrado: hoy no hay sesión." : diaOff ? `Lista completa. Hoy no es día operativo${prox ? `: tu ventana vuelve el ${prox}` : " y no tienes ningún día marcado"}.` : toOpen > 0 ? `Lista completa. Faltan ${hhmm(toOpen)} para la apertura.` : "Lista completa. Fuera de la ventana operativa: sin entradas nuevas."; }
     else if (inWindow) { cls += " blocked"; txt = gateMissing.length ? `Ventana abierta y falta un paso que bloquea: ${gateMissing[0].t}. Hoy no se entra.` : `Ventana abierta con la lista a medias: faltan ${missing.length} ${missing.length === 1 ? "paso" : "pasos"}. Termínala o no se entra.`; }
     else if (gateMissing.length && done >= n - 2) { cls += " blocked"; txt = `Falta: ${gateMissing[0].t}. Sin ese check no hay sesión.`; }
-    else if (cerrado || diaOff) txt = `${cerrado ? "Mercado cerrado" : "Hoy no es día operativo"}. Faltan ${missing.length} ${missing.length === 1 ? "paso" : "pasos"} para completar la lista ${prox ? `antes del ${prox}` : "antes del próximo día operativo"}.`;
+    else if (cerrado || diaOff) txt = `${cerrado ? "Mercado cerrado" : "Hoy no es día operativo"}. Faltan ${missing.length} ${missing.length === 1 ? "paso" : "pasos"} para completar la lista${prox ? `: la ventana vuelve el ${prox}` : ""}.`;
     else if (toOpen > 0 && toOpen <= 180) { cls += toOpen <= 30 && missing.length > 2 ? " blocked" : ""; txt = `Faltan ${missing.length} ${missing.length === 1 ? "paso" : "pasos"} y ${hhmm(toOpen)} para la apertura. Siguiente: ${next}`; }
     else txt = `Faltan ${missing.length} ${missing.length === 1 ? "paso" : "pasos"}. Siguiente: ${next}`;
     if (go.className !== cls) go.className = cls;
@@ -5856,7 +5883,11 @@
        no tiene pérdida máxima, checklist o pre-sesión, el estado del día no
        es que las reglas estén en verde: es que todavía no hay reglas que vigilar. */
     const faltPrep = (typeof sesionFaltantes === "function" && CS && sesionHoy().estado === "preparacion") ? sesionFaltantes() : [];
-    const prepAbierta = ev.status === "READY" && faltPrep.length > 0;
+    /* Sin pérdida máxima no hay vigilancia: LISTA en verde al lado de
+       «falta la pérdida máxima» es el mismo estado dicho dos veces al revés.
+       Vale en preparación y también después de iniciar. */
+    const sinTope = !r.ok;
+    const prepAbierta = ev.status === "READY" && (faltPrep.length > 0 || sinTope);
     const cel = (k, v, cls, sub) => `<div><span class="k">${esc(k)}</span><div class="v ${cls || ""}">${v}</div><div class="s">${sub}</div></div>`;
     el.innerHTML =
       cel("P&L del día", dia.closed ? (dia.pnl >= 0 ? "+" : "") + money(dia.pnl) : "—",
@@ -5866,7 +5897,7 @@
           dia.closed ? `<span class="pos">${dia.wins}</span> / <span class="neg">${dia.losses}</span>${dia.be ? ` / ${dia.be} BE` : ""}` : "ninguna todavía") +
       cel("Estado", prepAbierta ? "▲ INCOMPLETA" : `${ST_ICON[ev.status]} ${ST_LABEL[ev.status]}`,
           prepAbierta ? "warn" : ev.status === "READY" ? "good" : ev.status === "WARNING" || ev.status === "RESTRICTED" ? "warn" : "bad",
-          prepAbierta ? esc(faltPrep[0]) : rotas ? plu(rotas, "regla rota", "reglas rotas") : avisos ? plu(avisos, "aviso", "avisos") : "sin reglas rotas") +
+          prepAbierta ? esc(faltPrep[0] || "falta la pérdida máxima del día") : rotas ? plu(rotas, "regla rota", "reglas rotas") : avisos ? plu(avisos, "aviso", "avisos") : "sin reglas rotas") +
       cel("Riesgo restante", r.ok ? money(r.remaining) : "—", r.ok ? r.cls : "dim",
           r.ok ? `de ${money(r.max)}` : "falta la pérdida máxima del día");
   }
@@ -12528,12 +12559,16 @@
       return `<th${cls}><button type="button" class="sortth${on ? " on" : ""}" data-sort="${key}"`
         + ` title="Ordenar por ${lb}" aria-label="Ordenar por ${lb}">${lb}${flecha}</button></th>`;
     }).join("");
-    wrap.innerHTML = `<table class="t"><thead><tr>${th}<th></th></tr></thead><tbody>${list.map(t => {
+    wrap.innerHTML = `<table class="t jr-cards"><thead><tr>${th}<th></th></tr></thead><tbody>${list.map(t => {
       const proto = [t.cStruct, t.cPull, t.cWindow, t.cSize].filter(Boolean).length;
       return `<tr data-id="${t.id}"><td><span class="dim">${dowOf(t.date)}</span> ${(t.date || "").slice(5)}</td><td>${esc(t.time ? h12(t.time) : "—")}</td><td>${sesTag(t)}</td><td class="ui">${esc(acctLabel(t.accountId)) || '<span class="dim">—</span>'}</td><td>${esc(t.instrument)}</td><td class="ui">${esc(pbName(t.setupId)) || '<span class="dim">—</span>'}</td><td class="${t.direction === "short" ? "neg" : "pos"}">${t.direction === "short" ? "S" : "L"}</td><td class="r">${t.qty ?? "—"}</td><td class="r">${t.entry ?? "—"}</td><td class="r">${t.stop ?? "—"}</td><td class="r">${t.exit ?? `<button type="button" class="hitstop" data-act="hitstop" title="Marcar que tocó el stop"${t.stop == null ? " disabled" : ""}>abierta${t.stop != null ? " · tocó el stop" : ""}</button>`}</td><td class="r dim">${t.rPlanned == null ? "—" : t.rPlanned.toFixed(1)}</td><td class="r ${t.rReal > 0 ? "pos" : t.rReal < 0 ? "neg" : ""}">${t.rReal == null ? "—" : (t.rReal >= 0 ? "+" : "") + t.rReal.toFixed(2)}</td><td class="r ${t.pnlEff > 0 ? "pos" : t.pnlEff < 0 ? "neg" : ""}">${t.pnlEff == null ? (t.multUnknown ? `<span class="chip warn" title="No hay valor de punto para ${esc(String(t.instrument || ""))}. Escribe el resultado a mano en «Resultado $» o usa un instrumento conocido.">falta $/punto</span>` : "—") : money(t.pnlEff)}</td><td>${esc(t.quality || "")}</td><td class="${proto === 4 ? "pos" : proto <= 2 ? "neg" : ""}">${proto}/4</td><td>${thumbCell(t)}</td><td class="notes">${esc(t.tags || "")}</td><td class="notes">${esc(t.lesson || "")}</td><td class="execs">${Array.isArray(t.executionLedger) && t.executionLedger.length ? `<details><summary>${plu(t.executionLedger.length, "fill", "fills")}</summary><div style="min-width:230px;max-width:330px;max-height:220px;overflow:auto;padding:7px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2)"><ol style="margin:0;padding-left:20px">${t.executionLedger.map(x => `<li style="margin:5px 0"><strong>${x.role === "entry" ? "Entrada" : "Salida"}</strong> · ${esc(x.date || t.date || "")} ${esc(x.time || "")}<br><span class="mono">${esc(String(x.qty ?? "—"))} × ${esc(String(x.price ?? "—"))}</span> · ${x.side === "buy" ? "buy" : x.side === "sell" ? "sell" : esc(String(x.side || "—"))}<br><span class="dim">Comisión ${money(Number(x.fees) || 0)} · ID ${esc(String(x.executionId || x.fingerprint || "sin ID").slice(0, 48))}</span></li>`).join("")}</ol></div></details>` : '<span class="dim">—</span>'}</td><td class="act"><button type="button" class="icon" data-act="edit" title="Editar">✎</button><button type="button" class="btn ghost sm" data-act="jr" title="Diario de esa sesión">Diario</button><button type="button" class="btn ghost sm" data-act="est" title="Revisar el día en Estudio">Estudio</button></td></tr>`;
     }).join("")}</tbody></table>${total > visibles.length
       ? `<div style="padding:12px 0;text-align:center"><button type="button" class="btn ghost" id="jrMas">Mostrar ${Math.min(JR_TRAMO, total - visibles.length)} más · quedan ${total - visibles.length}</button></div>`
       : ""}`;
+    const etiquetas = ["Fecha", "Hora", "Sesión", "Cuenta", "Instr.", "Setup", "Dir", "Ctos", "Entrada", "Stop", "Salida", "R plan", "R", "P&L", "Cal.", "Prot.", "Img", "Etiquetas", "Lección", "Ejecuciones"];
+    wrap.querySelectorAll("tbody tr").forEach(tr => {
+      [...tr.children].forEach((td, i) => { if (etiquetas[i]) td.dataset.label = etiquetas[i]; });
+    });
   }
   /* Una operación con stop pero sin salida sigue ABIERTA: el stop es un plan, no
      un hecho. Cuando de verdad lo toca, esto rellena la salida con el stop y el
@@ -22151,7 +22186,7 @@
     const close = document.getElementById("mobileMoreClose");
     if (!nav || !trigger || !overlay || !close) return;
     /* Primarios en el dock: cabina, futuros, edge, diario. El resto es «Más». */
-    const secondary = new Set(["cuentas", "historial", "playbook", "ideas", "calc", "ajustes", "estadisticas", "correlaciones", "insights", "diario", "invest", "estudio"]);
+    const secondary = new Set(["cuentas", "invest", "estudio", "ajustes"]);
     let previousOverflow = "";
     const sheet = overlay.querySelector(".mobile-more-sheet");
     const menuItems = [...overlay.querySelectorAll("[data-mobile-more-tab]")];
