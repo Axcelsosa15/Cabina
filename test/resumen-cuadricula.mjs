@@ -39,6 +39,15 @@ try {
   const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('cabina-view-prefs:v1')).pages.cabina.canvas.desktop);
   assert.equal(saved.find(i=>i.id==='panelRules').w,6);
   await page.reload(); await arrancada(page,null);
+  const gapBefore = id => page.locator('#' + id).evaluate(target => {
+    const top = target.getBoundingClientRect().top;
+    const earlier = [...document.querySelectorAll('.cab-canvas > .panel')]
+      .filter(panel => panel.getClientRects().length)
+      .map(panel => panel.getBoundingClientRect())
+      .filter(panel => panel.top < top);
+    return top - Math.max(...earlier.map(panel => panel.bottom));
+  });
+  assert.ok(await gapBefore('panelRules') <= 52, 'las filas vacías no separan los paneles en Inicio');
   const rulesReadingHeight = (await rect('panelRules')).height;
   assert.ok(rulesReadingHeight >= r.height, 'el alto elegido se respeta como mínimo al leer');
   const checkPanelContent = async selector => {
@@ -103,6 +112,17 @@ try {
   await page.mouse.up();
   assert.equal(await page.locator('#panelRules').evaluate(el=>Number(el.style.gridRowStart)),beforeMove+2);
   await page.locator('#cabCanvasCancel').click();
+  await edit();
+  await page.locator('#cabCanvasPanel').selectOption('panelRules');
+  await page.locator('#cabCanvasVisible').uncheck();
+  await page.locator('#cabCanvasSave').click();
+  assert.ok(await gapBefore('cabCanvasEdit') <= 52, 'un panel oculto al final no deja un hueco antes de Editar');
+  await edit();
+  await page.locator('#cabCanvasPanel').selectOption('panelRules');
+  assert.equal(await page.locator('#cabCanvas-y').inputValue(), '150', 'el editor conserva la fila guardada');
+  await page.locator('#cabCanvasVisible').check();
+  await page.locator('#cabCanvasSave').click();
+
   await page.locator('#qtSym').fill('MNQ');
   await page.locator('#qtGo').click();
   await page.locator('#ov.open').waitFor();
@@ -117,6 +137,7 @@ try {
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
   const profiles=await page.evaluate(()=>JSON.parse(localStorage.getItem('cabina-view-prefs:v1')).pages.cabina.canvas);
   assert.equal(profiles.mobile.find(i=>i.id==='panelRules').w,4);
+  assert.ok(await gapBefore('panelRules') <= 52, 'las filas vacías tampoco abren huecos en móvil');
   assert.deepEqual(profiles.desktop,saved);
   await page.setViewportSize({width:1500,height:950});
   assert.equal((await rect('panelRules')).height,rulesReadingHeight);

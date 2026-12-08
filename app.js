@@ -3579,16 +3579,17 @@
     items.filter(item => item.hidden).forEach(item => { item.y = Math.max(item.y, fondo); coloca(item); });
     return items;
   }
-  function paintCanvas(items) {
+  function paintCanvas(items, ocultos) {
     cabCanvas.classList.add("cab-canvas");
     cabCanvas.classList.toggle("cab-canvas-editing", !!cabCanvasDraft);
     cabCanvas.style.setProperty("--canvas-columns", canvasCols());
-    // Las filas ocupadas se adaptan al contenido. Los huecos colocados a mano
-    // conservan el paso de 52 px que se usa para mover los paneles en el editor.
     if (cabCanvasDraft) cabCanvas.style.removeProperty("grid-template-rows");
     else {
-      const rows = Array(Math.max(...items.map(item => item.y + item.h))).fill("52px");
-      for (const item of items) rows.fill("auto", item.y, item.y + item.h);
+      // En Inicio sólo ocupan altura las filas de los paneles visibles.
+      const visibles = items.filter(item => !ocultos.has(item.id));
+      const fondo = visibles.reduce((max, item) => Math.max(max, item.y + item.h), 0);
+      const rows = Array(fondo).fill("0px");
+      for (const item of visibles) rows.fill("auto", item.y, item.y + item.h);
       cabCanvas.style.gridTemplateRows = rows.join(" ");
     }
     items.slice().sort((a,b) => a.y - b.y || a.x - b.x).forEach((item, index) => {
@@ -3628,7 +3629,7 @@
     const items = cabCanvasDraft || normalizeCanvas(saved);
     const valid = validCanvas(items);
     if (cabLayoutEditor) cabLayoutEditor.hidden = valid;
-    if (valid) { paintCanvas(items); return true; }
+    if (valid) { paintCanvas(items, panelOcultos(prefs)); return true; }
     if (cabCanvasApplied) clearCanvas();
     return false;
   }
