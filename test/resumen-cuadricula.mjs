@@ -39,22 +39,30 @@ try {
   const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('cabina-view-prefs:v1')).pages.cabina.canvas.desktop);
   assert.equal(saved.find(i=>i.id==='panelRules').w,6);
   await page.reload(); await arrancada(page,null);
-  assert.equal((await rect('panelRules')).height,r.height);
-  const checkPanelScroll = async selector => {
+  const rulesReadingHeight = (await rect('panelRules')).height;
+  assert.ok(rulesReadingHeight >= r.height, 'el alto elegido se respeta como mínimo al leer');
+  const checkPanelContent = async selector => {
     const control = page.locator(selector);
     const accessible = await control.evaluate(el => {
       const panel = el.closest('.panel'), box = panel.getBoundingClientRect(), target = el.getBoundingClientRect();
       const x = target.left + target.width / 2, y = target.top + target.height / 2;
-      return panel.scrollTop > 0 && y >= box.top && y < box.bottom && el.contains(document.elementFromPoint(x, y));
+      return panel.scrollHeight <= panel.clientHeight + 1 && target.top >= box.top && target.bottom <= box.bottom
+        && el.contains(document.elementFromPoint(x, y));
     });
-    assert.ok(accessible, selector + ' queda dentro del panel y recibe el clic tras desplazarlo');
+    assert.ok(accessible, selector + ' cabe dentro del panel y recibe el clic al desplazar la página');
   };
   await page.locator('#sesPlanDet > summary').click();
   await page.locator('#sesPlanDet [data-ses-act="ver-diario"]').click();
-  await checkPanelScroll('#jNote');
+  await checkPanelContent('#jNote');
+  const accounts = await rect('panelAccts'), close = await rect('jClose');
+  assert.ok(close.y + close.height <= accounts.y, 'Cuentas prop comienza después del cierre de sesión');
+  const accountsBody = await page.locator('#panelAccts > .body').boundingBox();
+  assert.ok(await page.locator('#accts > .vacio').isVisible());
+  assert.ok(accounts.y + accounts.height <= accountsBody.y + accountsBody.height + 2,
+    'Cuentas prop vacío se ajusta a su contenido');
   await page.locator('#editToggle').click();
   await page.locator('#addCheck').scrollIntoViewIfNeeded();
-  await checkPanelScroll('#addCheck');
+  await checkPanelContent('#addCheck');
   const title = await rect('titleEdit'), subtitle = await rect('subEdit');
   const toggle = await rect('sidebarToggle');
   assert.ok(subtitle.y >= title.y + title.height && subtitle.x + subtitle.width <= toggle.x);
@@ -62,13 +70,14 @@ try {
   await page.locator('#editDone').click();
 
   await edit();
+  assert.equal((await rect('panelRules')).height, r.height, 'el editor recupera las filas guardadas');
   await page.locator('#cabCanvasPanel').selectOption('panelRules');
   const occupied=saved.find(i=>i.id==='panelJournal');
   await place(occupied.x+1,occupied.y+1,occupied.w,occupied.h);
   assert.match(await page.locator('#cabCanvasStatus').textContent(),/ocupada/);
   await place(7,150,6,9);
   await page.locator('#cabCanvasCancel').click();
-  assert.equal((await rect('panelRules')).height,r.height);
+  assert.equal((await rect('panelRules')).height,rulesReadingHeight);
   await edit();
   await page.locator('#cabCanvasPanel').selectOption('panelRules');
   await page.locator('#cabCanvasVisible').uncheck();
@@ -110,7 +119,7 @@ try {
   assert.equal(profiles.mobile.find(i=>i.id==='panelRules').w,4);
   assert.deepEqual(profiles.desktop,saved);
   await page.setViewportSize({width:1500,height:950});
-  assert.equal((await rect('panelRules')).height,r.height);
+  assert.equal((await rect('panelRules')).height,rulesReadingHeight);
   await page.evaluate(() => {
     const prefs = JSON.parse(localStorage.getItem('cabina-view-prefs:v1'));
     prefs.pages.cabina.canvas.desktop[0] = null;

@@ -5075,11 +5075,23 @@ body.editing .topbar .clock #editToggle.editbtn {
 .cab-canvas-editor label { display:grid; gap:4px; font-size:13px; }
 .cab-canvas-editor input { width:85px; }
 .cab-canvas-editor select { max-width:100%; }
-.tab[data-tab="cabina"] .cab-workspace.cab-canvas { grid-template-columns:repeat(var(--canvas-columns),minmax(0,1fr)); grid-auto-rows:40px; gap:12px; align-items:stretch; }
+.tab[data-tab="cabina"] .cab-workspace.cab-canvas {
+  grid-template-columns:repeat(var(--canvas-columns),minmax(0,1fr));
+  align-items:start; gap:0 12px;
+}
 .cab-canvas > .cab-layout-band, .cab-canvas > #cabLayoutColumns { display:none!important; }
-/* El lienzo tiene filas de altura fija. El contenido que crece se desplaza
-   dentro de su panel, incluso cuando está activo el modo de edición. */
-.tab .cab-canvas > .panel { container-type:inline-size; min-height:0; min-width:0; overflow:auto; margin:0!important; }
+/* La separación pertenece al panel. Así las filas lógicas de un panel vacío
+   se pueden contraer y el contenido del diario o de la checklist puede crecer. */
+.tab .cab-canvas > .panel {
+  container-type:inline-size; min-width:0; min-height:var(--canvas-min-height);
+  margin:0 0 12px!important;
+}
+.tab .cab-canvas > .user-view-folded,
+.tab .cab-canvas > #panelAccts:has(#accts > .vacio) { min-height:0; }
+.tab[data-tab="cabina"] .cab-workspace.cab-canvas-editing {
+  grid-auto-rows:40px; row-gap:12px; align-items:stretch;
+}
+.tab .cab-canvas-editing > .panel { min-height:0; overflow:auto; margin:0!important; }
 @container (max-width:600px) {
   #panelJournal .qgrid { grid-template-columns:minmax(0,1fr); }
   #panelJournal .jstrip { grid-template-columns:repeat(2,minmax(0,1fr)); }
@@ -6061,7 +6073,7 @@ html[data-cabina-visual-theme] .view-prefs-item input{accent-color:var(--accent)
 <button type="button" class="btn ghost" id="cabCanvasCancel">Cancelar</button>
 <button type="button" class="btn ghost" id="cabCanvasReset">Restablecer distribución</button>
 </div>
-<p class="hint">Ancho en columnas · alto en filas. Móvil y escritorio guardan distribuciones independientes.</p>
+<p class="hint">El alto se mide en filas. En la vista de Inicio, los paneles crecen con el contenido y las cuentas vacías se compactan. Móvil y escritorio guardan distribuciones independientes.</p>
 </div>
 <p id="cabCanvasStatus" class="synced" role="status"></p>
 </div>
