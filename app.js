@@ -3583,10 +3583,19 @@
     cabCanvas.classList.add("cab-canvas");
     cabCanvas.classList.toggle("cab-canvas-editing", !!cabCanvasDraft);
     cabCanvas.style.setProperty("--canvas-columns", canvasCols());
+    // Las filas ocupadas se adaptan al contenido. Los huecos colocados a mano
+    // conservan el paso de 52 px que se usa para mover los paneles en el editor.
+    if (cabCanvasDraft) cabCanvas.style.removeProperty("grid-template-rows");
+    else {
+      const rows = Array(Math.max(...items.map(item => item.y + item.h))).fill("52px");
+      for (const item of items) rows.fill("auto", item.y, item.y + item.h);
+      cabCanvas.style.gridTemplateRows = rows.join(" ");
+    }
     items.slice().sort((a,b) => a.y - b.y || a.x - b.x).forEach((item, index) => {
       const panel = cabLayoutPanels.get(item.id);
       const current = [...cabCanvas.children].filter(child => child.classList.contains("panel"))[index];
       if (current !== panel) cabCanvas.insertBefore(panel, current || null);
+      panel.style.setProperty("--canvas-min-height", (item.h * 52 - 12) + "px");
       panel.style.gridColumn = (item.x + 1) + " / span " + item.w;
       panel.style.gridRow = (item.y + 1) + " / span " + item.h;
       let controls = panel.querySelector(".cab-canvas-handles");
@@ -3602,7 +3611,9 @@
   }
   function clearCanvas() {
     cabCanvas.classList.remove("cab-canvas", "cab-canvas-editing");
+    cabCanvas.style.removeProperty("grid-template-rows");
     cabLayoutPanels.forEach(panel => {
+      panel.style.removeProperty("--canvas-min-height");
       panel.style.removeProperty("grid-column");
       panel.style.removeProperty("grid-row");
       panel.querySelector(".cab-canvas-handles")?.setAttribute("hidden", "");
@@ -6348,8 +6359,10 @@
     openCabOpsFold();
     const el = $(id); if (!el) return;
     const d = el.closest("details"); if (d) d.open = true;
-    el.scrollIntoView({ block: "start", behavior: "instant" });
-    const f = focoId && $(focoId); if (f) f.focus({ preventScroll: true });
+    const campo = focoId && $(focoId);
+    const destino = campo || el.querySelector(":scope > header") || el;
+    destino.scrollIntoView({ block: campo ? "center" : "start", behavior: "instant" });
+    if (campo) campo.focus({ preventScroll: true });
   }
   function sesCerrarPrevia() {
     const d = sesionPrevia(); if (!d) return;
