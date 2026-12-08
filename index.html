@@ -276,9 +276,8 @@ svg.lab-bars .bar.neu { fill: var(--dim); }
 #panelAccts .acct:hover{border-color:#3d5963;background:#1a242e;box-shadow:0 8px 22px rgba(0,0,0,.16);transform:translateY(-1px)}
 #panelAccts #addAcct{border-color:rgba(112,224,207,.32)}
 #panelRules,#panelJournal,#panelLevels,#panelHist,#panelCabCal{transition:border-color var(--mo),box-shadow var(--mo)}
-.jstrip{border-color:#2a3945;box-shadow:inset 0 1px rgba(255,255,255,.018)}
+.jstrip{border-color:var(--line);box-shadow:inset 0 1px rgba(255,255,255,.018)}
 .jstrip>div{transition:background var(--mo)}
-.jstrip>div:hover{background:#202b36}
 .jstrip .k{letter-spacing:.09em}
 #panelCabCal .cal{border-radius:10px}
 #panelHist .tiles{padding:14px}
@@ -5064,6 +5063,7 @@ body.editing .topbar .clock #editToggle.editbtn {
   min-width: 0;
   overflow: visible;
 }
+.tab[data-tab="cabina"] .jstrip > div:hover { background: var(--surface-2); }
 .tab[data-tab="cabina"] .jstrip > div:last-child { border-right: 0; }
 .cab-session-account { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; margin-bottom:12px; }
 .cab-session-account .lab { margin:0; }
@@ -5530,8 +5530,6 @@ html[data-cabina-visual-theme] #panelAccts{background:var(--surface);border-colo
 html[data-cabina-visual-theme] #panelAccts>header{background:var(--surface-2)}
 html[data-cabina-visual-theme] #panelAccts .acct:hover{background:var(--surface-2);border-color:var(--accent);box-shadow:none}
 html[data-cabina-visual-theme] #panelAccts #addAcct{border-color:var(--accent)}
-html[data-cabina-visual-theme] .jstrip{border-color:var(--line)}
-html[data-cabina-visual-theme] .jstrip>div:hover{background:var(--surface-2)}
 html[data-cabina-visual-theme] .study-kicker,
 html[data-cabina-visual-theme] #tabnav .tabbtn[data-tab="estudio"]::before{color:var(--accent);background:var(--accent)}
 html[data-cabina-visual-theme] #tabnav .tabbtn[data-tab="estudio"]{background:var(--surface);border-color:var(--line);color:var(--text)}
@@ -5567,16 +5565,41 @@ html[data-cabina-visual-theme] .view-prefs-item input{accent-color:var(--accent)
    Sin box-shadow en #panelCheck: el tema claro fuerza box-shadow !important. */
 #panelJournal .cab-fase{margin:12px 0 0;padding:12px 12px 12px 14px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface-2);border-left:3px solid var(--line)}
 #panelJournal .cab-fase-t{margin:0 0 8px;font-size:13px;font-weight:600;letter-spacing:.02em;color:var(--muted)}
-#panelJournal .cab-fase-hint{margin:8px 0 0}
+#panelJournal .cab-fase-hint{margin:8px 0 0;color:var(--muted)}
 #panelJournal[data-fase="prep"] .cab-fase[data-cab-fase="prep"],
 #panelJournal[data-fase="ops"] .cab-fase[data-cab-fase="ops"],
 #panelJournal[data-fase="review"] .cab-fase[data-cab-fase="review"]{
-  border-color:var(--accent);border-left-color:var(--accent);background:var(--surface)
+  border-color:var(--line);border-left-color:var(--accent);background:var(--surface)
 }
 #panelJournal[data-fase="prep"] .cab-fase[data-cab-fase="prep"] .cab-fase-t,
 #panelJournal[data-fase="ops"] .cab-fase[data-cab-fase="ops"] .cab-fase-t,
 #panelJournal[data-fase="review"] .cab-fase[data-cab-fase="review"] .cab-fase-t{color:var(--text)}
 #panelCheck[data-fase-on="true"]{border-left:3px solid var(--accent) !important}
+/* Los campos de sesión siguen la superficie del tema, también al editarlos. */
+html[data-cabina-visual-theme] :is(.sesbar,#panelJournal,#panelCheck,.ftview[data-v="presesion"]) {
+  --control-border:color-mix(in srgb,var(--muted) 72%,var(--surface-2));
+  --control-focus-bg:var(--surface-2);
+  --control-readonly:var(--surface-2);
+  --control-disabled:var(--surface);
+  --control-text:var(--text);
+  --control-placeholder:var(--muted);
+  --control-hover:var(--muted);
+}
+#panelCheck :is(.winedit .hint,.seschip .st){color:var(--muted)}
+#panelCheck .seschip.on{color:var(--text)}
+#panelCheck .seschip.done{border-color:var(--positive)}
+#panelCheck .seschip.done .st{color:var(--positive)}
+#panelCheck .check li > input[type="checkbox"]{border-color:var(--control-border)}
+#panelCheck .check li > input[type="checkbox"]:checked{
+  background-color:var(--accent)!important;
+  border-color:var(--accent);
+}
+#panelCheck .check li > input[type="checkbox"]:disabled:not(:checked){
+  background-color:var(--surface)!important;
+}
+#panelCheck .go.ready{background:var(--good-soft);border-color:var(--positive);color:var(--positive)}
+#panelCheck .go.blocked{background:var(--bad-soft);border-color:var(--negative);color:var(--negative)}
+
 .sesbar-chip{margin:0;font-size:18px;font-weight:700;letter-spacing:-.01em}
 .sesbar-motivo{margin:0;max-width:78ch;font-size:14px;line-height:1.5;color:var(--text)}
 .sesbar-acc{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
