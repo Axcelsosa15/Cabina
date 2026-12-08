@@ -6348,8 +6348,10 @@
     openCabOpsFold();
     const el = $(id); if (!el) return;
     const d = el.closest("details"); if (d) d.open = true;
-    el.scrollIntoView({ block: "start", behavior: "instant" });
-    const f = focoId && $(focoId); if (f) f.focus({ preventScroll: true });
+    const campo = focoId && $(focoId);
+    const destino = campo || el.querySelector(":scope > header") || el;
+    destino.scrollIntoView({ block: campo ? "center" : "start", behavior: "instant" });
+    if (campo) campo.focus({ preventScroll: true });
   }
   function sesCerrarPrevia() {
     const d = sesionPrevia(); if (!d) return;

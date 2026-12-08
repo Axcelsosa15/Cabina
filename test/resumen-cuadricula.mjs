@@ -25,6 +25,12 @@ try {
   await edit();
   assert.equal(await page.evaluate(() => !!document.getElementById('cabOpsFold')?.open), true);
   assert.ok(await page.locator('#panelJournal [data-canvas-drag]').isVisible());
+  // En un lienzo guardado el diario y la checklist pueden ser más altos que su caja.
+  for (const id of ['panelJournal', 'panelCheck']) {
+    await page.locator('#cabCanvasPanel').selectOption(id);
+    await field('h', 4);
+    await page.locator('#cabCanvasApply').click();
+  }
   await page.locator('#cabCanvasPanel').selectOption('panelRules');
   await place(1,150,6,8);
   let r=await rect('panelRules');
@@ -34,6 +40,27 @@ try {
   assert.equal(saved.find(i=>i.id==='panelRules').w,6);
   await page.reload(); await arrancada(page,null);
   assert.equal((await rect('panelRules')).height,r.height);
+  const checkPanelScroll = async selector => {
+    const control = page.locator(selector);
+    const accessible = await control.evaluate(el => {
+      const panel = el.closest('.panel'), box = panel.getBoundingClientRect(), target = el.getBoundingClientRect();
+      const x = target.left + target.width / 2, y = target.top + target.height / 2;
+      return panel.scrollTop > 0 && y >= box.top && y < box.bottom && el.contains(document.elementFromPoint(x, y));
+    });
+    assert.ok(accessible, selector + ' queda dentro del panel y recibe el clic tras desplazarlo');
+  };
+  await page.locator('#sesPlanDet > summary').click();
+  await page.locator('#sesPlanDet [data-ses-act="ver-diario"]').click();
+  await checkPanelScroll('#jNote');
+  await page.locator('#editToggle').click();
+  await page.locator('#addCheck').scrollIntoViewIfNeeded();
+  await checkPanelScroll('#addCheck');
+  const title = await rect('titleEdit'), subtitle = await rect('subEdit');
+  const toggle = await rect('sidebarToggle');
+  assert.ok(subtitle.y >= title.y + title.height && subtitle.x + subtitle.width <= toggle.x);
+  assert.ok(subtitle.y + subtitle.height <= (await page.locator('#tabnav .tabbtn:visible').first().boundingBox()).y);
+  await page.locator('#editDone').click();
+
   await edit();
   await page.locator('#cabCanvasPanel').selectOption('panelRules');
   const occupied=saved.find(i=>i.id==='panelJournal');
