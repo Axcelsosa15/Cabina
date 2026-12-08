@@ -5860,7 +5860,7 @@
           dia.closed ? `${plu(dia.closed, "cerrada", "cerradas")}${dia.n > dia.closed ? ` · ${dia.n - dia.closed} abierta${dia.n - dia.closed === 1 ? "" : "s"}` : ""}` : "sin operaciones") +
       cel("Operaciones", String(dia.n || 0), dia.n ? "" : "dim",
           dia.closed ? `<span class="pos">${dia.wins}</span> / <span class="neg">${dia.losses}</span>${dia.be ? ` / ${dia.be} BE` : ""}` : "ninguna todavía") +
-      cel("Estado", `${ST_ICON[ev.status]} ${ST_LABEL[ev.status]}`,
+      cel("Reglas de riesgo", `${ST_ICON[ev.status]} ${ev.status === "READY" ? "EN ORDEN" : ST_LABEL[ev.status]}`,
           ev.status === "READY" ? "good" : ev.status === "WARNING" || ev.status === "RESTRICTED" ? "warn" : "bad",
           rotas ? plu(rotas, "regla rota", "reglas rotas") : avisos ? plu(avisos, "aviso", "avisos") : "sin reglas rotas") +
       cel("Riesgo restante", r.ok ? money(r.remaining) : "—", r.ok ? r.cls : "dim",
