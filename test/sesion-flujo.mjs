@@ -102,6 +102,22 @@ try {
     await enDisco(p, d => d?.settings?.meta?.acct === 'prop25');
     ok(!/cuenta de trabajo/.test(await p.locator('#sesMotivo').innerText()), 'elegir la cuenta quita ese faltante');
     ok(await p.locator('#sesAcciones .btn.primary').count() === 1, 'una sola acción primaria');
+    ok(await p.locator('#sesAcciones .btn.primary').getAttribute('data-ses-act') === 'ver-prep',
+      'con datos incompletos la acción principal es Revisar preparación');
+    const estadoResumen = p.locator('#jStrip > div').nth(2);
+    ok(/Falta preparación/.test(await estadoResumen.innerText()) && await estadoResumen.locator('.v.warn').count() === 1,
+      'el resumen advierte que falta preparar la sesión');
+    await p.locator('#preSave').click();
+    ok(/pre-sesión.*incompleta/.test(await p.locator('#sesMotivo').innerText())
+      && /Falta preparación/.test(await estadoResumen.innerText()), 'guardar 0/6 no convierte la preparación en completa');
+
+    await p.locator('#preReopen').click();
+    for (const casilla of await p.locator('#checkList input[id^="chk_"]').all()) await casilla.check();
+    await p.locator('#preSave').click();
+    ok(await p.locator('#sesAcciones .btn.primary').getAttribute('data-ses-act') === 'iniciar'
+      && !/Falta preparación/.test(await estadoResumen.innerText()), 'la preparación completa devuelve Iniciar sesión como acción principal');
+    await p.locator('#preReopen').click();
+
 
     await p.locator('[data-ses-act="iniciar"]').click();
     await enDisco(p, d => d?.days?.[HOY]?.sesion?.estado === 'activa');
@@ -262,7 +278,21 @@ try {
   console.log('\n═══ T23 · 390 px, sólo teclado ═══');
   {
     const { ctx, p } = await abrir(390);
+    await p.setViewportSize({ width: 390, height: 844 });
     ok(await sinDesborde(p), '390 px sin desbordamiento horizontal en preparación');
+    await p.evaluate(() => {
+      document.getElementById('cuentaBar').hidden = false;
+      window.scrollTo(0, 0);
+    });
+    ok(await p.evaluate(() => {
+      const accion = document.querySelector('#sesAcciones .primary').getBoundingClientRect();
+      const dock = document.getElementById('tabnav').getBoundingClientRect();
+      const aviso = document.getElementById('cuentaBar').getBoundingClientRect();
+      return accion.top >= 0 && accion.bottom < dock.top && accion.bottom < aviso.top
+        && document.elementFromPoint(accion.x + accion.width / 2, accion.y + accion.height / 2)
+          ?.closest('#sesAcciones .primary');
+    }), '390 px: Revisar preparación queda encima del dock y del aviso de cuenta');
+
     const tecla = async (sel, k = 'Enter') => { await p.locator(sel).focus(); await p.keyboard.press(k); await quieto(p, 100, 2000); };
     await tecla('[data-ses-act="iniciar"]');
     await enDisco(p, d => d?.days?.[HOY]?.sesion?.estado === 'activa');

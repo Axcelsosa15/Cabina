@@ -5546,7 +5546,7 @@ html[data-cabina-visual-theme] .view-prefs-item input{accent-color:var(--accent)
 .sesbar{min-width:0;margin:0 0 16px;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface);color:var(--text)}
 .sesbar-t{margin:0;padding:12px 16px 0;font-size:13px;font-weight:600;letter-spacing:.02em;color:var(--muted)}
 .sesbar-id,.sesbar-res{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:4px 16px;margin:0;padding:10px 16px}
-.sesbar-id{border-bottom:1px solid var(--line)}
+.sesbar-id{border-top:1px solid var(--line)}
 .sesbar-res{border-top:1px solid var(--line)}
 .sesbar :is(.sesbar-id,.sesbar-res)>div{min-width:0}
 .sesbar dt{font-size:12px;color:var(--muted)}
@@ -5623,7 +5623,13 @@ html[data-cabina-visual-theme] :is(.sesbar,#panelJournal,#panelCheck,.ftview[dat
 .sesbar-plan.on{border-color:var(--accent)}
 .sesbar-plan p{margin:0;font-size:13px}
 .sesbar :is(button,select,textarea,input,summary):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-@media(max-width:560px){.sesbar-id,.sesbar-res{grid-template-columns:repeat(2,minmax(0,1fr))}.sesbar-acc .btn{flex:1 1 150px}}
+@media(max-width:560px){
+  .sesbar-id,.sesbar-res{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .sesbar-estado{padding:10px 12px}
+  #cuentaBar{flex-wrap:wrap}
+  .sesbar-acc .btn{flex:1 1 150px}
+  #sesAcciones .btn.primary{flex:1 0 100%;min-height:44px}
+}
 
 </style>
 </head>
@@ -5737,13 +5743,6 @@ html[data-cabina-visual-theme] :is(.sesbar,#panelJournal,#panelCheck,.ftview[dat
   <b>Demo</b>
   <span>Datos de ejemplo · los cambios del journal no se guardan.</span>
   <button type="button" class="editbtn" id="demoExit" style="margin-left:auto">Salir de demo</button>
-</div>
-<div class="cuentabar" id="cuentaBar" hidden>
-  <div class="account-notice-copy"><b>Sin cuenta</b>
-  <span>Tus datos se guardan sólo en este navegador. Crea una cuenta para conservarlos y sincronizarlos entre dispositivos.</span></div>
-  <div class="account-notice-actions"><button type="button" class="editbtn" id="cuentaBarCrear">Crear cuenta</button>
-  <button type="button" class="editbtn" id="cuentaBarNo">Ahora no</button>
-  <button type="button" class="editbtn" id="guideWelcome">Guía · 2 min</button></div>
 </div>
 <div class="editbar">
   <span>Modo edición: añade, borra y reescribe cuentas, reglas y pasos. Los cambios se guardan solos.</span>
@@ -5878,6 +5877,20 @@ html[data-cabina-visual-theme] :is(.sesbar,#panelJournal,#panelCheck,.ftview[dat
 <div class="study-modal" id="studyReader" role="dialog" aria-modal="true" aria-labelledby="studyReaderTitle"><div class="study-dialog" style="max-width:1180px"><div class="study-dialog-head"><h3 id="studyReaderTitle">Lectura</h3><button type="button" class="btn ghost sm" id="studyReaderClose" aria-label="Cerrar lectura">✕</button></div><div class="study-dialog-body study-reader-layout"><div><div id="studyReaderMeta" class="muted" style="font-size:11px;margin-bottom:12px"></div><nav id="studyReaderToc" aria-label="Contenido del documento" hidden style="border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:16px"></nav><article id="studyReaderContent" style="max-width:72ch;font-size:14px;line-height:1.75"></article></div><aside id="studyReaderContext" style="border-left:1px solid var(--line);padding-left:16px;font-size:12px"></aside></div><div class="study-dialog-foot"><span style="flex:1"></span><button type="button" class="btn ghost sm" id="studyReaderCloseBottom">Cerrar</button><button type="button" class="btn primary sm" id="studyReaderEdit">Editar documento</button></div></div></div>
 <!-- ======================= CABINA ======================= -->
 <div class="tab active" data-tab="cabina">
+<section class="deck" aria-label="Inicio de Cabina"><h1 class="deck-t">Inicio</h1></section>
+<!-- LA SESIÓN OPERATIVA. No es un panel de «Vista»: identidad, estado y
+     guardado no se pueden ocultar ni mover. La pinta renderSesion(). -->
+<section class="sesbar" id="sesBar" data-estado="preparacion" aria-labelledby="sesBarT">
+  <h2 class="sesbar-t" id="sesBarT">Sesión operativa</h2>
+  <div id="sesBarBody"></div>
+</section>
+<div class="cuentabar" id="cuentaBar" hidden>
+  <div class="account-notice-copy"><b>Sin cuenta</b>
+  <span>Tus datos se guardan sólo en este navegador. Crea una cuenta para conservarlos y sincronizarlos entre dispositivos.</span></div>
+  <div class="account-notice-actions"><button type="button" class="editbtn" id="cuentaBarCrear">Crear cuenta</button>
+  <button type="button" class="editbtn" id="cuentaBarNo">Ahora no</button>
+  <button type="button" class="editbtn" id="guideWelcome">Guía · 2 min</button></div>
+</div>
 <!-- EL RECORDATORIO DE COPIA. La copia existe desde siempre; lo que no existía
      es algo que la recuerde fuera del diálogo de Ajustes.
 
@@ -5947,13 +5960,6 @@ html[data-cabina-visual-theme] :is(.sesbar,#panelJournal,#panelCheck,.ftview[dat
 </section>
 <button type="button" class="credo-trace view-only" id="credoTrace" hidden></button>
 
-<section class="deck" aria-label="Inicio de Cabina"><h1 class="deck-t">Inicio</h1></section>
-<!-- LA SESIÓN OPERATIVA. No es un panel de «Vista»: identidad, estado y
-     guardado no se pueden ocultar ni mover. La pinta renderSesion(). -->
-<section class="sesbar" id="sesBar" data-estado="preparacion" aria-labelledby="sesBarT">
-  <h2 class="sesbar-t" id="sesBarT">Sesión operativa</h2>
-  <div id="sesBarBody"></div>
-</section>
 <!-- Flujo diario primero: preparación / registro / revisión bajo la barra.
      KPIs, curva y recientes van después como contexto, no como portada. -->
 <details class="ui-disclosure cab-ops-fold" id="cabOpsFold" open>
@@ -6031,6 +6037,7 @@ html[data-cabina-visual-theme] :is(.sesbar,#panelJournal,#panelCheck,.ftview[dat
         <div class="progress view-only"><i id="checkBar"></i></div>
         <div class="go view-only" id="goBox"><span id="goText">Completa la lista antes de la ventana operativa.</span><span id="goCount">0/0</span></div>
         <div id="preBanner" hidden class="closed-banner"></div>
+        <p class="hint" id="preCarga" hidden>Podrás marcar y guardar el checklist cuando se carguen los datos de tu cuenta.</p>
         <div class="jactions view-only">
           <button type="button" class="btn primary" id="preSave">Guardar pre-sesión</button>
           <button type="button" class="btn ghost" id="preReopen" hidden>Reabrir</button>
