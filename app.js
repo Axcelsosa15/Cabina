@@ -1020,7 +1020,10 @@
       state.cfgRemota = !!snap.exists;
       setStoreLabel();
       // Confirmar una configuración vacía o idéntica también completa la carga.
-      if (primeraCarga && state.listo) fanout(FANOUT_SEL);
+      if (primeraCarga && state.listo) {
+        renderPreSession();
+        fanout(FANOUT_SEL);
+      }
       if (!snap.exists) return;
       const incoming = normalize(snap.data());
       /* UN DOCUMENTO VIEJO NO PISA UNO NUEVO ────────────────────────────────
@@ -4559,7 +4562,7 @@
     renderSesChips();
     listEl.innerHTML = checks.map((c, i) => `
       <li data-id="${c.id}">
-        <input type="checkbox" id="chk_${c.id}" aria-label="${esc(c.t)}" ${marks[c.id] ? "checked" : ""} ${pre ? "disabled" : ""}>
+        <input type="checkbox" id="chk_${c.id}" aria-label="${esc(c.t)}" ${marks[c.id] ? "checked" : ""} ${pre || preNubePendiente() ? "disabled" : ""}>
         <label class="lbl" for="chk_${c.id}">${esc(c.t)}<small>${esc(c.s)}</small></label>
         <div class="ced edit-only">
           <input class="tin" type="text" data-f="t" value="${esc(c.t)}" placeholder="Paso" aria-label="Texto del paso">
@@ -4584,10 +4587,16 @@
     const items = state.settings.checks.map(c => ({ t: c.t, ok: !!marks[c.id], gate: !!c.gate }));
     return { at: Date.now(), ses: sesSel(), done: items.filter(i => i.ok).length, total: items.length, items };
   }
+  function preNubePendiente() {
+    return !state.demo && state.nube && (!state.dayKnown || !state.cfgConocida);
+  }
   function renderPreSession() {
     const b = $("preBanner"), sv = $("preSave"), ro = $("preReopen"); if (!b || !sv) return;
-    const pre = curPre();
+    const pre = curPre(), pendiente = preNubePendiente();
     const nombre = sesShort(sesSel());
+    sv.disabled = ro.disabled = !!pendiente;
+    $("preCarga").hidden = !pendiente;
+    listEl.querySelectorAll('input[id^="chk_"]').forEach(input => { input.disabled = !!(pre || pendiente); });
     sv.textContent = `Guardar pre-sesión de ${nombre}`;
     b.hidden = !pre; sv.hidden = !!pre; ro.hidden = !pre;
     syncPreparationDisclosure(pre);
@@ -4650,7 +4659,7 @@
   listEl.addEventListener("change", e => {
     const li = e.target.closest("li"); if (!li) return; const f = e.target.dataset.f;
     if (f === "gate") { const c = state.settings.checks.find(x => x.id === li.dataset.id); if (c) { c.gate = e.target.checked; persistSettings(); } return; }
-    if (e.target.type === "checkbox" && !f) { curChecks()[li.dataset.id] = e.target.checked; persistDay(); updateCheckProgress(); renderSesChips(); }
+    if (e.target.type === "checkbox" && !f && !preNubePendiente()) { curChecks()[li.dataset.id] = e.target.checked; persistDay(); updateCheckProgress(); renderSesChips(); }
   });
   listEl.addEventListener("input", e => {
     const li = e.target.closest("li"); if (!li) return; const f = e.target.dataset.f; if (f !== "t" && f !== "s") return;
@@ -4669,6 +4678,7 @@
   // El aviso se queda en el panel de la pre-sesión: flash() escribe en «Sesión de hoy».
   function preFlash(msg) { const el = $("preSaved"); if (!el) return; el.textContent = msg; clearTimeout(timers.preflash); timers.preflash = setTimeout(() => { el.textContent = ""; }, 3500); }
   $("preSave").addEventListener("click", () => {
+    if (preNubePendiente()) return;
     if (!state.settings.checks.length) { preFlash("añade pasos a la lista antes de guardarla"); return; }
     const d = state.day; d.pres = d.pres || {};
     const snap = preSnapshot(); d.pres[sesSel()] = snap;
@@ -4677,6 +4687,7 @@
     preFlash(`${sesShort(snap.ses)}: ${falta ? `guardada con ${plu(falta, "paso sin marcar", "pasos sin marcar")}` : "guardada completa"}`);
   });
   $("preReopen").addEventListener("click", () => {
+    if (preNubePendiente()) return;
     const id = sesSel(); if (state.day.pres) delete state.day.pres[id];
     if (state.day.pre && (state.day.pre.ses === id || !state.day.pre.ses)) state.day.pre = null;
     persistDay(); renderChecklist(); renderHistory(); invalidatePre();
@@ -5864,23 +5875,29 @@
      Cabina dijera «bloqueada» arriba y «seguro» aquí, una de las dos mentiría.
      Sin cuenta seleccionada mide el día entero del trader, que es lo que se
      puede decir con verdad cuando no hay una cuenta elegida. */
-  function renderSessionStrip() {
+  function renderSessionStrip(sesion, cargando, faltantes) {
     const el = $("jStrip"); if (!el) return;
-    const id = FUT.selectedAccountId();
+    const id = sesionCuenta(sesion);
     const dia = FUT.calculateDailyStats(id, state.today);
     const ev = FUT.evaluateRules(id, state.today);
     const r = ev.risk || {};
     const rotas = (ev.violations || []).length, avisos = (ev.warnings || []).length;
     const cel = (k, v, cls, sub) => `<div><span class="k">${esc(k)}</span><div class="v ${cls || ""}">${v}</div><div class="s">${sub}</div></div>`;
+    const reglaSub = rotas ? plu(rotas, "regla rota", "reglas rotas") : avisos ? plu(avisos, "aviso", "avisos") : "sin reglas rotas";
+    let indicador = cel("Reglas de riesgo", `${ST_ICON[ev.status]} ${ev.status === "READY" ? "Sin alertas" : ST_LABEL[ev.status]}`,
+      ev.status === "READY" ? "" : ev.status === "WARNING" || ev.status === "RESTRICTED" ? "warn" : "bad", reglaSub);
+    if (cargando) indicador = cel("Preparación", "Cargando datos", "dim", "esperando la sincronización");
+    else if (sesion.estado === "preparacion" && faltantes.length) {
+      indicador = cel("Preparación", "Falta preparación", "warn",
+        `${plu(faltantes.length, "pendiente", "pendientes")}${rotas || avisos ? " · " + reglaSub : ""}`);
+    }
     el.innerHTML =
       cel("P&L del día", dia.closed ? (dia.pnl >= 0 ? "+" : "") + money(dia.pnl) : "—",
           dia.closed ? (dia.pnl > 0 ? "good" : dia.pnl < 0 ? "bad" : "") : "dim",
           dia.closed ? `${plu(dia.closed, "cerrada", "cerradas")}${dia.n > dia.closed ? ` · ${dia.n - dia.closed} abierta${dia.n - dia.closed === 1 ? "" : "s"}` : ""}` : "sin operaciones") +
       cel("Operaciones", String(dia.n || 0), dia.n ? "" : "dim",
           dia.closed ? `<span class="pos">${dia.wins}</span> / <span class="neg">${dia.losses}</span>${dia.be ? ` / ${dia.be} BE` : ""}` : "ninguna todavía") +
-      cel("Estado", `${ST_ICON[ev.status]} ${ST_LABEL[ev.status]}`,
-          ev.status === "READY" ? "good" : ev.status === "WARNING" || ev.status === "RESTRICTED" ? "warn" : "bad",
-          rotas ? plu(rotas, "regla rota", "reglas rotas") : avisos ? plu(avisos, "aviso", "avisos") : "sin reglas rotas") +
+      indicador +
       cel("Riesgo restante", r.ok ? money(r.remaining) : "—", r.ok ? r.cls : "dim",
           r.ok ? `de ${money(r.max)}` : "sin regla de pérdida máxima");
   }
@@ -6082,6 +6099,11 @@
   }
   function sesionHoy() { return CS.leer(state.day); }
   function sesionCargando() { return !state.demo && (!state.listo || (state.nube && (!state.dayKnown || !state.cfgConocida)) || !coll("trades").loaded); }
+  function sesionTextoCarga() {
+    if (nube.caducada) return "sesión caducada";
+    if (nube.sinRed) return "sin conexión";
+    return state.db?.salud?.().fallos ? "carga demorada" : "cargando…";
+  }
   /* Con la sesión iniciada, la cuenta es la del PLAN: cambiar el filtro de otra
      pantalla no cambia de qué cuenta habla la barra. */
   function sesionCuenta(s) { const p = CS.planVigente(s); return s.estado !== "preparacion" && p ? p.cuenta : FUT.selectedAccountId(); }
@@ -6089,8 +6111,14 @@
     const f = [], id = FUT.selectedAccountId(), a = id ? acctById(id) : null;
     if ((state.settings.accounts || []).length && !a) f.push("cuenta de trabajo sin elegir");
     if (!reglaDe(a, "maxLoss", state.today).valor) f.push("pérdida máxima del día sin configurar");
+    const reglasPendientes = state.settings.rules.filter(r => r.role === "instrument"
+      ? !allowedInstruments(a, state.today).length
+      : CS.ROLES_NUM.includes(r.role) && r.role !== "maxLoss" && !reglaDe(a, r.role, state.today).valor);
+    if (reglasPendientes.length) f.push(`${plu(reglasPendientes.length, "regla dura sin configurar", "reglas duras sin configurar")}`);
+    const pre = curPre();
     if (!state.settings.checks.length) f.push("checklist sin pasos");
-    else if (!curPre()) f.push(`pre-sesión de ${sesShort(sesSel())} sin guardar`);
+    else if (!pre) f.push(`pre-sesión de ${sesShort(sesSel())} sin guardar`);
+    else if (pre.done < pre.total) f.push(`pre-sesión de ${sesShort(sesSel())} incompleta (${pre.done}/${pre.total})`);
     return f;
   }
   /* El plan se arma con lo CONFIGURADO, tal cual. Un tope que nadie escribió no
@@ -6230,6 +6258,7 @@
       if (ev && ev.alcanzado && !sesionAccion("limite", { evidencia: ev })) return;
     }
     const p = CS.planVigente(s), r = sesionResumen(s), m = sesionMargen(s), falt = s.estado === "preparacion" ? sesionFaltantes() : (p ? p.faltantes : []);
+    renderSessionStrip(s, cargando, falt);
     const cuentaId = sesionCuenta(s), n = etNow();
     const mercado = marketClosed(n) ? "Mercado cerrado" : sesShort(sesAt(n.min).id);
     const previa = s.estado === "preparacion" ? sesionPrevia() : null;
@@ -6244,7 +6273,7 @@
     const foco = document.activeElement && caja.contains(document.activeElement) ? document.activeElement.id : "";
 
     bar.dataset.estado = s.estado;
-    const datosTxt = cargando ? "cargando…" : falt.length ? `incompletos · ${falt.length}` : "completos";
+    const datosTxt = cargando ? sesionTextoCarga() : falt.length ? `incompletos · ${falt.length}` : "completos";
     /* A · cabecera estable */
     const cuentaCtl = s.estado === "preparacion" && !state.demo
       ? `<select id="sesAcct" aria-label="Cuenta de trabajo"${cargando ? " disabled" : ""}><option value="">todas las cuentas</option>${acctOptions().map(([v, l]) => `<option value="${esc(v)}"${cuentaId === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>`
@@ -6267,15 +6296,20 @@
     if (state.demo) motivo = "Modo demo: la sesión no se guarda.";
     else if (cargando) {
       motivo = "Esperando los datos de tu cuenta para poder iniciar o cerrar la sesión.";
-      if (state.nube) otras = [
-        '<button type="button" class="btn ghost" data-ses-act="reintentar-carga">Reintentar carga</button>',
-        '<button type="button" class="btn ghost" data-ses-act="ver-prep">Revisar preparación</button>'
-      ];
+      if (state.nube) {
+        primaria = '<button type="button" class="btn primary" data-ses-act="reintentar-carga">Reintentar carga</button>';
+        otras = ['<button type="button" class="btn ghost" data-ses-act="ver-prep">Revisar preparación</button>'];
+      }
     } else if (s.estado === "preparacion") {
       motivo = previa ? `La sesión del ${sesFecha(previa.date)} sigue abierta. Ciérrala antes de preparar la de hoy.`
         : falt.length ? `Falta: ${falt.join(" · ")}.` : "Plan, ventana y límites listos para confirmar.";
-      primaria = previa ? btn("cerrar-previa", `Cerrar la sesión del ${sesFecha(previa.date)}`, "primary") : btn("iniciar", falt.length ? "Iniciar con datos incompletos" : "Iniciar sesión", "primary");
-      otras = previa ? [] : [btn("ver-prep", "Revisar preparación", "ghost"), btn("form-cerrar", r.n ? "Cerrar sesión" : "Cerrar sin operar", "ghost")];
+      if (previa) primaria = btn("cerrar-previa", `Cerrar la sesión del ${sesFecha(previa.date)}`, "primary");
+      else {
+        const revisar = btn("ver-prep", "Revisar preparación", falt.length ? "primary" : "ghost");
+        const iniciar = btn("iniciar", falt.length ? "Iniciar con datos incompletos" : "Iniciar sesión", falt.length ? "ghost" : "primary");
+        primaria = falt.length ? revisar : iniciar;
+        otras = [falt.length ? iniciar : revisar, btn("form-cerrar", r.n ? "Cerrar sesión" : "Cerrar sin operar", "ghost")];
+      }
     } else if (s.estado === "activa") {
       motivo = `Plan v${p.v} confirmado a las ${sesHora(p.at)}.` + (p.faltantes.length ? ` Se inició con datos incompletos: ${p.faltantes.join(" · ")}.` : "");
       primaria = btn("registrar", "Registrar operación", "primary");
@@ -6352,7 +6386,7 @@
       ${hist ? `<p class="lab">Historial de la sesión</p><ul id="sesHist">${hist}</ul><p class="hint">Historial guardado con el día. No es una auditoría inviolable.</p>` : ""}
       <div class="sesbar-acc"><button type="button" class="btn sm ghost" data-ses-act="ver-prep">Checklist y reglas</button><button type="button" class="btn sm ghost" data-ses-act="ver-diario">Nota y capturas</button><button type="button" class="btn sm ghost" data-ses-act="estudio">Abrir en Estudio</button></div></details>`;
 
-    caja.innerHTML = cab + estado + form + resumen + prep + plan;
+    caja.innerHTML = estado + form + cab + resumen + prep + plan;
     /* D · área principal alineada al estado: prep / ops / review.
        No oculta bloques: resalta el que toca y deja el resto usable. */
     const fase = s.estado === "preparacion" ? "prep"
@@ -6483,8 +6517,12 @@
     });
     /* El guardado tiene UNA fuente, el rótulo global; aquí sólo se refleja. */
     const origen = $("saveState");
-    if (origen && typeof MutationObserver === "function") new MutationObserver(() => { const d = $("sesGuardado"); if (d) d.textContent = origen.textContent; })
-      .observe(origen, { childList: true, characterData: true, subtree: true });
+    if (origen && typeof MutationObserver === "function") new MutationObserver(() => {
+      const d = $("sesGuardado");
+      if (d) d.textContent = origen.textContent;
+      const datos = $("sesDatos");
+      if (datos && sesionCargando()) datos.textContent = sesionTextoCarga();
+    }).observe(origen, { childList: true, characterData: true, subtree: true });
   })();
   $("qtSym").addEventListener("input", e => {
     if (!e.target.value.trim()) qtTouched = false;
@@ -6655,7 +6693,7 @@
   });
   function renderSettings() { renderMeta(); renderWindow(); renderChecklist(); renderRules(); renderAccounts(); if (typeof renderFutAccounts === "function") { try { renderFutAccounts(); } catch (e) { } } }
   const _renderHistory = renderHistory; renderHistory = function () { _renderHistory(); if (typeof renderCalendar === "function" && $("cal")) { try { renderCalendar(); } catch {} } if (typeof renderCabCalendar === "function") { try { renderCabCalendar(); } catch {} } };
-  function renderAll() { renderSettings(); renderJournalDay(); renderSessionStrip(); renderHistory(); renderLevels(); renderDiscipline(); if (typeof renderBackup === "function") { try { renderBackup(); } catch (e) { } } }
+  function renderAll() { renderSettings(); renderJournalDay(); renderHistory(); renderLevels(); renderDiscipline(); if (typeof renderBackup === "function") { try { renderBackup(); } catch (e) { } } }
 
   /* ==================================================================
      DÓNDE SE CALCULA: QuantEngine, justo debajo.
@@ -17938,7 +17976,7 @@
     playbook:   ["playbook", () => renderPlaybook()],
     contadores: ["contadores", () => counts()],
     invMetr:    ["métricas de inversión", () => renderInvestMetrics()],
-    dia:        ["día", () => { syncDayFromTrades(); renderSessionStrip(); renderSesion(); }],
+    dia:        ["día", () => { syncDayFromTrades(); renderSesion(); }],
     historico:  ["histórico", () => renderHistory()],
     /* TAMBIÉN `fillQtAccount`, y es un arreglo, no un adorno. El selector de
        cuenta de la operación rápida lee `state.settings.accounts`, así que

@@ -26,14 +26,20 @@ try {
     await retry.waitFor();
     assert.equal(await page.locator('[data-ses-act="iniciar"]').count(), 0);
     assert.equal(await page.locator('[data-ses-act="ver-prep"]').first().isEnabled(), true);
+    assert.equal(await page.locator('#preSave').isDisabled(), true);
+    assert.equal(await page.locator('#checkList input[id^="chk_"]').first().isDisabled(), true);
+    assert.equal(await page.locator('#preBanner').isHidden(), true);
     assert.equal(settingsReads(), 1);
     if (timesOut) {
-      await page.waitForFunction(() => document.getElementById('sesGuardado')?.textContent === 'sin actualizar');
+      await page.waitForFunction(() => document.getElementById('sesGuardado')?.textContent === 'sin actualizar'
+        && document.getElementById('sesDatos')?.textContent === 'carga demorada');
       assert.equal(await page.locator('[data-ses-act="iniciar"]').count(), 0);
       cloud.e.retraso['settings/main'] = 0;
     }
     await retry.click();
     await page.locator('[data-ses-act="iniciar"]:enabled').waitFor();
+    assert.equal(await page.locator('#preSave').isEnabled(), true);
+    assert.equal(await page.locator('#checkList input[id^="chk_"]').first().isEnabled(), true);
     assert.equal(settingsReads(), timesOut ? 2 : 1);
     assert.deepEqual(await page.evaluate(() => FUT.accounts().map(account => account.name)), hasSettings ? ['Cuenta de prueba'] : []);
     assert.equal(cloud.e.pedidas.filter(r => r.ruta.startsWith('/rest/') && r.m !== 'GET').length, 0);

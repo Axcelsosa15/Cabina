@@ -164,20 +164,20 @@ const wf = readFileSync(join(raiz, '.github/workflows/pagina.yml'), 'utf8');
    daría un rojo por leer la explicación. Es el protocolo 14 del repositorio. */
 const yaml = wf.split('\n').filter(l => !/^\s*#/.test(l)).join('\n');
 /* Cada línea que nombra el HTML publicado tiene que ser una de DOS formas: la
-   copia literal, o una lectura para comparar hashes. Cualquier otra —un
+   copia literal, o una comparación de sólo lectura. Cualquier otra —un
    write_text de python, un sed -i, una redirección— es una reescritura, y es
    exactamente lo que rompió «lo publicado es lo probado». Se clasifica por
    forma en vez de buscar herramientas una por una: así un reescritor que nadie
    previó (awk, tee, perl) tampoco pasa. */
 const COPIA = /^cp index\.html sitio\/index\.html$/;
-const LECTURA = /^esperado="\$\(sha256sum sitio\/index\.html \| cut -d' ' -f1\)"$/;
+const LECTURA = /^&& cmp -s publicado\.html sitio\/index\.html \\$/;
 const tocan = yaml.split('\n').map(l => l.trim()).filter(l => l.includes('sitio/index.html'));
 const sospechosas = tocan.filter(l => !COPIA.test(l) && !LECTURA.test(l));
 ok(sospechosas.length === 0 && tocan.some(l => COPIA.test(l)),
    'ninguna etapa del workflow reescribe sitio/index.html',
    sospechosas.length ? `reescritura: ${sospechosas.join(' · ').slice(0, 160)}`
      : tocan.some(l => COPIA.test(l))
-       ? `${tocan.length} líneas lo nombran: la copia literal y la lectura del hash`
+       ? `${tocan.length} líneas lo nombran: la copia literal y la comparación byte a byte`
        : 'no se encontró la copia `cp index.html sitio/index.html`');
 ok(!/cabina-refinement\.css/.test(yaml), 'el workflow no publica ni enlaza hojas externas',
    /cabina-refinement\.css/.test(yaml) ? 'vuelve a aparecer cabina-refinement.css en el YAML' : 'ninguna referencia activa');
