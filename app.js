@@ -2580,7 +2580,11 @@
   setInterval(() => {
     if (document.visibilityState !== "visible") return;
     if (!state.nube || !state.db || !state.db.refresca) return;
-    if (nube.sinRed || nube.caducada) return;   // no insistir contra algo que ya sabemos caído
+    // Un fallo de fetch no equivale a que el navegador esté offline. Si se
+    // reinicia Supabase con la pestaña abierta, no llega un evento "online".
+    // La suscripción tiene backoff; cuando el navegador sí está offline,
+    // esperamos su evento online sin insistir.
+    if (navigator.onLine === false || nube.caducada) return;
     state.db.refresca();
   }, 10000);
 
