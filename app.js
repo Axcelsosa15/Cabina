@@ -1017,8 +1017,10 @@
       if (state.demo) return;
       const primeraCarga = !state.cfgConocida;
       state.cfgConocida = true;
-       state.cfgRemota = !!snap.exists;
-       setStoreLabel();
+      state.cfgRemota = !!snap.exists;
+      setStoreLabel();
+      // Confirmar una configuración vacía o idéntica también completa la carga.
+      if (primeraCarga && state.listo) fanout(FANOUT_SEL);
       if (!snap.exists) return;
       const incoming = normalize(snap.data());
       /* UN DOCUMENTO VIEJO NO PISA UNO NUEVO ────────────────────────────────
@@ -1060,7 +1062,6 @@
       if (!state.listo) return;
       const ae = document.activeElement; const typing = ae && ae.dataset && ae.dataset.f;
       if (state.editing || typing) { renderAccountsMeters(); updateCheckProgress(); } else renderSettings();
-      if (primeraCarga) fanout(FANOUT_SEL);
     }, () => {});
     subscribeDay();
     db.collection("days").onSnapshot(q => {
@@ -1811,14 +1812,29 @@
   function sesGuarda(s) { nube.ses = s; try { if (s) localStorage.setItem(SES_KEY, JSON.stringify(s)); else localStorage.removeItem(SES_KEY); } catch (e) { } }
 
   async function nubeHttp(ruta, opt) {
-    let r;
-    /* `crudo`: el cuerpo va tal cual (una imagen), no como JSON. `blob`: la
-       respuesta se devuelve como Blob (una imagen), no se interpreta. */
-    try { r = await fetch(NUBE_URL + ruta, { method: opt.method || "GET", headers: opt.headers, body: opt.body == null ? undefined : opt.crudo ? opt.body : JSON.stringify(opt.body) }); }
-    catch (e) { marcaRed(false); throw { code: "sin_conexion" }; }
+    const control = new AbortController();
+    const plazo = setTimeout(() => control.abort(), 30000);
+    let r, txt;
+    try {
+      r = await fetch(NUBE_URL + ruta, {
+        method: opt.method || "GET", headers: opt.headers, signal: control.signal,
+        body: opt.body == null ? undefined : opt.crudo ? opt.body : JSON.stringify(opt.body)
+      });
+      if (opt.blob && r.ok) {
+        const blob = await r.blob();
+        marcaRed(true);
+        return blob;
+      }
+      txt = await r.text();
+    } catch (e) {
+      if (control.signal.aborted) throw { code: "tiempo_de_espera" };
+      marcaRed(false);
+      throw { code: "sin_conexion" };
+    } finally {
+      clearTimeout(plazo);
+    }
     marcaRed(true);
-    if (opt.blob && r.ok) return r.blob();
-    const txt = await r.text(); let j = null;
+    let j = null;
     try { j = txt ? JSON.parse(txt) : null; } catch (e) { j = null; }
     if (!r.ok) throw { code: String((j && (j.error_code || j.code || j.error)) || ("http_" + r.status)), msg: String((j && (j.msg || j.message || j.error_description)) || ""), status: r.status };
     return j;
@@ -1926,6 +1942,22 @@
       if (lect.fallos <= 2) ultima = 0;
       setStoreLabel();
     }
+    function cargaSuscripcion(s, leer, recibir, error) {
+      // Un refresco no debe descartar una lectura lenta que aún puede responder.
+      if (s.cargando) return;
+      s.cargando = true;
+      cuando(leer, dato => {
+        s.cargando = false;
+        if (!subs.has(s)) return;
+        leeOk(s);
+        recibir(dato);
+      }, e => {
+        s.cargando = false;
+        if (!subs.has(s)) return;
+        leeMal(s, e);
+        if (error) error(e);
+      });
+    }
     function ordena(q, filas) {
       let a = filas.slice();
       if (q.orden) {
@@ -1956,17 +1988,8 @@
         },
         async delete() { await be.borra(p); avisa(p, null); },
         onSnapshot(cb, err) {
-          const s = { path: p, seq: 0,
-            carga() {
-              const mio = ++s.seq;
-              cuando(() => be.leeDoc(p), d => {
-                if (!subs.has(s) || mio !== s.seq) return;
-                leeOk(s); cb(snapDoc(d));
-              }, e => {
-                if (!subs.has(s) || mio !== s.seq) return;
-                leeMal(s, e); if (err) err(e);
-              });
-            },
+          const s = { path: p,
+            carga() { cargaSuscripcion(s, () => be.leeDoc(p), d => cb(snapDoc(d)), err); },
             cambia(d) { cb(snapDoc(d)); } };
           return suscribe(s);
         },
@@ -1980,19 +2003,12 @@
         onSnapshot(cb, err) {
           const s = { q, filas: new Map(),
             emite() { cb(snapFilas(ordena(q, [...s.filas].map(([path, data]) => ({ path, data }))))); },
-            /* UNA LECTURA REZAGADA NO PISA A UNA MÁS NUEVA. Con el tic periódico
-               las lecturas dejaron de ser esporádicas (una al volver a la
-               pestaña) y pasaron a ser continuas, así que una respuesta que
-               tarda más que el tope de 20 s puede llegar DESPUÉS de la
-               siguiente y reemplazar el mapa con datos más viejos. La capa de
-               arriba lo aguanta —`attachDb` compara sellos y una ficha vieja no
-               gana— pero `leeFilas` también deja la `version` de cada documento
-               para la escritura condicional, y ahí una versión rezagada provoca
-               un CONFLICTO FALSO en la siguiente edición: nadie cambió nada y
-               el usuario ve la pantalla de conflicto. Se descarta la respuesta
-               que ya quedó atrás. */
-            seq: 0,
-            carga() { const mio = ++s.seq; cuando(() => be.leeFilas(q), a => { if (!subs.has(s) || mio !== s.seq) return; leeOk(s); s.filas = new Map(a.map(r => [r.path, r.data])); s.emite(); }, e => { if (!subs.has(s) || mio !== s.seq) return; leeMal(s, e); if (err) err(e); }); },
+            carga() {
+              cargaSuscripcion(s, () => be.leeFilas(q), a => {
+                s.filas = new Map(a.map(r => [r.path, r.data]));
+                s.emite();
+              }, err);
+            },
             cambia(d, p) { if (d == null) s.filas.delete(p); else s.filas.set(p, d); s.emite(); } };
           return suscribe(s);
         },
@@ -2570,6 +2586,7 @@
   }
   function nubeError(e) {
     const c = String((e && e.code) || ""), m = String((e && e.msg) || ""), st = e && e.status;
+    if (c === "tiempo_de_espera") return "El servidor de cuentas tardó demasiado en responder. Inténtalo de nuevo.";
     if (c === "sin_conexion") return "No hay conexión con el servidor de cuentas. Inténtalo en un momento.";
     if (c === "invalid_credentials" || /invalid login/i.test(m)) return "Email o contraseña incorrectos.";
     if (c === "email_not_confirmed") return "Falta confirmar el email: abre el enlace que te enviamos.";
@@ -6248,7 +6265,13 @@
     let motivo = "", primaria = "", otras = [];
     const btn = (act, txt, cls) => `<button type="button" class="btn ${cls || ""}" data-ses-act="${act}"${cargando || state.demo ? " disabled" : ""}>${esc(txt)}</button>`;
     if (state.demo) motivo = "Modo demo: la sesión no se guarda.";
-    else if (s.estado === "preparacion") {
+    else if (cargando) {
+      motivo = "Esperando los datos de tu cuenta para poder iniciar o cerrar la sesión.";
+      if (state.nube) otras = [
+        '<button type="button" class="btn ghost" data-ses-act="reintentar-carga">Reintentar carga</button>',
+        '<button type="button" class="btn ghost" data-ses-act="ver-prep">Revisar preparación</button>'
+      ];
+    } else if (s.estado === "preparacion") {
       motivo = previa ? `La sesión del ${sesFecha(previa.date)} sigue abierta. Ciérrala antes de preparar la de hoy.`
         : falt.length ? `Falta: ${falt.join(" · ")}.` : "Plan, ventana y límites listos para confirmar.";
       primaria = previa ? btn("cerrar-previa", `Cerrar la sesión del ${sesFecha(previa.date)}`, "primary") : btn("iniciar", falt.length ? "Iniciar con datos incompletos" : "Iniciar sesión", "primary");
@@ -6414,6 +6437,11 @@
       }
       const b = e.target.closest("button[data-ses-act]"); if (!b || b.disabled) return;
       const act = b.dataset.sesAct;
+      if (act === "reintentar-carga") {
+        if (nube.caducada) return abreCuenta("fuera");
+        state.db.refresca(true);
+        return;
+      }
       if (act === "cancelar") return sesCierraForm();
       if (act.startsWith("form-")) return sesAbreForm(act.slice(5));
       if (act === "iniciar") { const err = sesionAccion("iniciar", { plan: sesionPlanNuevo() }); if (err) { sesUi.error = ""; sesUi.aviso = SES_ERR[err] || err; sesUi.sig = ""; renderSesion(); } else sesCierraForm("Sesión iniciada: plan v1 guardado con el día."); return; }
