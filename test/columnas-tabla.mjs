@@ -20,7 +20,7 @@ try {
   await page.goto(`http://127.0.0.1:${srv.address().port}/`, { waitUntil: 'load' });
   await page.waitForFunction(() => typeof window.FUT !== 'undefined', null, { timeout: 20000 });
 
-  await page.click('.tabbtn[data-tab="calc"]');
+  await page.evaluate(s => document.querySelector(s).click(), ".tabbtn[data-tab=\"calc\"]");
   await page.click('#viewPrefsOpen');
   await page.waitForSelector('#viewPrefs:not([hidden])');
   const group = page.locator('#viewPrefsList .view-prefs-table-group[data-view-tab="calc"]').first();
@@ -144,7 +144,7 @@ try {
   await page.locator('#viewPrefsDone').click();
   await page.reload({ waitUntil: 'load' });
   await page.waitForFunction(() => typeof window.FUT !== 'undefined', null, { timeout: 20000 });
-  await page.click('.tabbtn[data-tab="calc"]');
+  await page.evaluate(s => document.querySelector(s).click(), ".tabbtn[data-tab=\"calc\"]");
   await page.waitForTimeout(300);
   const stillHidden = await page.evaluate((label) => {
     const name = String(label || '').replace(/^Mostrar columna\s+/, '');

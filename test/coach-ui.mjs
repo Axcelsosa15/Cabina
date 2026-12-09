@@ -46,11 +46,12 @@ async function open(width, seed) {
 /* Dock Bitácora: Insights/Estudio viven en Más en móvil; en escritorio siguen en #tabnav. */
 async function irTab(page, tab) {
   const btn = page.locator('#tabnav [data-tab="' + tab + '"]');
+  const enMas = page.locator('#mobileMoreOv [data-mobile-more-tab="' + tab + '"]');
   if (await btn.isVisible()) await btn.click();
-  else {
+  else if (await enMas.count() && await page.locator('#mobileMoreBtn').isVisible()) {
     await page.locator('#mobileMoreBtn').click();
-    await page.locator('#mobileMoreOv [data-mobile-more-tab="' + tab + '"]').click();
-  }
+    await enMas.click();
+  } else await page.evaluate(t => document.querySelector('#tabnav .tabbtn[data-tab="' + t + '"]').click(), tab);
   await page.waitForFunction(t => document.querySelector('.tab.active')?.dataset.tab === t, tab);
 }
 try {

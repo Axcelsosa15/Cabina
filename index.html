@@ -9,7 +9,7 @@
      hable con alguien que no sea el proyecto Supabase (connect-src) o se chive
      pidiendo una imagen (img-src sólo data: y blob:). Las fuentes de Google son
      el único recurso externo. test/seguridad.mjs. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; manifest-src 'self'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: blob:; connect-src https://lazniuuedlhqomfyykvf.supabase.co; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; manifest-src 'self'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src https://lazniuuedlhqomfyykvf.supabase.co; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Cabina · cockpit de sesión</title>
 <meta name="description" content="Cabina: trading, inversiones y estudio profundo de mercados, macroeconomía y riesgo.">
@@ -3111,15 +3111,15 @@ body.editing .check li > .tools button { min-width: 34px; min-height: 34px; }
 @media (max-width: 700px) {
   .tabnav#tabnav { overflow-x: hidden; justify-content: space-between; }
   #tabnav .tabbtn { position: relative; }
-  /* Dock Bitácora: Inicio · Operaciones · Analítica · Diario · Más.
-     Estudio y el resto viven en el sheet «Más». */
+  /* Dock: Inicio · Operaciones · Analítica · Calendario · Más.
+     Diario y el resto viven en el sheet «Más». */
   #tabnav .tabbtn[data-tab="cuentas"],
   #tabnav .tabbtn[data-tab="historial"],
   #tabnav .tabbtn[data-tab="playbook"],
   #tabnav .tabbtn[data-tab="ideas"],
   #tabnav .tabbtn[data-tab="calc"],
   #tabnav .tabbtn[data-tab="ajustes"],
-  #tabnav .tabbtn[data-tab="calendario"],
+  #tabnav .tabbtn[data-tab="diario"],
   #tabnav .tabbtn[data-tab="estadisticas"],
   #tabnav .tabbtn[data-tab="correlaciones"],
   #tabnav .tabbtn[data-tab="insights"],
@@ -3128,11 +3128,11 @@ body.editing .check li > .tools button { min-width: 34px; min-height: 34px; }
   #tabnav .tabbtn[data-tab="cabina"],
   #tabnav .tabbtn[data-tab="futuros"],
   #tabnav .tabbtn[data-tab="edge"],
-  #tabnav .tabbtn[data-tab="diario"] { flex: 1 1 0; min-width: 0; }
+  #tabnav .tabbtn[data-tab="calendario"] { flex: 1 1 0; min-width: 0; }
   #tabnav .tabbtn[data-tab="cabina"] { order: 1; }
   #tabnav .tabbtn[data-tab="futuros"] { order: 2; }
   #tabnav .tabbtn[data-tab="edge"] { order: 3; }
-  #tabnav .tabbtn[data-tab="diario"] { order: 4; }
+  #tabnav .tabbtn[data-tab="calendario"] { order: 4; }
   #tabnav #mobileMoreBtn { order: 5; }
   #tabnav .tabbtn .n:empty { display: none; }
   /* Los rótulos del dock son ::after; la línea activa de escritorio no puede
@@ -5625,6 +5625,160 @@ html[data-cabina-visual-theme] :is(.sesbar,#panelJournal,#panelCheck,.ftview[dat
 .sesbar :is(button,select,textarea,input,summary):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media(max-width:560px){.sesbar-id,.sesbar-res{grid-template-columns:repeat(2,minmax(0,1fr))}.sesbar-acc .btn{flex:1 1 150px}}
 
+/* Lectura del journal y de las curvas.
+   Las celdas de cuenta y setup heredaban overflow-wrap:anywhere y partían
+   «Evaluación» a media palabra; la fila medía ~99px. Los números, la fecha
+   y el nombre van en una línea y la tabla se desplaza. La lección sí parte,
+   pero por palabras y con un ancho mínimo. */
+#jrTable table.t :is(td, th),
+#mxTabla table.t :is(td, th) {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+  vertical-align: middle;
+}
+#jrTable table.t td.notes {
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
+  min-width: 14rem;
+  max-width: 22rem;
+  vertical-align: top;
+}
+#jrTable table.t td.act { white-space: nowrap; }
+#jrTable table.t td.act .btn { min-height: 36px; white-space: nowrap; }
+#jrTable table.t td.r.pos,
+#jrTable table.t td.r.neg,
+#mxTabla table.t td.r.pos,
+#mxTabla table.t td.r.neg { font-weight: 600; }
+.qec:has(> .qv.good) { box-shadow: inset 3px 0 0 var(--positive); }
+.qec:has(> .qv.bad) { box-shadow: inset 3px 0 0 var(--negative); }
+.seg button.active,
+.seg button[aria-pressed="true"] {
+  box-shadow: var(--sh-1), inset 0 -2px 0 var(--accent);
+  color: var(--text);
+}
+.seg button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  z-index: 1;
+}
+svg.chart .bar.pos, .chart .bar.pos { fill: var(--positive) !important; }
+svg.chart .bar.neg, .chart .bar.neg { fill: var(--negative) !important; }
+.chart .s1 { stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }
+.chart .a1 { opacity: .18; }
+svg.chart .s1.up, .chart .s1.up { stroke: var(--positive) !important; }
+svg.chart .s1.down, .chart .s1.down { stroke: var(--negative) !important; }
+svg.chart .a1.up, .chart .a1.up { fill: var(--positive) !important; }
+svg.chart .a1.down, .chart .a1.down { fill: var(--negative) !important; }
+svg.chart .end.up, .chart .end.up { fill: var(--positive) !important; }
+svg.chart .end.down, .chart .end.down { fill: var(--negative) !important; }
+.demobar {
+  border-style: solid;
+  border-width: 1px 1px 1px 3px;
+  border-color: color-mix(in srgb, var(--warning) 45%, var(--line));
+  border-left-color: var(--warning);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-ui);
+}
+.demobar b { color: var(--warning); }
+.demobar > span { color: var(--muted); line-height: 1.4; }
+@media (max-width: 1279px) {
+  .demobar { flex-wrap: nowrap; align-items: center; gap: 8px; padding: 8px 10px; margin-bottom: 10px; }
+  .demobar > span {
+    flex: 1 1 auto; min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .demobar > b, .demobar .editbtn { flex: none; }
+}
+.btn.primary, #quickBtn, #ftNew, #ivNew, #qtGo {
+  background: var(--accent) !important;
+  background-image: none !important;
+  color: var(--accent-ink) !important;
+  border-color: var(--accent) !important;
+}
+/* El acento no puede tapar «fuera de protocolo». El rosa claro con texto
+   rojo no llega a AA, así que el bloqueo es un rojo oscuro con texto claro. */
+.btn.primary.gated, #ftNew.gated, #qtGo.gated {
+  background: #8d2f2c !important;
+  background-image: none !important;
+  color: #f8fafc !important;
+  border-color: #8d2f2c !important;
+}
+.tab th, .hint, .help, .edsec-h, .panel > header .meta, .note {
+  color: var(--muted);
+}
+.tab th { font-size: 12.5px; }
+.hint, .help, .edsec-h { font-size: 13px; line-height: 1.45; }
+/* Chromium envuelve el cuerpo de <details> en ::details-content. Una rejilla
+   de seis en el propio <details> deja ese cajón en la primera columna: el
+   tamaño mide la mitad que la firma aunque grid-column diga span 2. */
+details.ed-more {
+  grid-column: 1 / -1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: subgrid;
+  border-top: 1px solid var(--line);
+  margin-top: 8px;
+}
+details.ed-more > summary,
+details.ed-more::details-content { grid-column: 1 / -1; }
+details.ed-more::details-content {
+  display: grid;
+  grid-template-columns: subgrid;
+  min-width: 0;
+}
+details.ed-more > summary { cursor: pointer; min-height: 44px; padding: 12px 2px; font-weight: 600; }
+.settings-heading h1 { font: 700 clamp(22px, 2.25vw, 28px)/1.17 var(--font-ui); letter-spacing: -.035em; }
+.settings-shell { max-width: none; padding-top: 0; }
+#navGroupBar { display: none !important; }
+nav.tabnav#tabnav > .tabbtn.tabbtn-child[data-tab],
+#tabnav .sidebar-section-folded { display: none !important; }
+.section-nav { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+.section-nav[hidden] { display: none !important; }
+.section-tab {
+  min-height: 36px; padding: 6px 12px; border: 1px solid var(--line);
+  border-radius: var(--r-sm); background: transparent; color: var(--muted);
+  font: 600 13px/1.3 var(--font-ui); cursor: pointer;
+}
+.section-tab.on, .section-tab[aria-pressed="true"] {
+  background: var(--surface); color: var(--text);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.section-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#panelCabCal, #jStrip, #cabFasePrep { display: none !important; }
+@media (max-width: 700px) {
+  #jrTable table.jr-cards thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  #jrTable table.jr-cards, #jrTable table.jr-cards tbody, #jrTable table.jr-cards tr, #jrTable table.jr-cards td { display: block; width: auto; }
+  #jrTable table.jr-cards tr[data-id] {
+    border: 1px solid var(--line); border-radius: 12px; margin: 0 0 10px; padding: 8px 12px; background: var(--surface);
+  }
+  #jrTable table.jr-cards td {
+    display: flex; justify-content: space-between; gap: 12px; border: 0; padding: 3px 0;
+    white-space: normal; position: static; box-shadow: none;
+  }
+  #jrTable table.jr-cards td::before {
+    content: attr(data-label); color: var(--muted); font: 600 12px/1.4 var(--font-ui); flex: 0 0 42%;
+  }
+  #jrTable table.jr-cards td.act { justify-content: flex-end; }
+  #jrTable table.jr-cards td.act::before { content: none; }
+}
+@media (max-width: 700px) {
+  .topbar .brand { margin-bottom: 2px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .qec, .seg button, #jrTable tbody tr { transition: none; }
+}
+.view-prefs-head h2 { font: 600 18px/1.25 var(--font-ui); letter-spacing: -.02em; }
+.view-prefs-tools { flex-wrap: wrap; align-items: center; }
+.view-prefs-tools > strong {
+  flex: 1 0 100%; margin: 0;
+  color: var(--muted); font: 600 11px/1.4 var(--font-ui);
+  letter-spacing: .08em; text-transform: uppercase;
+}
+.settings-shell .settings-heading h1 { font: 700 clamp(22px, 2.25vw, 28px)/1.17 var(--font-ui); letter-spacing: -.035em; }
+
 </style>
 </head>
 <body>
@@ -5682,26 +5836,27 @@ html[data-cabina-visual-theme] :is(.sesbar,#panelJournal,#panelCheck,.ftview[dat
   <button class="tabbtn active" data-tab="cabina" data-nav-group="operar" title="Inicio"><svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 3l9 8M5 10v11h14V10M9 21v-7h6v7"/></svg>Inicio</button>
   <button class="tabbtn" data-tab="futuros" data-nav-group="operar" title="Operaciones"><svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18 10 12l4 3 6-10M14 5h6v6"/></svg>Operaciones<span class="n" id="nFut"></span></button>
   <button class="tabbtn" data-tab="calendario" data-nav-group="operar" title="Calendario"><svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>Calendario</button>
-  <button class="tabbtn" data-tab="diario" data-nav-group="operar" title="Diario"><svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>Diario</button>
+  <button class="tabbtn tabbtn-child" data-tab="diario" data-nav-group="operar" title="Diario"><svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>Diario</button>
   <h2 class="sidebar-section">Analizar</h2>
   <button class="tabbtn" data-tab="edge" data-nav-group="analizar" title="Analítica"><svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h17M5 16l5-5 4 3 6-9"/></svg>Analítica</button>
-  <button class="tabbtn" data-tab="estadisticas" data-nav-group="analizar" title="Estadísticas"><svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10h4v10m4 0V4h4v16m4 0V8"/></svg>Estadísticas</button>
-  <button class="tabbtn" data-tab="correlaciones" data-nav-group="analizar" title="Correlaciones"><svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="16" r="2"/><circle cx="12" cy="8" r="2"/><circle cx="18" cy="14" r="2"/><path d="M8 15 11 9m2 1 4 4"/></svg>Correlaciones</button>
-  <button class="tabbtn" data-tab="insights" data-nav-group="analizar" title="Insights"><svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>Insights</button>
-  <button class="tabbtn" data-tab="historial" data-nav-group="analizar" title="Historial"><svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7m2-4v6l4 2"/></svg>Historial<span class="n" id="nHist"></span></button>
+  <button class="tabbtn tabbtn-child" data-tab="estadisticas" data-nav-group="analizar" title="Estadísticas"><svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10h4v10m4 0V4h4v16m4 0V8"/></svg>Estadísticas</button>
+  <button class="tabbtn tabbtn-child" data-tab="correlaciones" data-nav-group="analizar" title="Correlaciones"><svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="16" r="2"/><circle cx="12" cy="8" r="2"/><circle cx="18" cy="14" r="2"/><path d="M8 15 11 9m2 1 4 4"/></svg>Correlaciones</button>
+  <button class="tabbtn tabbtn-child" data-tab="insights" data-nav-group="analizar" title="Insights"><svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>Insights</button>
+  <button class="tabbtn tabbtn-child" data-tab="historial" data-nav-group="analizar" title="Historial"><svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7m2-4v6l4 2"/></svg>Historial<span class="n" id="nHist"></span></button>
   <h2 class="sidebar-section">Desarrollar</h2>
   <button class="tabbtn" data-tab="estudio" data-nav-group="desarrollar" title="Estudio"><svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h7l2 2 2-2h7v15h-7l-2 2-2-2H3zM12 6v15"/></svg>Estudio<span class="n" id="nResearch"></span></button>
-  <button class="tabbtn" data-tab="playbook" data-nav-group="desarrollar" title="Estrategias"><svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14v18H5zM8 8h8M8 12h8M8 16h5"/></svg>Estrategias<span class="n" id="nPlaybook"></span></button>
+  <button class="tabbtn tabbtn-child" data-tab="playbook" data-nav-group="desarrollar" title="Estrategias"><svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14v18H5zM8 8h8M8 12h8M8 16h5"/></svg>Estrategias<span class="n" id="nPlaybook"></span></button>
   <h2 class="sidebar-section">Capital</h2>
   <button class="tabbtn" data-tab="cuentas" data-nav-group="capital" title="Cuentas"><svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v15H4zM4 9h16M14 14h6"/></svg>Cuentas<span class="n" id="nCuentas"></span></button>
   <button class="tabbtn" data-tab="invest" data-nav-group="capital" title="Inversiones"><svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10h4v10m4 0V4h4v16m4 0V8"/></svg>Inversiones<span class="n" id="nInvest"></span></button>
-  <h2 class="sidebar-section">Herramientas</h2>
-  <button class="tabbtn" data-tab="ideas" data-nav-group="herramientas" title="Oportunidades"><svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M9 21h6M8 13a6 6 0 1 1 8 0l-1 2H9z"/></svg>Oportunidades<span class="n" id="nIdeas"></span></button>
-  <button class="tabbtn" data-tab="calc" data-nav-group="herramientas" title="Calculadora"><svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14v18H5zM8 7h8M8 12h2m4 0h2m-8 4h2m4 0h2"/></svg>Calculadora</button>
+  <h2 class="sidebar-section sidebar-section-folded">Herramientas</h2>
+  <button class="tabbtn tabbtn-child" data-tab="ideas" data-nav-group="herramientas" title="Oportunidades"><svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M9 21h6M8 13a6 6 0 1 1 8 0l-1 2H9z"/></svg>Oportunidades<span class="n" id="nIdeas"></span></button>
+  <button class="tabbtn tabbtn-child" data-tab="calc" data-nav-group="herramientas" title="Calculadora"><svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14v18H5zM8 7h8M8 12h2m4 0h2m-8 4h2m4 0h2"/></svg>Calculadora</button>
   <button class="tabbtn" data-tab="ajustes" data-nav-group="sistema" title="Ajustes"><svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg>Ajustes</button>
 
   <button type="button" id="mobileMoreBtn" aria-label="Más secciones" aria-haspopup="dialog" aria-expanded="false" aria-controls="mobileMoreOv">Más</button>
 </nav>
+<nav id="sectionNav" class="section-nav" hidden aria-label="Dentro de la sección"></nav>
 
 <div id="mobileMoreOv" class="mobile-more-ov" hidden>
   <button type="button" class="mobile-more-backdrop" data-mobile-more-close aria-label="Cerrar menú Más" tabindex="-1"></button>
@@ -5711,22 +5866,11 @@ html[data-cabina-visual-theme] :is(.sesbar,#panelJournal,#panelCheck,.ftview[dat
       <button type="button" class="mobile-more-close" id="mobileMoreClose" data-mobile-more-close aria-label="Cerrar">×</button>
     </header>
     <div class="mobile-more-grid">
-      <h3 class="mobile-more-label">Operar</h3>
-      <button type="button" data-mobile-more-tab="calendario">Calendario</button>
-      <h3 class="mobile-more-label">Analizar</h3>
-      <button type="button" data-mobile-more-tab="estadisticas">Estadísticas</button>
-      <button type="button" data-mobile-more-tab="correlaciones">Correlaciones</button>
-      <button type="button" data-mobile-more-tab="insights">Insights</button>
-      <button type="button" data-mobile-more-tab="historial">Historial</button>
-      <h3 class="mobile-more-label">Desarrollar</h3>
-      <button type="button" data-mobile-more-tab="estudio">Estudio</button>
-      <button type="button" data-mobile-more-tab="playbook">Estrategias</button>
       <h3 class="mobile-more-label">Capital</h3>
       <button type="button" data-mobile-more-tab="cuentas">Cuentas</button>
       <button type="button" data-mobile-more-tab="invest">Inversiones</button>
-      <h3 class="mobile-more-label">Herramientas</h3>
-      <button type="button" data-mobile-more-tab="ideas">Oportunidades</button>
-      <button type="button" data-mobile-more-tab="calc">Calculadora</button>
+      <h3 class="mobile-more-label">Desarrollar</h3>
+      <button type="button" data-mobile-more-tab="estudio">Estudio</button>
       <h3 class="mobile-more-label">Sistema</h3>
       <button type="button" data-mobile-more-tab="ajustes">Ajustes</button>
     </div>
@@ -5735,7 +5879,7 @@ html[data-cabina-visual-theme] :is(.sesbar,#panelJournal,#panelCheck,.ftview[dat
 
 <div class="demobar" id="demoBar" hidden>
   <b>Demo</b>
-  <span>Datos de ejemplo · los cambios del journal no se guardan.</span>
+  <span title="Datos de ejemplo · los cambios del journal no se guardan.">Datos de ejemplo · los cambios del journal no se guardan.</span>
   <button type="button" class="editbtn" id="demoExit" style="margin-left:auto">Salir de demo</button>
 </div>
 <div class="cuentabar" id="cuentaBar" hidden>
@@ -5968,7 +6112,7 @@ html[data-cabina-visual-theme] :is(.sesbar,#panelJournal,#panelCheck,.ftview[dat
         <section class="cab-fase" data-cab-fase="prep" id="cabFasePrep" aria-labelledby="cabFasePrepT">
           <h3 class="cab-fase-t" id="cabFasePrepT">Preparación</h3>
           <div class="cab-session-account"><label class="lab" for="cabAcct">Cuenta de trabajo</label><select id="cabAcct"><option value="">todas las cuentas</option></select></div>
-          <p class="hint cab-fase-hint">Checklist, ventana y reglas: panel Pre-sesión. Confirma el plan en la barra de arriba.</p>
+          <p class="hint cab-fase-hint">La lista y la ventana están en Pre-sesión, justo debajo. El plan se confirma en la barra de arriba.</p>
         </section>
         <section class="cab-fase" data-cab-fase="ops" id="cabFaseOps" aria-labelledby="cabFaseOpsT">
           <h3 class="cab-fase-t" id="cabFaseOpsT">Registro</h3>
@@ -6080,7 +6224,7 @@ html[data-cabina-visual-theme] :is(.sesbar,#panelJournal,#panelCheck,.ftview[dat
 </div>
 </details>
 <div class="cab-canvas-editor">
-<button type="button" class="btn" id="cabCanvasEdit">Editar posición y tamaño</button>
+<button type="button" class="btn ghost" id="cabCanvasEdit">Editar posición y tamaño</button>
 <div id="cabCanvasTools" hidden>
 <div class="cab-layout-tools">
 <label>Panel <select id="cabCanvasPanel"></select></label>

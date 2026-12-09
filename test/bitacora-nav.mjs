@@ -17,7 +17,7 @@ await page.goto('file://' + process.cwd() + '/../index.html');
 await arrancada(page, '.tabbtn');
 
 for (const tab of tabs) {
-  await page.click(`#tabnav .tabbtn[data-tab="${tab}"]`);
+  await page.evaluate(t => document.querySelector('#tabnav .tabbtn[data-tab="' + t + '"]').click(), tab);
   await quieto(page);
   const active = await page.evaluate(() => document.querySelector('.tab.active')?.dataset.tab);
   ok(active === tab, `tab ${tab} activo`, active);

@@ -37,7 +37,7 @@ try {
       width+'px · original calculation guidance and Settings help remain available, no extra CSS layer');
     if(width===1440){
       for(const tab of tabs){
-        await page.locator('#tabnav > .tabbtn[data-tab="'+tab+'"]').click();
+        await page.evaluate(tab => document.querySelector('#tabnav > .tabbtn[data-tab="' + tab + '"]').click(), tab);
         const value=await page.evaluate(tab=>{
           const area=document.querySelector('.tab[data-tab="'+tab+'"]');
           const head=area?.querySelector('h1');

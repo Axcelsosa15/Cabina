@@ -20,8 +20,11 @@ try {
     await arrancada(p, null);
     async function ir(tab) {
       const b=p.locator(`#tabnav [data-tab="${tab}"]`);
+      const enMas = p.locator(`#mobileMoreOv [data-mobile-more-tab="${tab}"]`);
       if(await b.isVisible()) await b.click();
-      else { await p.locator('#mobileMoreBtn').click(); await p.locator(`[data-mobile-more-tab="${tab}"]`).click(); }
+      else if (await enMas.count() && await p.locator('#mobileMoreBtn').isVisible()) {
+        await p.locator('#mobileMoreBtn').click(); await enMas.click();
+      } else await p.evaluate(t => document.querySelector('#tabnav .tabbtn[data-tab="' + t + '"]').click(), tab);
       await quieto(p);
     }
     await ir('ideas');

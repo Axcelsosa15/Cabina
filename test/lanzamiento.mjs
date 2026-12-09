@@ -44,12 +44,14 @@ for (const [w, nom] of [[1440, 'escritorio'], [430, 'telefono']]) {
   await p.waitForTimeout(1200);
   const vistos = [];
   for (const t of ['cabina', 'futuros', 'invest', 'playbook', 'ideas', 'calc']) {
-    if (w <= 430 && ['playbook', 'ideas', 'calc', 'invest'].includes(t)) {
+    if (w <= 430 && t === 'invest') {
       await p.click('#mobileMoreBtn');
-      await p.click('#mobileMoreOv [data-mobile-more-tab="' + t + '"]');
+      await p.click('#mobileMoreOv [data-mobile-more-tab="invest"]');
       await p.waitForFunction(() => document.getElementById('mobileMoreOv')?.hidden, null, { timeout: 5000 });
+    } else if (await p.locator('#tabnav > .tabbtn[data-tab="' + t + '"]').isVisible()) {
+      await p.click('#tabnav > .tabbtn[data-tab="' + t + '"]');
     } else {
-      await p.click(`[data-tab="${t}"]`);
+      await p.evaluate(tab => document.querySelector('#tabnav > .tabbtn[data-tab="' + tab + '"]').click(), t);
     }
     await p.waitForTimeout(200);
     const v = await p.evaluate(() => {

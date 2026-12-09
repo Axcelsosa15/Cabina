@@ -3031,9 +3031,34 @@
       if (!jr.length) openJournal({ date: dia });
     }
   }
-  function showTab(name) {
+  const SECCIONES = {
+  futuros: [["futuros", "Operaciones"], ["historial", "Historial"], ["diario", "Diario"]],
+  edge: [["edge", "Analítica"], ["estadisticas", "Estadísticas"], ["correlaciones", "Correlaciones"], ["insights", "Insights"]],
+  estudio: [["estudio", "Estudio"], ["playbook", "Estrategias"], ["ideas", "Oportunidades"], ["calc", "Calculadora"]],
+};
+function padreDe(name) {
+  for (const p of Object.keys(SECCIONES)) if (SECCIONES[p].some(h => h[0] === name)) return p;
+  return name;
+}
+function pintaSeccion(name) {
+  const nav = $("sectionNav"); if (!nav) return;
+  const p = padreDe(name);
+  const hs = SECCIONES[p];
+  if (!hs) { nav.hidden = true; nav.innerHTML = ""; return; }
+  nav.hidden = false;
+  nav.innerHTML = hs.map(([id, lab]) => `<button type="button" class="section-tab${id === name ? " on" : ""}" data-section-tab="${id}" aria-pressed="${id === name}">${lab}</button>`).join("");
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest && e.target.closest("[data-section-tab]");
+  if (!b || !b.closest("#sectionNav")) return;
+  const target = document.querySelector('#tabnav .tabbtn[data-tab="' + b.dataset.sectionTab + '"]');
+  if (target) target.click();
+});
+function showTab(name) {
     const parsed = parseHash();
     if (!name) name = parsed.name;
+    const parte = new URLSearchParams(parsed.search || "").get("parte");
+    if (parte && SECCIONES[name] && SECCIONES[name].some(h => h[0] === parte)) name = parte;
     /* Defensa: un caller antiguo pasaba el hash entero (`futuros?ids=…`) y
        fallaba el lookup → caía a Inicio y tiraba los parámetros. */
     if (name && name.includes("?")) name = name.split("?")[0];
@@ -3043,11 +3068,13 @@
     switchingTabScroll = true;
     state.tab = name;
     document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.tab === name));
+    const padre = padreDe(name);
     document.querySelectorAll("#tabnav .tabbtn").forEach(b => {
-      const active = b.dataset.tab === name;
+      const active = b.dataset.tab === padre;
       b.classList.toggle("active", active);
       if (active) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
     });
+    pintaSeccion(name);
     aLaVista(document.querySelector("#tabnav .tabbtn.active"));
     $("editToggle").hidden = name !== "cabina";
     if (name !== "cabina" && state.editing) setEditing(false);
@@ -4171,7 +4198,8 @@
     edCfg = cfg;
     $("edSave").disabled = false;
     $("edTitle").textContent = cfg.title;
-    $("edFields").innerHTML = cfg.fields.map(f => {
+    let plegado = false;
+    const cuerpo = cfg.fields.map(f => {
       const v = cfg.values[f.key];
       const w = f.w ? " w" + f.w : "";
       if (f.type === "nota") return `<p class="ednota${w}">${esc(f.label)}</p>`;
@@ -4181,7 +4209,14 @@
          La sección no añade datos: ordena los que ya había y dice en una línea
          qué se contesta en ella. */
       if (f.type === "riesgo") return `<div class="edrisk" id="edRiesgo" hidden></div>`;
-      if (f.type === "seccion") return `<div class="edsec"><span class="edsec-n">${esc(f.n || "")}</span><h3>${esc(f.label)}</h3>${f.help ? `<span class="edsec-h">${esc(f.help)}</span>` : ""}</div>`;
+      if (f.type === "seccion") {
+        const cabeza = `<div class="edsec"><span class="edsec-n">${esc(f.n || "")}</span><h3>${esc(f.label)}</h3>${f.help ? `<span class="edsec-h">${esc(f.help)}</span>` : ""}</div>`;
+        if (f.fold && !plegado) {
+          plegado = true;
+          return `<details class="ed-more"${f.foldOpen ? " open" : ""}><summary>${esc(f.fold)}</summary>${cabeza}`;
+        }
+        return cabeza;
+      }
       if (f.type === "checkbox") return `<div class="fld chk${w}"><input type="checkbox" id="ef_${f.key}" ${v ? "checked" : ""}><label for="ef_${f.key}">${esc(f.label)}</label></div>`;
       let ctl;
       if (f.type === "select") ctl = `<select id="ef_${f.key}">${f.options.map(o => `<option value="${esc(o[0])}" ${String(v ?? "") === String(o[0]) ? "selected" : ""}>${esc(o[1])}</option>`).join("")}</select>`;
@@ -4195,6 +4230,7 @@
       else ctl = `<input type="${f.type || "text"}" id="ef_${f.key}" value="${esc(v ?? "")}" placeholder="${esc(f.ph || "")}" ${f.step ? `step="${f.step}"` : ""} ${f.type === "number" ? `inputmode="${f.inputmode || (Number(f.step) === 1 ? "numeric" : "decimal")}"` : ""}>`;
       return `<div class="fld${w}"><label class="lab" for="ef_${f.key}">${esc(f.label)}</label>${ctl}${f.help ? `<div class="help">${esc(f.help)}</div>` : ""}</div>`;
     }).join("");
+    $("edFields").innerHTML = cuerpo + (plegado ? "</details>" : "");
     clearEditorValidation();
     $("edDelete").hidden = !cfg.onDelete;
     const za = $("edAvisos"); if (za) { za.hidden = true; za.innerHTML = ""; }
@@ -4613,6 +4649,7 @@
     $("goCount").textContent = `${done}/${n}`;
     updateGoBox();
     if (typeof renderSesion === "function") renderSesion();
+    if (typeof renderSessionStrip === "function") renderSessionStrip();
   }
   // La caja de permiso se recalcula cada segundo: depende de los checks Y del reloj.
   function updateGoBox() {
@@ -4641,7 +4678,7 @@
     else if (done === n) { cls += " ready"; txt = inWindow ? "Lista completa y ventana abierta. Permiso para operar con las reglas duras." : cerrado ? "Lista completa. Mercado cerrado: hoy no hay sesión." : diaOff ? `Lista completa. Hoy no es día operativo${prox ? `: tu ventana vuelve el ${prox}` : " y no tienes ningún día marcado"}.` : toOpen > 0 ? `Lista completa. Faltan ${hhmm(toOpen)} para la apertura.` : "Lista completa. Fuera de la ventana operativa: sin entradas nuevas."; }
     else if (inWindow) { cls += " blocked"; txt = gateMissing.length ? `Ventana abierta y falta un paso que bloquea: ${gateMissing[0].t}. Hoy no se entra.` : `Ventana abierta con la lista a medias: faltan ${missing.length} ${missing.length === 1 ? "paso" : "pasos"}. Termínala o no se entra.`; }
     else if (gateMissing.length && done >= n - 2) { cls += " blocked"; txt = `Falta: ${gateMissing[0].t}. Sin ese check no hay sesión.`; }
-    else if (cerrado || diaOff) txt = `${cerrado ? "Mercado cerrado" : "Hoy no es día operativo"}. Faltan ${missing.length} ${missing.length === 1 ? "paso" : "pasos"} para tener la lista lista ${prox ? `para el ${prox}` : "para cuando marques un día"}.`;
+    else if (cerrado || diaOff) txt = `${cerrado ? "Mercado cerrado" : "Hoy no es día operativo"}. Faltan ${missing.length} ${missing.length === 1 ? "paso" : "pasos"} para completar la lista${prox ? `: la ventana vuelve el ${prox}` : ""}.`;
     else if (toOpen > 0 && toOpen <= 180) { cls += toOpen <= 30 && missing.length > 2 ? " blocked" : ""; txt = `Faltan ${missing.length} ${missing.length === 1 ? "paso" : "pasos"} y ${hhmm(toOpen)} para la apertura. Siguiente: ${next}`; }
     else txt = `Faltan ${missing.length} ${missing.length === 1 ? "paso" : "pasos"}. Siguiente: ${next}`;
     if (go.className !== cls) go.className = cls;
@@ -5871,6 +5908,15 @@
     const ev = FUT.evaluateRules(id, state.today);
     const r = ev.risk || {};
     const rotas = (ev.violations || []).length, avisos = (ev.warnings || []).length;
+    /* LISTA y «datos incompletos» no pueden convivir. Si la preparación aún
+       no tiene pérdida máxima, checklist o pre-sesión, el estado del día no
+       es que las reglas estén en verde: es que todavía no hay reglas que vigilar. */
+    const faltPrep = (typeof sesionFaltantes === "function" && CS && sesionHoy().estado === "preparacion") ? sesionFaltantes() : [];
+    /* Sin pérdida máxima no hay vigilancia: LISTA en verde al lado de
+       «falta la pérdida máxima» es el mismo estado dicho dos veces al revés.
+       Vale en preparación y también después de iniciar. */
+    const sinTope = !r.ok;
+    const prepAbierta = ev.status === "READY" && (faltPrep.length > 0 || sinTope);
     const cel = (k, v, cls, sub) => `<div><span class="k">${esc(k)}</span><div class="v ${cls || ""}">${v}</div><div class="s">${sub}</div></div>`;
     el.innerHTML =
       cel("P&L del día", dia.closed ? (dia.pnl >= 0 ? "+" : "") + money(dia.pnl) : "—",
@@ -5878,11 +5924,11 @@
           dia.closed ? `${plu(dia.closed, "cerrada", "cerradas")}${dia.n > dia.closed ? ` · ${dia.n - dia.closed} abierta${dia.n - dia.closed === 1 ? "" : "s"}` : ""}` : "sin operaciones") +
       cel("Operaciones", String(dia.n || 0), dia.n ? "" : "dim",
           dia.closed ? `<span class="pos">${dia.wins}</span> / <span class="neg">${dia.losses}</span>${dia.be ? ` / ${dia.be} BE` : ""}` : "ninguna todavía") +
-      cel("Estado", `${ST_ICON[ev.status]} ${ST_LABEL[ev.status]}`,
-          ev.status === "READY" ? "good" : ev.status === "WARNING" || ev.status === "RESTRICTED" ? "warn" : "bad",
-          rotas ? plu(rotas, "regla rota", "reglas rotas") : avisos ? plu(avisos, "aviso", "avisos") : "sin reglas rotas") +
+      cel("Estado", prepAbierta ? "▲ INCOMPLETA" : `${ST_ICON[ev.status]} ${ST_LABEL[ev.status]}`,
+          prepAbierta ? "warn" : ev.status === "READY" ? "good" : ev.status === "WARNING" || ev.status === "RESTRICTED" ? "warn" : "bad",
+          prepAbierta ? esc(faltPrep[0] || "falta la pérdida máxima del día") : rotas ? plu(rotas, "regla rota", "reglas rotas") : avisos ? plu(avisos, "aviso", "avisos") : "sin reglas rotas") +
       cel("Riesgo restante", r.ok ? money(r.remaining) : "—", r.ok ? r.cls : "dim",
-          r.ok ? `de ${money(r.max)}` : "sin regla de pérdida máxima");
+          r.ok ? `de ${money(r.max)}` : "falta la pérdida máxima del día");
   }
 
   function renderJournalDay() {
@@ -5913,6 +5959,7 @@
     fillQtDest(); renderQtNote();
     try { paintGateButtons(); } catch (e) { }
     renderSesion();
+    renderSessionStrip();
   }
 
   /* ═══════════════ DIAGNÓSTICO ═══════════════
@@ -10434,7 +10481,9 @@
     if (k.streakHit) razones.push({ t: `${plu(k.streak, "pérdida seguida", "pérdidas seguidas")}`, d: `El límite son ${k.streakMax}. La regla dice cerrar el día.` });
     const n = state.settings.checks.length, marks = curChecks();
     const hechos = state.settings.checks.filter(c => marks[c.id]).length;
-    if (n && hechos < n) razones.push({ t: `Pre-sesión de ${sesShort(sesSel())} incompleta`, d: `${hechos} de ${n} pasos marcados.` });
+    /* Con el mercado cerrado la pre-sesión que se muestra es la SIGUIENTE
+       (Asia, el domingo). No es un protocolo roto de una operación de hoy. */
+    if (n && hechos < n && !marketClosed(etNow())) razones.push({ t: `Pre-sesión de ${sesShort(sesSel())} incompleta`, d: `${hechos} de ${n} pasos marcados.` });
     return { blocked: razones.length > 0, razones };
   }
   function gateHtml(g) {
@@ -12337,12 +12386,14 @@
     const path = pts.map((p, k) => (k ? "L" : "M") + x(p.i).toFixed(1) + " " + y(p.v).toFixed(1)).join(" ");
     const area = path + ` L${x(pts.length - 1).toFixed(1)} ${y(0).toFixed(1)} L${x(0).toFixed(1)} ${y(0).toFixed(1)} Z`;
     const ddPath = pts.map((p, k) => (k ? "L" : "M") + x(p.i).toFixed(1) + " " + y(p.v).toFixed(1)).join(" ") + pts.slice().reverse().map(p => ` L${x(p.i).toFixed(1)} ${y(p.v - p.dd).toFixed(1)}`).join("") + " Z";
-    const last = pts[pts.length - 1]; const fmtK = v => Math.abs(v) >= 1e3 ? "$" + (v / 1e3).toFixed(1) + "k" : "$" + v;
+    const last = pts[pts.length - 1];
+    const tono = last.v > 0 ? " up" : last.v < 0 ? " down" : "";
+    const fmtK = v => Math.abs(v) >= 1e3 ? (v < 0 ? "-$" : "$") + (Math.abs(v) / 1e3).toFixed(1) + "k" : money(v);
     $("eqMeta").innerHTML = `máx. drawdown <span class="neg">${money(maxDD)}</span>`;
     wrap.innerHTML = `<svg class="chart" id="eqChart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Curva de equity">
       <g class="grid">${ticks.map(v => `<line x1="${pl}" x2="${W - pr}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"></line><text x="${pl - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${fmtK(v)}</text>`).join("")}</g>
-      <path class="dd" d="${ddPath}"></path><path class="a1" d="${area}"></path><path class="s1" d="${path}"></path>
-      <circle class="end" cx="${x(last.i).toFixed(1)}" cy="${y(last.v).toFixed(1)}" r="4"></circle>
+      <path class="dd" d="${ddPath}"></path><path class="a1${tono}" d="${area}"></path><path class="s1${tono}" d="${path}"></path>
+      <circle class="end${tono}" cx="${x(last.i).toFixed(1)}" cy="${y(last.v).toFixed(1)}" r="4"></circle>
       <text x="${(x(last.i) - 8).toFixed(1)}" y="${(y(last.v) - 8).toFixed(1)}" text-anchor="end" style="fill:var(--text);font-weight:600">${money(last.v)}</text>
       <text x="${pl}" y="${H - 6}">1</text><text x="${W - pr}" y="${H - 6}" text-anchor="end">op. ${closed.length}</text>
       <g id="eqHover" style="display:none"><line class="xh" y1="${pt}" y2="${H - pb}"></line><circle class="hp" r="4"></circle></g>
@@ -12558,12 +12609,16 @@
       return `<th${cls}><button type="button" class="sortth${on ? " on" : ""}" data-sort="${key}"`
         + ` title="Ordenar por ${lb}" aria-label="Ordenar por ${lb}">${lb}${flecha}</button></th>`;
     }).join("");
-    wrap.innerHTML = `<table class="t"><thead><tr>${th}<th></th></tr></thead><tbody>${list.map(t => {
+    wrap.innerHTML = `<table class="t jr-cards"><thead><tr>${th}<th></th></tr></thead><tbody>${list.map(t => {
       const proto = [t.cStruct, t.cPull, t.cWindow, t.cSize].filter(Boolean).length;
       return `<tr data-id="${t.id}"><td><span class="dim">${dowOf(t.date)}</span> ${(t.date || "").slice(5)}</td><td>${esc(t.time ? h12(t.time) : "—")}</td><td>${sesTag(t)}</td><td class="ui">${esc(acctLabel(t.accountId)) || '<span class="dim">—</span>'}</td><td>${esc(t.instrument)}</td><td class="ui">${esc(pbName(t.setupId)) || '<span class="dim">—</span>'}</td><td class="${t.direction === "short" ? "neg" : "pos"}">${t.direction === "short" ? "S" : "L"}</td><td class="r">${t.qty ?? "—"}</td><td class="r">${t.entry ?? "—"}</td><td class="r">${t.stop ?? "—"}</td><td class="r">${t.exit ?? `<button type="button" class="hitstop" data-act="hitstop" title="Marcar que tocó el stop"${t.stop == null ? " disabled" : ""}>abierta${t.stop != null ? " · tocó el stop" : ""}</button>`}</td><td class="r dim">${t.rPlanned == null ? "—" : t.rPlanned.toFixed(1)}</td><td class="r ${t.rReal > 0 ? "pos" : t.rReal < 0 ? "neg" : ""}">${t.rReal == null ? "—" : (t.rReal >= 0 ? "+" : "") + t.rReal.toFixed(2)}</td><td class="r ${t.pnlEff > 0 ? "pos" : t.pnlEff < 0 ? "neg" : ""}">${t.pnlEff == null ? (t.multUnknown ? `<span class="chip warn" title="No hay valor de punto para ${esc(String(t.instrument || ""))}. Escribe el resultado a mano en «Resultado $» o usa un instrumento conocido.">falta $/punto</span>` : "—") : money(t.pnlEff)}</td><td>${esc(t.quality || "")}</td><td class="${proto === 4 ? "pos" : proto <= 2 ? "neg" : ""}">${proto}/4</td><td>${thumbCell(t)}</td><td class="notes">${esc(t.tags || "")}</td><td class="notes">${esc(t.lesson || "")}</td><td class="execs">${Array.isArray(t.executionLedger) && t.executionLedger.length ? `<details><summary>${plu(t.executionLedger.length, "fill", "fills")}</summary><div style="min-width:230px;max-width:330px;max-height:220px;overflow:auto;padding:7px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2)"><ol style="margin:0;padding-left:20px">${t.executionLedger.map(x => `<li style="margin:5px 0"><strong>${x.role === "entry" ? "Entrada" : "Salida"}</strong> · ${esc(x.date || t.date || "")} ${esc(x.time || "")}<br><span class="mono">${esc(String(x.qty ?? "—"))} × ${esc(String(x.price ?? "—"))}</span> · ${x.side === "buy" ? "buy" : x.side === "sell" ? "sell" : esc(String(x.side || "—"))}<br><span class="dim">Comisión ${money(Number(x.fees) || 0)} · ID ${esc(String(x.executionId || x.fingerprint || "sin ID").slice(0, 48))}</span></li>`).join("")}</ol></div></details>` : '<span class="dim">—</span>'}</td><td class="act"><button type="button" class="icon" data-act="edit" title="Editar">✎</button><button type="button" class="btn ghost sm" data-act="jr" title="Diario de esa sesión">Diario</button><button type="button" class="btn ghost sm" data-act="est" title="Revisar el día en Estudio">Estudio</button></td></tr>`;
     }).join("")}</tbody></table>${total > visibles.length
       ? `<div style="padding:12px 0;text-align:center"><button type="button" class="btn ghost" id="jrMas">Mostrar ${Math.min(JR_TRAMO, total - visibles.length)} más · quedan ${total - visibles.length}</button></div>`
       : ""}`;
+    const etiquetas = ["Fecha", "Hora", "Sesión", "Cuenta", "Instr.", "Setup", "Dir", "Ctos", "Entrada", "Stop", "Salida", "R plan", "R", "P&L", "Cal.", "Prot.", "Img", "Etiquetas", "Lección", "Ejecuciones"];
+    wrap.querySelectorAll("tbody tr").forEach(tr => {
+      [...tr.children].forEach((td, i) => { if (etiquetas[i]) td.dataset.label = etiquetas[i]; });
+    });
   }
   /* Una operación con stop pero sin salida sigue ABIERTA: el stop es un plan, no
      un hecho. Cuando de verdad lo toca, esto rellena la salida con el stop y el
@@ -13281,7 +13336,7 @@
     { key: "firm", label: "Firma", w: 2, ph: "Nombre de tu firma" },
     { key: "name", label: "Nombre de la cuenta", w: 2, ph: "Evaluación 50K" },
     { key: "kind", label: "Tipo", w: 2, ph: "Evaluación / Fondeada" },
-    { type: "seccion", n: "02", label: "Cuánto aguanta", help: "tamaño, drawdown y consistencia" },
+    { type: "seccion", n: "02", label: "Cuánto aguanta", help: "tamaño, drawdown y consistencia", fold: "Más detalles" },
     { key: "size", label: "Tamaño de la cuenta ($)", type: "number", step: "1000" },
     { key: "dd", label: "Drawdown máximo ($)", type: "number", step: "100" },
     { key: "ddKind", label: "Tipo de drawdown", type: "select", options: [], help: "bloqueado: sigue al pico y se congela · puro: sigue siempre · estático: fijo" },
@@ -13293,21 +13348,6 @@
     { key: "status", label: "Estado de la cuenta", type: "select", options: ESTADOS.map(x => [x[0], x[1]]) },
     { key: "total", label: "Ganancia previa ($)", type: "number", step: "10", w: 3, help: "lo que ya llevaba la cuenta antes de empezar a registrar aquí · en rojo se escribe con signo: -450" },
     { key: "best", label: "Mejor día previo ($)", type: "number", step: "10", w: 3, help: "el día verde más grande antes de registrar aquí · 0 si nunca hubo uno" },
-    /* ─── SI LA QUEMASTE ───
-       Dos campos, y los dos para una sola cuenta ya muerta. Van al final porque
-       en una cuenta viva no se tocan, y sólo hay dos porque es lo único que la
-       app no puede derivar: la fecha es un hecho que no está en ningún sitio
-       —una cuenta puede quemarse un día sin operaciones registradas— y la
-       lección es tu versión de los hechos.
-       NO HAY «¿por qué se quemó?» con opciones. El por qué sale de las
-       operaciones, en la pestaña de Cuentas, y preguntarlo aquí sería dejarte
-       elegir tu propio veredicto después de la condena. Ver docs/ERRORES.md. */
-    { type: "seccion", n: "04", label: "Si la quemaste", help: "sólo esto se pregunta: el resto se deriva de tus operaciones" },
-    { key: "burnedOn", label: "Día en que se quemó", type: "date", w: 3,
-      help: "vacío = no apuntado · la autopsia funciona igual, pero sin él no se puede medir cuánto duró" },
-    { key: "lesson", label: "Qué aprendiste", type: "text", w: 6,
-      ph: "subí tamaño para recuperar el día anterior",
-      help: "tu versión · se pinta al lado de lo que dicen tus operaciones, y no entra en ningún cálculo" },
     /* ─── EL CONTRATO DE ESTA FIRMA ───
        Vacío significa «heredo el protocolo», no «cero». Por eso ninguno lleva
        valor por defecto: un 0 puesto por la app diría «no puedes perder nada»,
@@ -13333,6 +13373,16 @@
     { key: "r_version", label: "Versión del contrato", w: 3, ph: "v2 · sept 2026" },
     { key: "r_notes", label: "Notas del contrato", type: "textarea", w: 6,
       help: "lo que no cabe en un número: noticias, fin de semana, escalado" },
+    /* ─── SI LA QUEMASTE ───
+       Dos campos, y los dos para una sola cuenta ya muerta. Van al final porque
+       en una cuenta viva no se tocan. El número sigue al orden en que se leen:
+       01 cuenta, 02 tamaño, 03 contrato, 04 quemada. */
+    { type: "seccion", n: "04", label: "Si la quemaste", help: "sólo esto se pregunta: el resto se deriva de tus operaciones" },
+    { key: "burnedOn", label: "Día en que se quemó", type: "date", w: 3,
+      help: "vacío = no apuntado · la autopsia funciona igual, pero sin él no se puede medir cuánto duró" },
+    { key: "lesson", label: "Qué aprendiste", type: "text", w: 6,
+      ph: "subí tamaño para recuperar el día anterior",
+      help: "tu versión · se pinta al lado de lo que dicen tus operaciones, y no entra en ningún cálculo" },
   ];
   /* El contrato viaja aplanado por el editor (r_maxLoss) y plegado en el modelo
      (a.rules.maxLoss). Estas dos funciones son la única frontera entre ambos. */
@@ -13449,7 +13499,10 @@
   }
   function openAccountEditor(a) {
     const isNew = !a;
-    const fields = ACCT_FIELDS.map(f => f.key === "ddKind" ? Object.assign({}, f, { options: DD_KINDS }) : f);
+    const fields = ACCT_FIELDS.map(f => {
+      const g = f.key === "ddKind" ? Object.assign({}, f, { options: DD_KINDS }) : f;
+      return g.fold ? Object.assign({}, g, { foldOpen: !isNew }) : g;
+    });
     /* Modo «nueva versión»: Guardar llama a addRuleset en vez de mutar la que
        rige. Vive en un objeto para que el panel lo lea y escriba sin cerrar
        sobre una copia de booleano. */
@@ -15793,7 +15846,7 @@
   /* =============================== INTERÉS COMPUESTO =============================== */
   const cc = { mode: "classic", view: "classic" };
   const CALC_HINTS = {
-    classic: "Cuánto crece el dinero que aportas y no tocas.",
+    classic: "Crecimiento de lo que aportas y dejas quieto.",
     trading: "Qué queda si retiras parte de la ganancia cada mes. Un escenario, no un plan.",
     risk: "Cuánto puedes arriesgar hoy sin quemar la cuenta, con tus números reales.",
   };
@@ -17689,7 +17742,14 @@
     const x = i => pl + i / (pts.length - 1) * (W - pl - pr);
     const y = v => pt + (1 - (v - y0) / (y1 - y0 || 1)) * hTop;
     const yb = pt + hTop + sep, yd = v => yb + (v / (d0 || -1)) * hDD;
-    const fmtK = v => Math.abs(v) >= 1e3 ? (v < 0 ? "-$" : "$") + (Math.abs(v) / 1e3).toFixed(1) + "k" : money(v);
+    const span = Math.max(...vals) - Math.min(...vals);
+    /* Un eje de $600 alrededor de $50.000 no cabe en «$50.4k»: dos ticks
+       distintos se imprimen igual y la curva parece no tener escala. */
+    const fmtK = v => (Math.abs(v) >= 1e3 && span >= 2500)
+      ? (v < 0 ? "-$" : "$") + (Math.abs(v) / 1e3).toFixed(1) + "k"
+      : money(v);
+    const delta = pts[pts.length - 1].v - pts[0].v;
+    const tono = delta > 0 ? " up" : delta < 0 ? " down" : "";
     const linea = pts.map((p, k) => (k ? "L" : "M") + x(k).toFixed(1) + " " + y(p.v).toFixed(1)).join(" ");
     const area = pts.map((p, k) => (k ? "L" : "M") + x(k).toFixed(1) + " " + yd(p.dd).toFixed(1)).join(" ") + ` L${x(pts.length - 1).toFixed(1)} ${yb.toFixed(1)} L${x(0).toFixed(1)} ${yb.toFixed(1)} Z`;
     $("mxCurvaMeta").innerHTML = `máx. drawdown <span class="neg">${money(-c.curva.mdd)}</span>${c.capital > 0 ? " · " + mxPct(c.curva.mddPct) : ""}`;
@@ -17697,7 +17757,7 @@
       <g class="grid">${tk.map(v => `<line x1="${pl}" x2="${W - pr}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"></line><text x="${pl - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${fmtK(v)}</text>`).join("")}
       ${tkd.map(v => `<line x1="${pl}" x2="${W - pr}" y1="${yd(v).toFixed(1)}" y2="${yd(v).toFixed(1)}"></line><text x="${pl - 6}" y="${(yd(v) + 4).toFixed(1)}" text-anchor="end">${fmtK(v)}</text>`).join("")}</g>
       <text x="${pl}" y="${(yb - 8).toFixed(1)}" style="fill:var(--muted)">drawdown desde el pico</text>
-      <path class="s1" id="mxEq" d="${linea}"></path><path class="mxdd" id="mxDdArea" d="${area}"></path>
+      <path class="s1${tono}" id="mxEq" d="${linea}"></path><path class="mxdd" id="mxDdArea" d="${area}"></path>
       <text x="${pl}" y="${H - 6}">inicio</text><text x="${W - pr}" y="${H - 6}" text-anchor="end">op. ${pts.length - 1}</text></svg>`;
   }
 
@@ -22176,7 +22236,7 @@
     const close = document.getElementById("mobileMoreClose");
     if (!nav || !trigger || !overlay || !close) return;
     /* Primarios en el dock: cabina, futuros, edge, diario. El resto es «Más». */
-    const secondary = new Set(["cuentas", "historial", "playbook", "ideas", "calc", "ajustes", "estadisticas", "correlaciones", "insights", "calendario", "invest", "estudio"]);
+    const secondary = new Set(["cuentas", "invest", "estudio", "ajustes"]);
     let previousOverflow = "";
     const sheet = overlay.querySelector(".mobile-more-sheet");
     const menuItems = [...overlay.querySelectorAll("[data-mobile-more-tab]")];

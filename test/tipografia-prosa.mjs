@@ -50,7 +50,7 @@ try {
   const vistas = new Map();
   let totales = 0, monos = 0;
   for (const t of TABS) {
-    await p.click(`[data-tab="${t}"]`);
+    await p.evaluate(t => document.querySelector('#tabnav .tabbtn[data-tab="' + t + '"]').click(), t);
     await p.waitForTimeout(250);
     const r = await p.evaluate(() => {
       const cs = getComputedStyle(document.documentElement);
@@ -112,7 +112,7 @@ try {
    * forma mas facil de tener un verde que no mide. Por eso exige haber contado
    * al menos una cabecera, y una a la derecha (th.r), que es la que la cascada
    * se llevaba a mono. */
-  await p.click('[data-tab="calc"]'); await p.waitForTimeout(300);
+  await p.evaluate(s => document.querySelector(s).click(), "[data-tab=\"calc\"]"); await p.waitForTimeout(300);
   const cab = await p.evaluate(() => {
     const f = e => getComputedStyle(e).fontFamily.split(',')[0].replace(/["']/g, '').toLowerCase();
     const ths = [...document.querySelectorAll('.tab.active table.t thead th')];

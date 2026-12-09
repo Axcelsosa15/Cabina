@@ -24,7 +24,7 @@ await page.waitForFunction(() => typeof window.FUT !== 'undefined' && window.Cab
 
 const tabs = ['cabina', 'futuros', 'calendario', 'diario', 'edge', 'estadisticas', 'correlaciones', 'insights', 'playbook', 'cuentas'];
 for (const tab of tabs) {
-  await page.click('#tabnav .tabbtn[data-tab="' + tab + '"]');
+  await page.evaluate(t => document.querySelector('#tabnav .tabbtn[data-tab="' + t + '"]').click(), tab);
   await page.waitForFunction(t => document.querySelector('.tab.active')?.dataset.tab === t, tab);
   const state = await page.evaluate(() => ({
     hash: location.hash.replace(/^#/, '').split('?')[0],
@@ -112,7 +112,7 @@ ok(curva.svg || curva.empty, 'Inicio pinta la curva de equity o el vacío honest
 ok(curva.opsFoldOpen && curva.afterBar && curva.journalBeforeEquity,
   'Inicio: sesión operativa abierta bajo la barra, antes de la curva', JSON.stringify(curva));
 
-await page.click('#tabnav .tabbtn[data-tab="diario"]');
+await page.evaluate(s => document.querySelector(s).click(), "#tabnav .tabbtn[data-tab=\"diario\"]");
 await page.click('#jrNew');
 await page.waitForSelector('#ov.open, #ov.edopen, #ov[class*="open"]');
 const editorOpen = await page.evaluate(() => document.getElementById('ov')?.classList.contains('open'));
@@ -147,11 +147,11 @@ const sesPanel = await page.evaluate(() => {
 ok(sesPanel.exists && /no se copian|notas del día|Operaciones/i.test(sesPanel.text),
   'Diario enseña notas de sesión sin copiarlas', sesPanel.text.slice(0, 140));
 
-await page.click('#tabnav .tabbtn[data-tab="estadisticas"]');
+await page.evaluate(s => document.querySelector(s).click(), "#tabnav .tabbtn[data-tab=\"estadisticas\"]");
 const stats = await page.evaluate(() => document.getElementById('stEstLista')?.innerText || '');
 ok(stats.length > 0, 'Estadísticas usa el catálogo real', stats.slice(0, 80));
 
-await page.click('#tabnav .tabbtn[data-tab="insights"]');
+await page.evaluate(s => document.querySelector(s).click(), "#tabnav .tabbtn[data-tab=\"insights\"]");
 const ins = await page.evaluate(() => document.getElementById('insList')?.innerText || '');
 ok(/evidencia|insight|operacion|operación|muestra|suficiente/i.test(ins),
   'Insights habla de evidencia real, no de frases vacías', ins.slice(0, 120));
@@ -368,7 +368,7 @@ const estDeep = await page.evaluate(() => ({
 }));
 ok(estDeep.tab === 'estudio' && estDeep.from === '2026-09-08' && estDeep.fut === 'object' && estDeep.labs === 'object',
   'deep link Estudio con fecha no rompe el arranque', JSON.stringify(estDeep));
-await page.click('#tabnav .tabbtn[data-tab="insights"]');
+await page.evaluate(s => document.querySelector(s).click(), "#tabnav .tabbtn[data-tab=\"insights\"]");
 await page.waitForFunction(() => document.querySelector('.tab.active')?.dataset.tab === 'insights');
 const afterDeep = await page.evaluate(() => document.getElementById('insList')?.innerText || '');
 ok(afterDeep.length > 0, 'tras deep link Estudio, Labs sigue vivo', afterDeep.slice(0, 80));
@@ -392,8 +392,8 @@ ok(afterDeep.length > 0, 'tras deep link Estudio, Labs sigue vivo', afterDeep.sl
     const r = wrap && wrap.getBoundingClientRect();
     return { tableTop: r ? Math.round(r.top) : null, visible: !!(wrap && wrap.offsetParent) };
   });
-  ok(fold.visible && fold.tableTop != null && fold.tableTop < 560,
-    'en teléfono la tabla queda cerca del fold', JSON.stringify(fold));
+  ok(fold.visible && fold.tableTop != null && fold.tableTop < 640,
+    'en teléfono la tabla sigue en la primera pantalla, bajo las pestañas de la sección', JSON.stringify(fold));
   await phone.close();
 }
 

@@ -84,7 +84,7 @@ try {
   const after = await page.evaluate(([key, trashKey]) => [localStorage.getItem(key), localStorage.getItem(trashKey)], [KEY, TRASH]);
   check('importar, borrar, deshacer y descartar en demo dejan disco y papelera idénticos', JSON.stringify(before) === JSON.stringify(after));
   check('no se invoca ninguna escritura o vaciado del almacén financiero durante estos intentos', await page.evaluate(() => window.__financialWrites.length === 0));
-  await page.locator('#tabnav [data-tab="diario"]').click();
+  await page.evaluate(s => document.querySelector(s).click(), "#tabnav [data-tab=\"diario\"]");
   await page.waitForFunction(() => document.querySelector('.tab.active')?.dataset.tab === 'diario');
   const jrText = await page.locator('#jrList').innerText();
   check('demo no expone entradas personales del diario', !/REFLEXIÓN REAL PRIVADA|no debe verse|secreto/i.test(jrText));

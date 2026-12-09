@@ -39,7 +39,7 @@ console.log('\n── entra otra operación: -$40 (balance debería quedar en $2
 await op(20990);
 await p.click('.tabbtn[data-tab="cabina"]'); await p.waitForTimeout(500);
 console.log('tarjeta:  ' + await balanceTarjeta());
-await p.click('.tabbtn[data-tab="calc"]'); await p.waitForTimeout(700);
+await p.evaluate(s => document.querySelector(s).click(), ".tabbtn[data-tab=\"calc\"]"); await p.waitForTimeout(700);
 const despues = await leeRiesgo();
 console.log('calculadora SIN volver a cargar la cuenta:');
 console.log('  ' + JSON.stringify(despues));
@@ -54,7 +54,7 @@ await p.fill('#rk_balance', '30000'); await p.waitForTimeout(500);
 const tras = await leeRiesgo();
 console.log('  escribo balance 30000 -> meta: ' + tras.meta);
 await op(21030);
-await p.click('.tabbtn[data-tab="calc"]'); await p.waitForTimeout(700);
+await p.evaluate(s => document.querySelector(s).click(), ".tabbtn[data-tab=\"calc\"]"); await p.waitForTimeout(700);
 const final = await leeRiesgo();
 console.log('  entra otra operación  -> balance: ' + final.balance);
 console.log('  ' + (final.balance === '30000' ? '✅ respeta lo que escribí (desvinculada)' : '❌ me pisó el número'));

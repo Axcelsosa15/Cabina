@@ -15,8 +15,12 @@ try {
     await p.goto(`http://127.0.0.1:${srv.address().port}/`);
     await arrancada(p, null);
     async function ir(tab) {
-      if (await p.locator(`#tabnav [data-tab="${tab}"]`).isVisible()) await p.locator(`#tabnav [data-tab="${tab}"]`).click();
-      else { await p.locator("#mobileMoreBtn").click(); await p.locator(`#mobileMoreOv [data-mobile-more-tab="${tab}"]`).click(); }
+      const b = p.locator(`#tabnav [data-tab="${tab}"]`);
+      const enMas = p.locator(`#mobileMoreOv [data-mobile-more-tab="${tab}"]`);
+      if (await b.isVisible()) await b.click();
+      else if (await enMas.count() && await p.locator('#mobileMoreBtn').isVisible()) {
+        await p.locator("#mobileMoreBtn").click(); await enMas.click();
+      } else await p.evaluate(t => document.querySelector('#tabnav .tabbtn[data-tab="' + t + '"]').click(), tab);
       await quieto(p);
     }
     // La navegación principal comparte clases con categorías; no debe desmarcarlas.
@@ -29,7 +33,7 @@ try {
     ok(await p.locator('#pbNav [data-v="opciones"]').getAttribute('aria-pressed') === 'true' && await p.locator('#pbNav [data-v="opciones"]').evaluate(e=>e.classList.contains('active')), `${width}px · conserva y anuncia categoría al volver`);
     if (width > 700) {
       for (const [tab, id] of [['historial','hsTipo'],['edge','mxAcct'],['invest','ivSetup'],['ideas','idCat']]) {
-        await p.locator(`#tabnav [data-tab="${tab}"]`).click();
+        await ir(tab);
         const fits = await p.locator('#'+id).evaluate(e=>{
           const c=document.createElement('canvas').getContext('2d'); const s=getComputedStyle(e); c.font=s.font;
           return e.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) - 20 >= c.measureText(e.selectedOptions[0].textContent).width;
