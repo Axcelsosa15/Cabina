@@ -121,6 +121,12 @@ try {
       && /Registro/.test(document.querySelector('#cabOpsFold > summary')?.textContent || '')),
       'área D en activa: fase ops (registro), pre-sesión ya no es la primaria');
 
+    await p.locator('#panelJournal .view-fold-toggle').click();
+    await p.locator('#cabOpsFold > summary').click();
+    await p.locator('#sesAcciones [data-ses-act="registrar"]').click();
+    ok(await p.locator('#qtSym').isVisible() && await p.evaluate(() => document.activeElement.id === 'qtSym'),
+      'Registrar operación abre Sesión de hoy si está plegada y enfoca Instrumento');
+
     console.log('\n═══ T07 · la cuenta de la sesión no sigue al filtro ═══');
     await p.evaluate(() => window.FUT.setSelectedAccount('prop50'));
     await quieto(p);
