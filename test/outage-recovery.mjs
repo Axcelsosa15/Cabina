@@ -69,6 +69,7 @@ for (const [i,id] of expected.entries()) remote.siembra(uid, 'trades/' + id, {
 });
 remote.e.lecturasRotas = 'trades';
 const page = await ctx.newPage();
+await page.clock.install();
 const errors=[];
 page.on('pageerror', e=>errors.push(e.message));
 try {
@@ -86,6 +87,17 @@ try {
   await page.reload({waitUntil:'load'});
   await page.waitForFunction(()=>window.FUT && FUT.trades().length===6,null,{timeout:15000});
   check((await page.evaluate(()=>FUT.trades().length))===6,'recargar nuevamente conserva los seis trades');
+  // Supabase can restart while the browser itself remains online. No native
+  // online event arrives on recovery; the visible-tab refresh must find it.
+  remote.e.caida = true;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await page.waitForFunction(() => /sin conexión/i.test(document.getElementById('saveState').textContent), null, { timeout: 10000 });
+  assert.equal(await page.evaluate(() => navigator.onLine), true);
+  remote.e.caida = false;
+  await page.clock.fastForward(30000);
+  await page.waitForFunction(() => FUT.trades().length === 6 && /sincronizado/i.test(document.getElementById('saveState').textContent), null, { timeout: 15000 });
+  assert.equal(await page.evaluate(() => FUT.trades().length), 6);
+  console.log('OK recovery without online event');
   check(errors.length===0,'sin errores JavaScript');
 } finally {
   await browser.close();
