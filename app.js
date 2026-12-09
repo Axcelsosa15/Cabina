@@ -6357,8 +6357,16 @@
   function sesAbreForm(f) { sesUi.form = f; sesUi.borr = {}; sesUi.error = ""; sesUi.aviso = ""; sesUi.enfocar = { pausar: "sesPausaMotivo", reabrir: "sesReabrirMotivo", levantar: "sesLevantarMotivo", cerrar: "sesFormOk", ajustar: "sesAjCampo" }[f] || ""; renderSesion(); }
   function sesCierraForm(aviso, foco) { sesUi.form = ""; sesUi.borr = {}; sesUi.error = ""; sesUi.aviso = aviso || ""; sesUi.enfocar = foco || ""; renderSesion(); const a = $("sesAcciones"); if (!foco && a) { const b = a.querySelector("button:not([disabled])"); if (b) b.focus(); } }
   function sesIrA(id, focoId) {
-    openCabOpsFold();
     const el = $(id); if (!el) return;
+    if (el.matches(".user-view-folded, .user-view-hidden")) {
+      const prefs = readViewPrefs();
+      const page = prefs.pages.cabina ||= {};
+      page.folded = (page.folded || []).filter(key => key !== id);
+      prefs.hidden.cabina = [...panelOcultos(prefs)].filter(key => key !== id);
+      writeViewPrefs(prefs);
+      applyViewPrefs();
+    }
+    openCabOpsFold();
     const d = el.closest("details"); if (d) d.open = true;
     const campo = focoId && $(focoId);
     const destino = campo || el.querySelector(":scope > header") || el;
