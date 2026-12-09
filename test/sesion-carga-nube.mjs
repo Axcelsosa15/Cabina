@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { sirvePublicado } from './publicado.mjs';
+import { nubeDoble } from './nube-doble.mjs';
+
+const server = sirvePublicado();
+await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+const origin = 'http://127.0.0.1:' + server.address().port;
+const browser = await chromium.launch();
+
+try {
+  for (const [delay, timesOut, hasSettings] of [[700, false, false], [700, false, true], [2000, true, true]]) {
+    const context = await browser.newContext();
+    const cloud = nubeDoble();
+    const uid = await cloud.conSesion(context, 'sesion@ejemplo.com');
+    if (hasSettings) cloud.siembra(uid, 'settings/main', { accounts: [{ id: 'a1', name: 'Cuenta de prueba' }] });
+    cloud.e.retraso['settings/main'] = delay;
+    await context.addInitScript(() => {
+      const set = window.setTimeout.bind(window);
+      window.setTimeout = (fn, ms, ...args) => set(fn, ms === 30000 ? 1200 : ms, ...args);
+    });
+    const page = await context.newPage();
+    await page.goto(origin + '/#cabina');
+    const settingsReads = () => cloud.e.pedidas.filter(r => r.m === 'GET' && r.ruta.includes('path=eq.settings%2Fmain')).length;
+    const retry = page.locator('[data-ses-act="reintentar-carga"]');
+    await retry.waitFor();
+    assert.equal(await page.locator('[data-ses-act="iniciar"]').count(), 0);
+    assert.equal(await page.locator('[data-ses-act="ver-prep"]').first().isEnabled(), true);
+    assert.equal(settingsReads(), 1);
+    if (timesOut) {
+      await page.waitForFunction(() => document.getElementById('sesGuardado')?.textContent === 'sin actualizar');
+      assert.equal(await page.locator('[data-ses-act="iniciar"]').count(), 0);
+      cloud.e.retraso['settings/main'] = 0;
+    }
+    await retry.click();
+    await page.locator('[data-ses-act="iniciar"]:enabled').waitFor();
+    assert.equal(settingsReads(), timesOut ? 2 : 1);
+    assert.deepEqual(await page.evaluate(() => FUT.accounts().map(account => account.name)), hasSettings ? ['Cuenta de prueba'] : []);
+    assert.equal(cloud.e.pedidas.filter(r => r.ruta.startsWith('/rest/') && r.m !== 'GET').length, 0);
+    console.log(timesOut ? 'Una lectura sin respuesta vence y se recupera con Reintentar carga' : 'Reintentar carga conserva la lectura lenta en curso, configuración ' + (hasSettings ? 'existente' : 'vacía'));
+    await context.close();
+  }
+} finally {
+  await browser.close();
+  await new Promise(resolve => server.close(resolve));
+}
