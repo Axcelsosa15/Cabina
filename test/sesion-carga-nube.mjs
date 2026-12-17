@@ -28,6 +28,9 @@ try {
     assert.equal(await page.locator('[data-ses-act="ver-prep"]').first().isEnabled(), true);
     assert.equal(await page.locator('#preSave').isDisabled(), true);
     assert.equal(await page.locator('#checkList input[id^="chk_"]').first().isDisabled(), true);
+    assert.equal(await page.locator('#addCheck').isDisabled(), true);
+    assert.equal(await page.locator('#checkList input[data-f="t"]').first().isDisabled(), true);
+    assert.equal(await page.locator('#checkList button[data-act="del"]').first().isDisabled(), true);
     assert.equal(await page.locator('#preBanner').isHidden(), true);
     assert.equal(settingsReads(), 1);
     if (timesOut) {
@@ -40,6 +43,11 @@ try {
     await page.locator('[data-ses-act="iniciar"]:enabled').waitFor();
     assert.equal(await page.locator('#preSave').isEnabled(), true);
     assert.equal(await page.locator('#checkList input[id^="chk_"]').first().isEnabled(), true);
+    assert.equal(await page.locator('#addCheck').isEnabled(), true);
+    assert.equal(await page.locator('#checkList input[data-f="t"]').first().isEnabled(), true);
+    assert.equal(await page.locator('#checkList button[data-act="del"]').first().isEnabled(), true);
+    assert.equal(await page.locator('#checkList button[data-act="up"]').first().isDisabled(), true);
+    assert.equal(await page.locator('#checkList button[data-act="down"]').last().isDisabled(), true);
     assert.equal(settingsReads(), timesOut ? 2 : 1);
     assert.deepEqual(await page.evaluate(() => FUT.accounts().map(account => account.name)), hasSettings ? ['Cuenta de prueba'] : []);
     assert.equal(cloud.e.pedidas.filter(r => r.ruta.startsWith('/rest/') && r.m !== 'GET').length, 0);

@@ -1064,7 +1064,7 @@
       if (primeraCarga) ft.acct = incoming.meta.acct && acctById(incoming.meta.acct) ? incoming.meta.acct : "";
       if (!state.listo) return;
       const ae = document.activeElement; const typing = ae && ae.dataset && ae.dataset.f;
-      if (state.editing || typing) { renderAccountsMeters(); updateCheckProgress(); } else renderSettings();
+      if (!primeraCarga && (state.editing || typing)) { renderAccountsMeters(); updateCheckProgress(); } else renderSettings();
     }, () => {});
     subscribeDay();
     db.collection("days").onSnapshot(q => {
@@ -1928,16 +1928,22 @@
     const lect = { ok: 0, fallos: 0, motivo: "" }, fallosLectura = new Map();
     function actualizaLecturas() {
       lect.fallos = [...fallosLectura.values()].reduce((n, f) => n + f.intentos, 0);
-      lect.motivo = [...fallosLectura.values()].map(f => f.motivo).join(", ");
+      lect.motivo = [...new Set([...fallosLectura.values()].map(f => f.motivo))].join(", ");
     }
     function leeOk(s) {
+      s.retryAt = 0;
       lect.ok = Date.now();
       /* Un éxito de settings no demuestra que trades haya vuelto a funcionar. */
       if (fallosLectura.delete(s)) { actualizaLecturas(); setStoreLabel(); }
     }
     function leeMal(s, e) {
       const anterior = fallosLectura.get(s);
-      fallosLectura.set(s, { intentos: (anterior ? anterior.intentos : 0) + 1, motivo: motivoDb(e) });
+      const intentos = (anterior ? anterior.intentos : 0) + 1;
+      fallosLectura.set(s, { intentos, motivo: motivoDb(e) });
+      // Backoff por suscripción: una API caída no debe recibir una ronda completa cada 20 s.
+      // No se detienen las otras colecciones sanas ni los reintentos explícitos.
+      const temporal = e && (e.status === 429 || e.status >= 500 || e.code === "sin_conexion" || e.code === "tiempo_de_espera");
+      s.retryAt = temporal && intentos >= 2 ? Date.now() + Math.min(120000, 20000 * 2 ** Math.min(3, intentos - 2)) : 0;
       actualizaLecturas();
       /* Un fallo suelto no debe gastar la ventana de 20 s: que el siguiente tic
          reintente. Del tercero en adelante se vuelve al ritmo normal, para no
@@ -2017,7 +2023,12 @@
         },
       };
     }
-    function refresca(forzar) { if (!forzar && Date.now() - ultima < 20000) return; ultima = Date.now(); subs.forEach(s => s.carga()); }
+    function refresca(forzar) {
+      const ahora = Date.now();
+      if (!forzar && ahora - ultima < 20000) return;
+      ultima = ahora;
+      subs.forEach(s => { if (forzar || !(s.retryAt > ahora)) s.carga(); });
+    }
     /* Importar mil documentos de golpe: el backend local los escribe en UNA
        pasada (no mil lecturas y escrituras de todo el almacén); la cuenta, uno a
        uno, que es como la API los acepta. */
@@ -2569,7 +2580,11 @@
   setInterval(() => {
     if (document.visibilityState !== "visible") return;
     if (!state.nube || !state.db || !state.db.refresca) return;
-    if (nube.sinRed || nube.caducada) return;   // no insistir contra algo que ya sabemos caído
+    // Un fallo de fetch no equivale a que el navegador esté offline. Si se
+    // reinicia Supabase con la pestaña abierta, no llega un evento "online".
+    // La suscripción tiene backoff; cuando el navegador sí está offline,
+    // esperamos su evento online sin insistir.
+    if (navigator.onLine === false || nube.caducada) return;
     state.db.refresca();
   }, 10000);
 
@@ -4590,6 +4605,7 @@
   function preNubePendiente() {
     return !state.demo && state.nube && (!state.dayKnown || !state.cfgConocida);
   }
+  function configChecklistPendiente() { return !state.demo && state.nube && !state.cfgConocida; }
   function renderPreSession() {
     const b = $("preBanner"), sv = $("preSave"), ro = $("preReopen"); if (!b || !sv) return;
     const pre = curPre(), pendiente = preNubePendiente();
@@ -4597,6 +4613,12 @@
     sv.disabled = ro.disabled = !!pendiente;
     $("preCarga").hidden = !pendiente;
     listEl.querySelectorAll('input[id^="chk_"]').forEach(input => { input.disabled = !!(pre || pendiente); });
+    const configPendiente = !!configChecklistPendiente();
+    $("addCheck").disabled = configPendiente;
+    listEl.querySelectorAll("input[data-f], button[data-act]").forEach(control => {
+      const act = control.dataset.act, li = control.closest("li");
+      control.disabled = configPendiente || (act === "up" && !li.previousElementSibling) || (act === "down" && !li.nextElementSibling);
+    });
     sv.textContent = `Guardar pre-sesión de ${nombre}`;
     b.hidden = !pre; sv.hidden = !!pre; ro.hidden = !pre;
     syncPreparationDisclosure(pre);
@@ -4658,23 +4680,24 @@
   }
   listEl.addEventListener("change", e => {
     const li = e.target.closest("li"); if (!li) return; const f = e.target.dataset.f;
-    if (f === "gate") { const c = state.settings.checks.find(x => x.id === li.dataset.id); if (c) { c.gate = e.target.checked; persistSettings(); } return; }
+    if (f === "gate") { if (configChecklistPendiente()) return; const c = state.settings.checks.find(x => x.id === li.dataset.id); if (c) { c.gate = e.target.checked; persistSettings(); } return; }
     if (e.target.type === "checkbox" && !f && !preNubePendiente()) { curChecks()[li.dataset.id] = e.target.checked; persistDay(); updateCheckProgress(); renderSesChips(); }
   });
   listEl.addEventListener("input", e => {
     const li = e.target.closest("li"); if (!li) return; const f = e.target.dataset.f; if (f !== "t" && f !== "s") return;
+    if (configChecklistPendiente()) return;
     const c = state.settings.checks.find(x => x.id === li.dataset.id); if (!c) return;
     c[f] = e.target.value; persistSettings();
     const lbl = li.querySelector(".lbl"); if (lbl) { lbl.childNodes[0].textContent = c.t; lbl.querySelector("small").textContent = c.s; }
   });
   listEl.addEventListener("click", e => {
-    const btn = e.target.closest("button[data-act]"); if (!btn) return;
+    const btn = e.target.closest("button[data-act]"); if (!btn || configChecklistPendiente()) return;
     const li = btn.closest("li"); const arr = state.settings.checks; const i = arr.findIndex(x => x.id === li.dataset.id); if (i < 0) return;
     if (btn.dataset.act === "del") { if (!armed(btn)) return; arr.splice(i, 1); }
     else if (!move(arr, i, btn.dataset.act === "up" ? -1 : 1)) return;
     persistSettings(); renderChecklist();
   });
-  $("addCheck").addEventListener("click", () => { state.settings.checks.push({ id: uid("c"), t: "", s: "", gate: false }); persistSettings(); renderChecklist(); const last = listEl.querySelector("li:last-child input[data-f='t']"); if (last) last.focus(); });
+  $("addCheck").addEventListener("click", () => { if (configChecklistPendiente()) return; state.settings.checks.push({ id: uid("c"), t: "", s: "", gate: false }); persistSettings(); renderChecklist(); const last = listEl.querySelector("li:last-child input[data-f='t']"); if (last) last.focus(); });
   // El aviso se queda en el panel de la pre-sesión: flash() escribe en «Sesión de hoy».
   function preFlash(msg) { const el = $("preSaved"); if (!el) return; el.textContent = msg; clearTimeout(timers.preflash); timers.preflash = setTimeout(() => { el.textContent = ""; }, 3500); }
   $("preSave").addEventListener("click", () => {
