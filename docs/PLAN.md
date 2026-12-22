@@ -43,8 +43,9 @@ también llega.
 **Lo que era la etapa 2 y ya está aquí.** Ocho destinos en la barra.
 Analítica reúne Estadísticas, Correlaciones e Insights. Operaciones reúne
 Historial y Diario. Estudio reúne Estrategias, Oportunidades y Calculadora.
-Inicio ya no repite el calendario ni la tira de P&L ni el bloque
-«Preparación» de dentro de la sesión. En el teléfono la tabla de
+Inicio ya no repite el calendario ni el bloque «Preparación» de dentro de
+la sesión. La tira de P&L y riesgo restante se conserva: antes de iniciar es
+el único sitio de Inicio que lo dice. En el teléfono la tabla de
 operaciones se lee como fichas. Ajustes usa el mismo tamaño de título que
 el resto.
 

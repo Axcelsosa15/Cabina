@@ -1017,8 +1017,13 @@
       if (state.demo) return;
       const primeraCarga = !state.cfgConocida;
       state.cfgConocida = true;
-       state.cfgRemota = !!snap.exists;
-       setStoreLabel();
+      state.cfgRemota = !!snap.exists;
+      setStoreLabel();
+      // Confirmar una configuración vacía o idéntica también completa la carga.
+      if (primeraCarga && state.listo) {
+        renderPreSession();
+        fanout(FANOUT_SEL);
+      }
       if (!snap.exists) return;
       const incoming = normalize(snap.data());
       /* UN DOCUMENTO VIEJO NO PISA UNO NUEVO ────────────────────────────────
@@ -1059,8 +1064,7 @@
       if (primeraCarga) ft.acct = incoming.meta.acct && acctById(incoming.meta.acct) ? incoming.meta.acct : "";
       if (!state.listo) return;
       const ae = document.activeElement; const typing = ae && ae.dataset && ae.dataset.f;
-      if (state.editing || typing) { renderAccountsMeters(); updateCheckProgress(); } else renderSettings();
-      if (primeraCarga) fanout(FANOUT_SEL);
+      if (!primeraCarga && (state.editing || typing)) { renderAccountsMeters(); updateCheckProgress(); } else renderSettings();
     }, () => {});
     subscribeDay();
     db.collection("days").onSnapshot(q => {
@@ -1811,14 +1815,29 @@
   function sesGuarda(s) { nube.ses = s; try { if (s) localStorage.setItem(SES_KEY, JSON.stringify(s)); else localStorage.removeItem(SES_KEY); } catch (e) { } }
 
   async function nubeHttp(ruta, opt) {
-    let r;
-    /* `crudo`: el cuerpo va tal cual (una imagen), no como JSON. `blob`: la
-       respuesta se devuelve como Blob (una imagen), no se interpreta. */
-    try { r = await fetch(NUBE_URL + ruta, { method: opt.method || "GET", headers: opt.headers, body: opt.body == null ? undefined : opt.crudo ? opt.body : JSON.stringify(opt.body) }); }
-    catch (e) { marcaRed(false); throw { code: "sin_conexion" }; }
+    const control = new AbortController();
+    const plazo = setTimeout(() => control.abort(), 30000);
+    let r, txt;
+    try {
+      r = await fetch(NUBE_URL + ruta, {
+        method: opt.method || "GET", headers: opt.headers, signal: control.signal,
+        body: opt.body == null ? undefined : opt.crudo ? opt.body : JSON.stringify(opt.body)
+      });
+      if (opt.blob && r.ok) {
+        const blob = await r.blob();
+        marcaRed(true);
+        return blob;
+      }
+      txt = await r.text();
+    } catch (e) {
+      if (control.signal.aborted) throw { code: "tiempo_de_espera" };
+      marcaRed(false);
+      throw { code: "sin_conexion" };
+    } finally {
+      clearTimeout(plazo);
+    }
     marcaRed(true);
-    if (opt.blob && r.ok) return r.blob();
-    const txt = await r.text(); let j = null;
+    let j = null;
     try { j = txt ? JSON.parse(txt) : null; } catch (e) { j = null; }
     if (!r.ok) throw { code: String((j && (j.error_code || j.code || j.error)) || ("http_" + r.status)), msg: String((j && (j.msg || j.message || j.error_description)) || ""), status: r.status };
     return j;
@@ -1909,22 +1928,44 @@
     const lect = { ok: 0, fallos: 0, motivo: "" }, fallosLectura = new Map();
     function actualizaLecturas() {
       lect.fallos = [...fallosLectura.values()].reduce((n, f) => n + f.intentos, 0);
-      lect.motivo = [...fallosLectura.values()].map(f => f.motivo).join(", ");
+      lect.motivo = [...new Set([...fallosLectura.values()].map(f => f.motivo))].join(", ");
     }
     function leeOk(s) {
+      s.retryAt = 0;
       lect.ok = Date.now();
       /* Un éxito de settings no demuestra que trades haya vuelto a funcionar. */
       if (fallosLectura.delete(s)) { actualizaLecturas(); setStoreLabel(); }
     }
     function leeMal(s, e) {
       const anterior = fallosLectura.get(s);
-      fallosLectura.set(s, { intentos: (anterior ? anterior.intentos : 0) + 1, motivo: motivoDb(e) });
+      const intentos = (anterior ? anterior.intentos : 0) + 1;
+      fallosLectura.set(s, { intentos, motivo: motivoDb(e) });
+      // Backoff por suscripción: una API caída no debe recibir una ronda completa cada 20 s.
+      // No se detienen las otras colecciones sanas ni los reintentos explícitos.
+      const temporal = e && (e.status === 429 || e.status >= 500 || e.code === "sin_conexion" || e.code === "tiempo_de_espera");
+      s.retryAt = temporal && intentos >= 2 ? Date.now() + Math.min(120000, 20000 * 2 ** Math.min(3, intentos - 2)) : 0;
       actualizaLecturas();
       /* Un fallo suelto no debe gastar la ventana de 20 s: que el siguiente tic
          reintente. Del tercero en adelante se vuelve al ritmo normal, para no
          convertir una base caída en una petición cada 10 s para siempre. */
       if (lect.fallos <= 2) ultima = 0;
       setStoreLabel();
+    }
+    function cargaSuscripcion(s, leer, recibir, error) {
+      // Un refresco no debe descartar una lectura lenta que aún puede responder.
+      if (s.cargando) return;
+      s.cargando = true;
+      cuando(leer, dato => {
+        s.cargando = false;
+        if (!subs.has(s)) return;
+        leeOk(s);
+        recibir(dato);
+      }, e => {
+        s.cargando = false;
+        if (!subs.has(s)) return;
+        leeMal(s, e);
+        if (error) error(e);
+      });
     }
     function ordena(q, filas) {
       let a = filas.slice();
@@ -1956,17 +1997,8 @@
         },
         async delete() { await be.borra(p); avisa(p, null); },
         onSnapshot(cb, err) {
-          const s = { path: p, seq: 0,
-            carga() {
-              const mio = ++s.seq;
-              cuando(() => be.leeDoc(p), d => {
-                if (!subs.has(s) || mio !== s.seq) return;
-                leeOk(s); cb(snapDoc(d));
-              }, e => {
-                if (!subs.has(s) || mio !== s.seq) return;
-                leeMal(s, e); if (err) err(e);
-              });
-            },
+          const s = { path: p,
+            carga() { cargaSuscripcion(s, () => be.leeDoc(p), d => cb(snapDoc(d)), err); },
             cambia(d) { cb(snapDoc(d)); } };
           return suscribe(s);
         },
@@ -1980,25 +2012,23 @@
         onSnapshot(cb, err) {
           const s = { q, filas: new Map(),
             emite() { cb(snapFilas(ordena(q, [...s.filas].map(([path, data]) => ({ path, data }))))); },
-            /* UNA LECTURA REZAGADA NO PISA A UNA MÁS NUEVA. Con el tic periódico
-               las lecturas dejaron de ser esporádicas (una al volver a la
-               pestaña) y pasaron a ser continuas, así que una respuesta que
-               tarda más que el tope de 20 s puede llegar DESPUÉS de la
-               siguiente y reemplazar el mapa con datos más viejos. La capa de
-               arriba lo aguanta —`attachDb` compara sellos y una ficha vieja no
-               gana— pero `leeFilas` también deja la `version` de cada documento
-               para la escritura condicional, y ahí una versión rezagada provoca
-               un CONFLICTO FALSO en la siguiente edición: nadie cambió nada y
-               el usuario ve la pantalla de conflicto. Se descarta la respuesta
-               que ya quedó atrás. */
-            seq: 0,
-            carga() { const mio = ++s.seq; cuando(() => be.leeFilas(q), a => { if (!subs.has(s) || mio !== s.seq) return; leeOk(s); s.filas = new Map(a.map(r => [r.path, r.data])); s.emite(); }, e => { if (!subs.has(s) || mio !== s.seq) return; leeMal(s, e); if (err) err(e); }); },
+            carga() {
+              cargaSuscripcion(s, () => be.leeFilas(q), a => {
+                s.filas = new Map(a.map(r => [r.path, r.data]));
+                s.emite();
+              }, err);
+            },
             cambia(d, p) { if (d == null) s.filas.delete(p); else s.filas.set(p, d); s.emite(); } };
           return suscribe(s);
         },
       };
     }
-    function refresca(forzar) { if (!forzar && Date.now() - ultima < 20000) return; ultima = Date.now(); subs.forEach(s => s.carga()); }
+    function refresca(forzar) {
+      const ahora = Date.now();
+      if (!forzar && ahora - ultima < 20000) return;
+      ultima = ahora;
+      subs.forEach(s => { if (forzar || !(s.retryAt > ahora)) s.carga(); });
+    }
     /* Importar mil documentos de golpe: el backend local los escribe en UNA
        pasada (no mil lecturas y escrituras de todo el almacén); la cuenta, uno a
        uno, que es como la API los acepta. */
@@ -2550,7 +2580,11 @@
   setInterval(() => {
     if (document.visibilityState !== "visible") return;
     if (!state.nube || !state.db || !state.db.refresca) return;
-    if (nube.sinRed || nube.caducada) return;   // no insistir contra algo que ya sabemos caído
+    // Un fallo de fetch no equivale a que el navegador esté offline. Si se
+    // reinicia Supabase con la pestaña abierta, no llega un evento "online".
+    // La suscripción tiene backoff; cuando el navegador sí está offline,
+    // esperamos su evento online sin insistir.
+    if (navigator.onLine === false || nube.caducada) return;
     state.db.refresca();
   }, 10000);
 
@@ -2570,6 +2604,7 @@
   }
   function nubeError(e) {
     const c = String((e && e.code) || ""), m = String((e && e.msg) || ""), st = e && e.status;
+    if (c === "tiempo_de_espera") return "El servidor de cuentas tardó demasiado en responder. Inténtalo de nuevo.";
     if (c === "sin_conexion") return "No hay conexión con el servidor de cuentas. Inténtalo en un momento.";
     if (c === "invalid_credentials" || /invalid login/i.test(m)) return "Email o contraseña incorrectos.";
     if (c === "email_not_confirmed") return "Falta confirmar el email: abre el enlace que te enviamos.";
@@ -3606,14 +3641,24 @@ function showTab(name) {
     items.filter(item => item.hidden).forEach(item => { item.y = Math.max(item.y, fondo); coloca(item); });
     return items;
   }
-  function paintCanvas(items) {
+  function paintCanvas(items, ocultos) {
     cabCanvas.classList.add("cab-canvas");
     cabCanvas.classList.toggle("cab-canvas-editing", !!cabCanvasDraft);
     cabCanvas.style.setProperty("--canvas-columns", canvasCols());
+    if (cabCanvasDraft) cabCanvas.style.removeProperty("grid-template-rows");
+    else {
+      // En Inicio sólo ocupan altura las filas de los paneles visibles.
+      const visibles = items.filter(item => !ocultos.has(item.id));
+      const fondo = visibles.reduce((max, item) => Math.max(max, item.y + item.h), 0);
+      const rows = Array(fondo).fill("0px");
+      for (const item of visibles) rows.fill("auto", item.y, item.y + item.h);
+      cabCanvas.style.gridTemplateRows = rows.join(" ");
+    }
     items.slice().sort((a,b) => a.y - b.y || a.x - b.x).forEach((item, index) => {
       const panel = cabLayoutPanels.get(item.id);
       const current = [...cabCanvas.children].filter(child => child.classList.contains("panel"))[index];
       if (current !== panel) cabCanvas.insertBefore(panel, current || null);
+      panel.style.setProperty("--canvas-min-height", (item.h * 52 - 12) + "px");
       panel.style.gridColumn = (item.x + 1) + " / span " + item.w;
       panel.style.gridRow = (item.y + 1) + " / span " + item.h;
       let controls = panel.querySelector(".cab-canvas-handles");
@@ -3629,7 +3674,9 @@ function showTab(name) {
   }
   function clearCanvas() {
     cabCanvas.classList.remove("cab-canvas", "cab-canvas-editing");
+    cabCanvas.style.removeProperty("grid-template-rows");
     cabLayoutPanels.forEach(panel => {
+      panel.style.removeProperty("--canvas-min-height");
       panel.style.removeProperty("grid-column");
       panel.style.removeProperty("grid-row");
       panel.querySelector(".cab-canvas-handles")?.setAttribute("hidden", "");
@@ -3644,7 +3691,7 @@ function showTab(name) {
     const items = cabCanvasDraft || normalizeCanvas(saved);
     const valid = validCanvas(items);
     if (cabLayoutEditor) cabLayoutEditor.hidden = valid;
-    if (valid) { paintCanvas(items); return true; }
+    if (valid) { paintCanvas(items, panelOcultos(prefs)); return true; }
     if (cabCanvasApplied) clearCanvas();
     return false;
   }
@@ -4566,7 +4613,7 @@ function showTab(name) {
     renderSesChips();
     listEl.innerHTML = checks.map((c, i) => `
       <li data-id="${c.id}">
-        <input type="checkbox" id="chk_${c.id}" aria-label="${esc(c.t)}" ${marks[c.id] ? "checked" : ""} ${pre ? "disabled" : ""}>
+        <input type="checkbox" id="chk_${c.id}" aria-label="${esc(c.t)}" ${marks[c.id] ? "checked" : ""} ${pre || preNubePendiente() ? "disabled" : ""}>
         <label class="lbl" for="chk_${c.id}">${esc(c.t)}<small>${esc(c.s)}</small></label>
         <div class="ced edit-only">
           <input class="tin" type="text" data-f="t" value="${esc(c.t)}" placeholder="Paso" aria-label="Texto del paso">
@@ -4591,10 +4638,23 @@ function showTab(name) {
     const items = state.settings.checks.map(c => ({ t: c.t, ok: !!marks[c.id], gate: !!c.gate }));
     return { at: Date.now(), ses: sesSel(), done: items.filter(i => i.ok).length, total: items.length, items };
   }
+  function preNubePendiente() {
+    return !state.demo && state.nube && (!state.dayKnown || !state.cfgConocida);
+  }
+  function configChecklistPendiente() { return !state.demo && state.nube && !state.cfgConocida; }
   function renderPreSession() {
     const b = $("preBanner"), sv = $("preSave"), ro = $("preReopen"); if (!b || !sv) return;
-    const pre = curPre();
+    const pre = curPre(), pendiente = preNubePendiente();
     const nombre = sesShort(sesSel());
+    sv.disabled = ro.disabled = !!pendiente;
+    $("preCarga").hidden = !pendiente;
+    listEl.querySelectorAll('input[id^="chk_"]').forEach(input => { input.disabled = !!(pre || pendiente); });
+    const configPendiente = !!configChecklistPendiente();
+    $("addCheck").disabled = configPendiente;
+    listEl.querySelectorAll("input[data-f], button[data-act]").forEach(control => {
+      const act = control.dataset.act, li = control.closest("li");
+      control.disabled = configPendiente || (act === "up" && !li.previousElementSibling) || (act === "down" && !li.nextElementSibling);
+    });
     sv.textContent = `Guardar pre-sesión de ${nombre}`;
     b.hidden = !pre; sv.hidden = !!pre; ro.hidden = !pre;
     syncPreparationDisclosure(pre);
@@ -4620,7 +4680,6 @@ function showTab(name) {
     $("goCount").textContent = `${done}/${n}`;
     updateGoBox();
     if (typeof renderSesion === "function") renderSesion();
-    if (typeof renderSessionStrip === "function") renderSessionStrip();
   }
   // La caja de permiso se recalcula cada segundo: depende de los checks Y del reloj.
   function updateGoBox() {
@@ -4657,26 +4716,28 @@ function showTab(name) {
   }
   listEl.addEventListener("change", e => {
     const li = e.target.closest("li"); if (!li) return; const f = e.target.dataset.f;
-    if (f === "gate") { const c = state.settings.checks.find(x => x.id === li.dataset.id); if (c) { c.gate = e.target.checked; persistSettings(); } return; }
-    if (e.target.type === "checkbox" && !f) { curChecks()[li.dataset.id] = e.target.checked; persistDay(); updateCheckProgress(); renderSesChips(); }
+    if (f === "gate") { if (configChecklistPendiente()) return; const c = state.settings.checks.find(x => x.id === li.dataset.id); if (c) { c.gate = e.target.checked; persistSettings(); } return; }
+    if (e.target.type === "checkbox" && !f && !preNubePendiente()) { curChecks()[li.dataset.id] = e.target.checked; persistDay(); updateCheckProgress(); renderSesChips(); }
   });
   listEl.addEventListener("input", e => {
     const li = e.target.closest("li"); if (!li) return; const f = e.target.dataset.f; if (f !== "t" && f !== "s") return;
+    if (configChecklistPendiente()) return;
     const c = state.settings.checks.find(x => x.id === li.dataset.id); if (!c) return;
     c[f] = e.target.value; persistSettings();
     const lbl = li.querySelector(".lbl"); if (lbl) { lbl.childNodes[0].textContent = c.t; lbl.querySelector("small").textContent = c.s; }
   });
   listEl.addEventListener("click", e => {
-    const btn = e.target.closest("button[data-act]"); if (!btn) return;
+    const btn = e.target.closest("button[data-act]"); if (!btn || configChecklistPendiente()) return;
     const li = btn.closest("li"); const arr = state.settings.checks; const i = arr.findIndex(x => x.id === li.dataset.id); if (i < 0) return;
     if (btn.dataset.act === "del") { if (!armed(btn)) return; arr.splice(i, 1); }
     else if (!move(arr, i, btn.dataset.act === "up" ? -1 : 1)) return;
     persistSettings(); renderChecklist();
   });
-  $("addCheck").addEventListener("click", () => { state.settings.checks.push({ id: uid("c"), t: "", s: "", gate: false }); persistSettings(); renderChecklist(); const last = listEl.querySelector("li:last-child input[data-f='t']"); if (last) last.focus(); });
+  $("addCheck").addEventListener("click", () => { if (configChecklistPendiente()) return; state.settings.checks.push({ id: uid("c"), t: "", s: "", gate: false }); persistSettings(); renderChecklist(); const last = listEl.querySelector("li:last-child input[data-f='t']"); if (last) last.focus(); });
   // El aviso se queda en el panel de la pre-sesión: flash() escribe en «Sesión de hoy».
   function preFlash(msg) { const el = $("preSaved"); if (!el) return; el.textContent = msg; clearTimeout(timers.preflash); timers.preflash = setTimeout(() => { el.textContent = ""; }, 3500); }
   $("preSave").addEventListener("click", () => {
+    if (preNubePendiente()) return;
     if (!state.settings.checks.length) { preFlash("añade pasos a la lista antes de guardarla"); return; }
     const d = state.day; d.pres = d.pres || {};
     const snap = preSnapshot(); d.pres[sesSel()] = snap;
@@ -4685,6 +4746,7 @@ function showTab(name) {
     preFlash(`${sesShort(snap.ses)}: ${falta ? `guardada con ${plu(falta, "paso sin marcar", "pasos sin marcar")}` : "guardada completa"}`);
   });
   $("preReopen").addEventListener("click", () => {
+    if (preNubePendiente()) return;
     const id = sesSel(); if (state.day.pres) delete state.day.pres[id];
     if (state.day.pre && (state.day.pre.ses === id || !state.day.pre.ses)) state.day.pre = null;
     persistDay(); renderChecklist(); renderHistory(); invalidatePre();
@@ -5872,32 +5934,34 @@ function showTab(name) {
      Cabina dijera «bloqueada» arriba y «seguro» aquí, una de las dos mentiría.
      Sin cuenta seleccionada mide el día entero del trader, que es lo que se
      puede decir con verdad cuando no hay una cuenta elegida. */
-  function renderSessionStrip() {
+  function renderSessionStrip(sesion, cargando, faltantes) {
     const el = $("jStrip"); if (!el) return;
-    const id = FUT.selectedAccountId();
+    const id = sesionCuenta(sesion);
     const dia = FUT.calculateDailyStats(id, state.today);
     const ev = FUT.evaluateRules(id, state.today);
     const r = ev.risk || {};
     const rotas = (ev.violations || []).length, avisos = (ev.warnings || []).length;
-    /* LISTA y «datos incompletos» no pueden convivir. Si la preparación aún
-       no tiene pérdida máxima, checklist o pre-sesión, el estado del día no
-       es que las reglas estén en verde: es que todavía no hay reglas que vigilar. */
-    const faltPrep = (typeof sesionFaltantes === "function" && CS && sesionHoy().estado === "preparacion") ? sesionFaltantes() : [];
-    /* Sin pérdida máxima no hay vigilancia: LISTA en verde al lado de
-       «falta la pérdida máxima» es el mismo estado dicho dos veces al revés.
-       Vale en preparación y también después de iniciar. */
-    const sinTope = !r.ok;
-    const prepAbierta = ev.status === "READY" && (faltPrep.length > 0 || sinTope);
     const cel = (k, v, cls, sub) => `<div><span class="k">${esc(k)}</span><div class="v ${cls || ""}">${v}</div><div class="s">${sub}</div></div>`;
+    const reglaSub = rotas ? plu(rotas, "regla rota", "reglas rotas") : avisos ? plu(avisos, "aviso", "avisos") : "sin reglas rotas";
+    let indicador = cel("Reglas de riesgo", `${ST_ICON[ev.status]} ${ev.status === "READY" ? "Sin alertas" : ST_LABEL[ev.status]}`,
+      ev.status === "READY" ? "" : ev.status === "WARNING" || ev.status === "RESTRICTED" ? "warn" : "bad", reglaSub);
+    if (cargando) indicador = cel("Preparación", "Cargando datos", "dim", "esperando la sincronización");
+    else if (sesion.estado === "preparacion" && faltantes.length) {
+      indicador = cel("Preparación", "Falta preparación", "warn",
+        `${plu(faltantes.length, "pendiente", "pendientes")}${rotas || avisos ? " · " + reglaSub : ""}`);
+    }
+    /* Sin pérdida máxima no hay nada vigilando el día: «Sin alertas» diría que
+       el riesgo está en orden cuando lo cierto es que no se mide. */
+    else if (ev.status === "READY" && !r.ok) {
+      indicador = cel("Reglas de riesgo", "▲ Sin tope", "warn", "nada vigila la pérdida del día");
+    }
     el.innerHTML =
       cel("P&L del día", dia.closed ? (dia.pnl >= 0 ? "+" : "") + money(dia.pnl) : "—",
           dia.closed ? (dia.pnl > 0 ? "good" : dia.pnl < 0 ? "bad" : "") : "dim",
           dia.closed ? `${plu(dia.closed, "cerrada", "cerradas")}${dia.n > dia.closed ? ` · ${dia.n - dia.closed} abierta${dia.n - dia.closed === 1 ? "" : "s"}` : ""}` : "sin operaciones") +
       cel("Operaciones", String(dia.n || 0), dia.n ? "" : "dim",
           dia.closed ? `<span class="pos">${dia.wins}</span> / <span class="neg">${dia.losses}</span>${dia.be ? ` / ${dia.be} BE` : ""}` : "ninguna todavía") +
-      cel("Estado", prepAbierta ? "▲ INCOMPLETA" : `${ST_ICON[ev.status]} ${ST_LABEL[ev.status]}`,
-          prepAbierta ? "warn" : ev.status === "READY" ? "good" : ev.status === "WARNING" || ev.status === "RESTRICTED" ? "warn" : "bad",
-          prepAbierta ? esc(faltPrep[0] || "falta la pérdida máxima del día") : rotas ? plu(rotas, "regla rota", "reglas rotas") : avisos ? plu(avisos, "aviso", "avisos") : "sin reglas rotas") +
+      indicador +
       cel("Riesgo restante", r.ok ? money(r.remaining) : "—", r.ok ? r.cls : "dim",
           r.ok ? `de ${money(r.max)}` : "falta la pérdida máxima del día");
   }
@@ -5930,7 +5994,6 @@ function showTab(name) {
     fillQtDest(); renderQtNote();
     try { paintGateButtons(); } catch (e) { }
     renderSesion();
-    renderSessionStrip();
   }
 
   /* ═══════════════ DIAGNÓSTICO ═══════════════
@@ -6100,6 +6163,11 @@ function showTab(name) {
   }
   function sesionHoy() { return CS.leer(state.day); }
   function sesionCargando() { return !state.demo && (!state.listo || (state.nube && (!state.dayKnown || !state.cfgConocida)) || !coll("trades").loaded); }
+  function sesionTextoCarga() {
+    if (nube.caducada) return "sesión caducada";
+    if (nube.sinRed) return "sin conexión";
+    return state.db?.salud?.().fallos ? "carga demorada" : "cargando…";
+  }
   /* Con la sesión iniciada, la cuenta es la del PLAN: cambiar el filtro de otra
      pantalla no cambia de qué cuenta habla la barra. */
   function sesionCuenta(s) { const p = CS.planVigente(s); return s.estado !== "preparacion" && p ? p.cuenta : FUT.selectedAccountId(); }
@@ -6107,8 +6175,14 @@ function showTab(name) {
     const f = [], id = FUT.selectedAccountId(), a = id ? acctById(id) : null;
     if ((state.settings.accounts || []).length && !a) f.push("cuenta de trabajo sin elegir");
     if (!reglaDe(a, "maxLoss", state.today).valor) f.push("pérdida máxima del día sin configurar");
+    const reglasPendientes = state.settings.rules.filter(r => r.role === "instrument"
+      ? !allowedInstruments(a, state.today).length
+      : CS.ROLES_NUM.includes(r.role) && r.role !== "maxLoss" && !reglaDe(a, r.role, state.today).valor);
+    if (reglasPendientes.length) f.push(`${plu(reglasPendientes.length, "regla dura sin configurar", "reglas duras sin configurar")}`);
+    const pre = curPre();
     if (!state.settings.checks.length) f.push("checklist sin pasos");
-    else if (!curPre()) f.push(`pre-sesión de ${sesShort(sesSel())} sin guardar`);
+    else if (!pre) f.push(`pre-sesión de ${sesShort(sesSel())} sin guardar`);
+    else if (pre.done < pre.total) f.push(`pre-sesión de ${sesShort(sesSel())} incompleta (${pre.done}/${pre.total})`);
     return f;
   }
   /* El plan se arma con lo CONFIGURADO, tal cual. Un tope que nadie escribió no
@@ -6248,6 +6322,7 @@ function showTab(name) {
       if (ev && ev.alcanzado && !sesionAccion("limite", { evidencia: ev })) return;
     }
     const p = CS.planVigente(s), r = sesionResumen(s), m = sesionMargen(s), falt = s.estado === "preparacion" ? sesionFaltantes() : (p ? p.faltantes : []);
+    renderSessionStrip(s, cargando, falt);
     const cuentaId = sesionCuenta(s), n = etNow();
     const mercado = marketClosed(n) ? "Mercado cerrado" : sesShort(sesAt(n.min).id);
     const previa = s.estado === "preparacion" ? sesionPrevia() : null;
@@ -6262,7 +6337,7 @@ function showTab(name) {
     const foco = document.activeElement && caja.contains(document.activeElement) ? document.activeElement.id : "";
 
     bar.dataset.estado = s.estado;
-    const datosTxt = cargando ? "cargando…" : falt.length ? `incompletos · ${falt.length}` : "completos";
+    const datosTxt = cargando ? sesionTextoCarga() : falt.length ? `incompletos · ${falt.length}` : "completos";
     /* A · cabecera estable */
     const cuentaCtl = s.estado === "preparacion" && !state.demo
       ? `<select id="sesAcct" aria-label="Cuenta de trabajo"${cargando ? " disabled" : ""}><option value="">todas las cuentas</option>${acctOptions().map(([v, l]) => `<option value="${esc(v)}"${cuentaId === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>`
@@ -6283,11 +6358,22 @@ function showTab(name) {
     let motivo = "", primaria = "", otras = [];
     const btn = (act, txt, cls) => `<button type="button" class="btn ${cls || ""}" data-ses-act="${act}"${cargando || state.demo ? " disabled" : ""}>${esc(txt)}</button>`;
     if (state.demo) motivo = "Modo demo: la sesión no se guarda.";
-    else if (s.estado === "preparacion") {
+    else if (cargando) {
+      motivo = "Esperando los datos de tu cuenta para poder iniciar o cerrar la sesión.";
+      if (state.nube) {
+        primaria = '<button type="button" class="btn primary" data-ses-act="reintentar-carga">Reintentar carga</button>';
+        otras = ['<button type="button" class="btn ghost" data-ses-act="ver-prep">Revisar preparación</button>'];
+      }
+    } else if (s.estado === "preparacion") {
       motivo = previa ? `La sesión del ${sesFecha(previa.date)} sigue abierta. Ciérrala antes de preparar la de hoy.`
         : falt.length ? `Falta: ${falt.join(" · ")}.` : "Plan, ventana y límites listos para confirmar.";
-      primaria = previa ? btn("cerrar-previa", `Cerrar la sesión del ${sesFecha(previa.date)}`, "primary") : btn("iniciar", falt.length ? "Iniciar con datos incompletos" : "Iniciar sesión", "primary");
-      otras = previa ? [] : [btn("ver-prep", "Revisar preparación", "ghost"), btn("form-cerrar", r.n ? "Cerrar sesión" : "Cerrar sin operar", "ghost")];
+      if (previa) primaria = btn("cerrar-previa", `Cerrar la sesión del ${sesFecha(previa.date)}`, "primary");
+      else {
+        const revisar = btn("ver-prep", "Revisar preparación", falt.length ? "primary" : "ghost");
+        const iniciar = btn("iniciar", falt.length ? "Iniciar con datos incompletos" : "Iniciar sesión", falt.length ? "ghost" : "primary");
+        primaria = falt.length ? revisar : iniciar;
+        otras = [falt.length ? iniciar : revisar, btn("form-cerrar", r.n ? "Cerrar sesión" : "Cerrar sin operar", "ghost")];
+      }
     } else if (s.estado === "activa") {
       motivo = `Plan v${p.v} confirmado a las ${sesHora(p.at)}.` + (p.faltantes.length ? ` Se inició con datos incompletos: ${p.faltantes.join(" · ")}.` : "");
       primaria = btn("registrar", "Registrar operación", "primary");
@@ -6364,7 +6450,7 @@ function showTab(name) {
       ${hist ? `<p class="lab">Historial de la sesión</p><ul id="sesHist">${hist}</ul><p class="hint">Historial guardado con el día. No es una auditoría inviolable.</p>` : ""}
       <div class="sesbar-acc"><button type="button" class="btn sm ghost" data-ses-act="ver-prep">Checklist y reglas</button><button type="button" class="btn sm ghost" data-ses-act="ver-diario">Nota y capturas</button><button type="button" class="btn sm ghost" data-ses-act="estudio">Abrir en Estudio</button></div></details>`;
 
-    caja.innerHTML = cab + estado + form + resumen + prep + plan;
+    caja.innerHTML = estado + form + cab + resumen + prep + plan;
     /* D · área principal alineada al estado: prep / ops / review.
        No oculta bloques: resalta el que toca y deja el resto usable. */
     const fase = s.estado === "preparacion" ? "prep"
@@ -6392,11 +6478,21 @@ function showTab(name) {
   function sesAbreForm(f) { sesUi.form = f; sesUi.borr = {}; sesUi.error = ""; sesUi.aviso = ""; sesUi.enfocar = { pausar: "sesPausaMotivo", reabrir: "sesReabrirMotivo", levantar: "sesLevantarMotivo", cerrar: "sesFormOk", ajustar: "sesAjCampo" }[f] || ""; renderSesion(); }
   function sesCierraForm(aviso, foco) { sesUi.form = ""; sesUi.borr = {}; sesUi.error = ""; sesUi.aviso = aviso || ""; sesUi.enfocar = foco || ""; renderSesion(); const a = $("sesAcciones"); if (!foco && a) { const b = a.querySelector("button:not([disabled])"); if (b) b.focus(); } }
   function sesIrA(id, focoId) {
-    openCabOpsFold();
     const el = $(id); if (!el) return;
+    if (el.matches(".user-view-folded, .user-view-hidden")) {
+      const prefs = readViewPrefs();
+      const page = prefs.pages.cabina ||= {};
+      page.folded = (page.folded || []).filter(key => key !== id);
+      prefs.hidden.cabina = [...panelOcultos(prefs)].filter(key => key !== id);
+      writeViewPrefs(prefs);
+      applyViewPrefs();
+    }
+    openCabOpsFold();
     const d = el.closest("details"); if (d) d.open = true;
-    el.scrollIntoView({ block: "start", behavior: "instant" });
-    const f = focoId && $(focoId); if (f) f.focus({ preventScroll: true });
+    const campo = focoId && $(focoId);
+    const destino = campo || el.querySelector(":scope > header") || el;
+    destino.scrollIntoView({ block: campo ? "center" : "start", behavior: "instant" });
+    if (campo) campo.focus({ preventScroll: true });
   }
   function sesCerrarPrevia() {
     const d = sesionPrevia(); if (!d) return;
@@ -6439,6 +6535,11 @@ function showTab(name) {
       }
       const b = e.target.closest("button[data-ses-act]"); if (!b || b.disabled) return;
       const act = b.dataset.sesAct;
+      if (act === "reintentar-carga") {
+        if (nube.caducada) return abreCuenta("fuera");
+        state.db.refresca(true);
+        return;
+      }
       if (act === "cancelar") return sesCierraForm();
       if (act.startsWith("form-")) return sesAbreForm(act.slice(5));
       if (act === "iniciar") { const err = sesionAccion("iniciar", { plan: sesionPlanNuevo() }); if (err) { sesUi.error = ""; sesUi.aviso = SES_ERR[err] || err; sesUi.sig = ""; renderSesion(); } else sesCierraForm("Sesión iniciada: plan v1 guardado con el día."); return; }
@@ -6480,8 +6581,12 @@ function showTab(name) {
     });
     /* El guardado tiene UNA fuente, el rótulo global; aquí sólo se refleja. */
     const origen = $("saveState");
-    if (origen && typeof MutationObserver === "function") new MutationObserver(() => { const d = $("sesGuardado"); if (d) d.textContent = origen.textContent; })
-      .observe(origen, { childList: true, characterData: true, subtree: true });
+    if (origen && typeof MutationObserver === "function") new MutationObserver(() => {
+      const d = $("sesGuardado");
+      if (d) d.textContent = origen.textContent;
+      const datos = $("sesDatos");
+      if (datos && sesionCargando()) datos.textContent = sesionTextoCarga();
+    }).observe(origen, { childList: true, characterData: true, subtree: true });
   })();
   $("qtSym").addEventListener("input", e => {
     if (!e.target.value.trim()) qtTouched = false;
@@ -6652,7 +6757,7 @@ function showTab(name) {
   });
   function renderSettings() { renderMeta(); renderWindow(); renderChecklist(); renderRules(); renderAccounts(); if (typeof renderFutAccounts === "function") { try { renderFutAccounts(); } catch (e) { } } }
   const _renderHistory = renderHistory; renderHistory = function () { _renderHistory(); if (typeof renderCalendar === "function" && $("cal")) { try { renderCalendar(); } catch {} } if (typeof renderCabCalendar === "function") { try { renderCabCalendar(); } catch {} } };
-  function renderAll() { renderSettings(); renderJournalDay(); renderSessionStrip(); renderHistory(); renderLevels(); renderDiscipline(); if (typeof renderBackup === "function") { try { renderBackup(); } catch (e) { } } }
+  function renderAll() { renderSettings(); renderJournalDay(); renderHistory(); renderLevels(); renderDiscipline(); if (typeof renderBackup === "function") { try { renderBackup(); } catch (e) { } } }
 
   /* ==================================================================
      DÓNDE SE CALCULA: QuantEngine, justo debajo.
@@ -17948,7 +18053,7 @@ function showTab(name) {
     playbook:   ["playbook", () => renderPlaybook()],
     contadores: ["contadores", () => counts()],
     invMetr:    ["métricas de inversión", () => renderInvestMetrics()],
-    dia:        ["día", () => { syncDayFromTrades(); renderSessionStrip(); renderSesion(); }],
+    dia:        ["día", () => { syncDayFromTrades(); renderSesion(); }],
     historico:  ["histórico", () => renderHistory()],
     /* TAMBIÉN `fillQtAccount`, y es un arreglo, no un adorno. El selector de
        cuenta de la operación rápida lee `state.settings.accounts`, así que

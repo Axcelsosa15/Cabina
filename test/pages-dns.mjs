@@ -56,8 +56,17 @@ try {
   console.log('  ✅ el artefacto valida la imagen de la URL canónica');
 
   let imagenRota = false;
+  let appPublicada = 'app verificada';
   const server = createServer((request, response) => {
     const ruta = new URL(request.url, 'http://localhost').pathname;
+    if (ruta === '/') {
+      response.end(original);
+      return;
+    }
+    if (ruta === '/app.js') {
+      response.end(appPublicada);
+      return;
+    }
     if (ruta === '/og.png') {
       response.writeHead(302, { Location: imagenRota ? '/no-existe' : '/imagen' });
     } else {
@@ -68,13 +77,26 @@ try {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   try {
     const publicados = paso('Todo el casco responde en la URL publicada')
-      .replace('${{ steps.deploy.outputs.page_url }}', `http://127.0.0.1:${server.address().port}/`);
+      .replace('${{ steps.produccion.outputs.url }}', `http://127.0.0.1:${server.address().port}/`);
     const opciones = { cwd, env: { ...process.env, GITHUB_RUN_ID: 'prueba' } };
     await ejecutar('bash', ['-c', publicados], opciones);
     imagenRota = true;
     await assert.rejects(ejecutar('bash', ['-c', publicados], opciones), error =>
       error.code === 1 && error.stdout.includes('/og.png no responde'));
     console.log('  ✅ una redirección solo pasa si el destino final responde HTTP 200');
+
+    await writeFile(join(cwd, 'sitio/index.html'), original);
+    await writeFile(join(cwd, 'sitio/app.js'), appPublicada);
+    const comparar = paso('La página publicada es exactamente index.html')
+      .replace('${{ steps.produccion.outputs.url }}', `http://127.0.0.1:${server.address().port}/`)
+      .replace('seq 1 36', 'seq 1 1')
+      .replace('sleep 5', ':');
+    opciones.env.GITHUB_STEP_SUMMARY = join(cwd, 'summary.md');
+    await ejecutar('bash', ['-c', comparar], opciones);
+    appPublicada = 'app anterior';
+    await assert.rejects(ejecutar('bash', ['-c', comparar], opciones), error =>
+      error.code === 1 && error.stdout.includes('no sirve el HTML y JavaScript probados'));
+    console.log('  ✅ un HTML correcto con JavaScript de otro commit falla la verificación');
   } finally {
     await new Promise(resolve => server.close(resolve));
   }

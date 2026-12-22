@@ -24,6 +24,7 @@ try {
   await page.waitForFunction(() => typeof window.FUT !== 'undefined');
   await page.evaluate(() => { const d = document.getElementById('cabOpsFold'); if (d) d.open = true; });
   const tira = await page.locator('#jStrip').evaluate(el => el.textContent);
+  ok(await page.locator('#jStrip').isVisible() && /Riesgo restante/.test(tira), 'Inicio enseña el riesgo restante antes de iniciar la sesión');
   const barra = await page.locator('#sesMotivo').innerText();
   const incompleta = /incompleto|Falta:/i.test(barra);
   ok(!(incompleta && /LISTA/.test(tira)), 'si la barra dice que faltan datos, la tira no dice LISTA', tira.split('\n').slice(0, 8).join(' | '));
@@ -63,7 +64,7 @@ try {
   await page.locator('[data-ses-act="iniciar"]').click();
   await page.waitForFunction(() => /Activa/i.test(document.getElementById('sesEstado')?.textContent || ''));
   const tras = await page.locator('#jStrip').evaluate(el => el.textContent);
-  ok(!/LISTA/.test(tras), 'sin pérdida máxima, iniciar no pinta LISTA', tras.slice(0, 160));
+  ok(!/LISTA|Sin alertas/.test(tras) && /Sin tope/.test(tras), 'sin pérdida máxima, iniciar no pinta LISTA ni «Sin alertas»', tras.slice(0, 160));
 
   await page.locator('#tabnav .tabbtn[data-tab="futuros"]').click();
   const protocolo = await page.locator('#ftNew').evaluate(el => {
