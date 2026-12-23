@@ -12625,6 +12625,50 @@ function showTab(name) {
     openTrade(cola[0], undefined, undefined, () => setTimeout(() => { renderFutures(); jrCompletarSiguiente(); }, 60));
   }
 
+  /* ---------- EL JOURNAL EN EL TELÉFONO: POR DÍA ----------
+     La tabla es la misma en los dos sitios. En el teléfono la primera celda
+     lleva además la cabecera del día y la fila resumida; el resto de celdas se
+     abre al tocarla. Así «35 operaciones» son unas pantallas y no veintiocho, y
+     un día con varias operaciones se ve sin contarlas.
+
+     Los totales del día salen de la lista FILTRADA ENTERA, no del tramo pintado:
+     cortar la página por la mitad de un día no puede cambiar lo que ganó. */
+  const JR_MES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+  const jrAbiertas = new Set();
+  const jrTono = v => jrCent(v) > 0 ? "pos" : jrCent(v) < 0 ? "neg" : "";
+  // Con centavos siempre: money() redondea desde $100 y las filas dejarían de sumar el total del día.
+  const jrDinero = v => (v > 0 ? "+" : "") + money(v, 2);
+  // «-0.00R» no es una pérdida: se redondea antes de decidir signo y color.
+  const jrCent = v => Math.round(v * 100) / 100 || 0;
+  const jrR = v => (jrCent(v) > 0 ? "+" : "") + jrCent(v).toFixed(2) + "R";
+  const jrDiaMes = d => `${Number(d.slice(8))} ${JR_MES[Number(d.slice(5, 7)) - 1] || ""}`;
+  function jrSuma(ops) {
+    const p = ops.filter(t => t.pnlEff != null), r = ops.filter(t => t.rReal != null);
+    return { n: ops.length, faltan: ops.length - p.length,
+      pnl: p.length ? p.reduce((a, t) => a + t.pnlEff, 0) : null,
+      // Una suma de R a la que le faltan operaciones parece completa y no lo es.
+      r: r.length && r.length === ops.length ? r.reduce((a, t) => a + t.rReal, 0) : null };
+  }
+  const jrFaltan = x => x.faltan ? ` · ${x.faltan} sin resultado` : "";
+  function jrSumaHtml(x) {
+    if (x.pnl == null) return "";
+    return `<span class="jr-sum"><b class="${jrTono(x.pnl)}">${jrDinero(x.pnl)}</b>${x.r == null ? "" : `<b class="${jrTono(x.r)}">${jrR(x.r)}</b>`}</span>`;
+  }
+  function jrDiaHtml(date, x) {
+    const varias = x.n > 1;
+    return `<span class="jr-dia"><span>${date ? `${dowOf(date)} ${jrDiaMes(date)}` : "Sin fecha"}${varias
+      ? `<i class="jr-marcas" aria-hidden="true">${"<i></i>".repeat(Math.min(x.n, 12))}</i><b>${x.n} trades</b>${jrFaltan(x)}` : ""}</span>${varias ? jrSumaHtml(x) : ""}</span>`;
+  }
+  function jrFilaHtml(t, setup, proto, porDia) {
+    const linea = [porDia || !t.date ? "" : jrDiaMes(t.date), t.time ? h12(t.time) : "",
+      `${t.direction === "short" ? "Short" : "Long"} ${t.qty ?? "—"} ${esc(t.instrument)}`].filter(Boolean).join(" · ");
+    const pnl = t.pnlEff != null ? `<b class="${jrTono(t.pnlEff)}">${jrDinero(t.pnlEff)}</b>`
+      : `<b>${t.exit == null ? "Abierta" : t.multUnknown ? "Falta $/punto" : "—"}</b>`;
+    return `<button type="button" class="jr-fila" aria-expanded="${jrAbiertas.has(t.id)}"><span class="jr-que"><b>${esc(setup) || "Sin setup"}</b><span>${linea}${
+      proto === 4 ? "" : ` · <em>Protocolo ${proto}/4</em>`}</span></span><span class="jr-res">${pnl}${
+      t.rReal == null ? "" : `<span class="${jrTono(t.rReal)}">${jrR(t.rReal)}</span>`}</span></button>`;
+  }
+
   function renderJournalTable(list) {
     list = jrOrdena(list);
     /* EL CONTADOR SE CUENTA SOBRE LOS DEMÁS FILTROS, no sobre lo que el propio
@@ -12642,6 +12686,12 @@ function showTab(name) {
       ? (total > visibles.length ? `${plu(visibles.length, "registro", "registros")} de ${total}` : `${plu(total, "registro", "registros")}`)
       : "";
     const wrap = $("jrTable");
+    // Sólo se agrupa por día cuando el orden ES la fecha: ordenando por P&L, el
+    // mismo día saldría partido en varios grupos con el mismo total repetido.
+    const porDia = !JR_ORDEN[ft.sortKey] || ft.sortKey === "date";
+    const dias = new Map();
+    if (porDia) list.forEach(t => { const k = t.date || ""; if (!dias.has(k)) dias.set(k, []); dias.get(k).push(t); });
+    const totalRango = jrSuma(list);
     list = visibles;
     /* QUEDARSE SIN COLA ES EL ÉXITO, no un filtro que no encuentra nada.
        Completar la última con el interruptor puesto vacía la lista, y poner ahí
@@ -12664,15 +12714,20 @@ function showTab(name) {
       return `<th${cls}><button type="button" class="sortth${on ? " on" : ""}" data-sort="${key}"`
         + ` title="Ordenar por ${lb}" aria-label="Ordenar por ${lb}">${lb}${flecha}</button></th>`;
     }).join("");
-    wrap.innerHTML = `<table class="t jr-cards"><thead><tr>${th}<th></th></tr></thead><tbody>${list.map(t => {
+    wrap.innerHTML = `<p class="jr-total"><span>Toca una operación para ver el detalle${jrFaltan(totalRango)}</span>${jrSumaHtml(totalRango)}</p><table class="t jr-cards"><thead><tr>${th}<th></th></tr></thead><tbody>${list.map((t, i) => {
       const proto = [t.cStruct, t.cPull, t.cWindow, t.cSize].filter(Boolean).length;
-      return `<tr data-id="${t.id}"><td><span class="dim">${dowOf(t.date)}</span> ${(t.date || "").slice(5)}</td><td>${esc(t.time ? h12(t.time) : "—")}</td><td>${sesTag(t)}</td><td class="ui">${esc(acctLabel(t.accountId)) || '<span class="dim">—</span>'}</td><td>${esc(t.instrument)}</td><td class="ui">${esc(pbName(t.setupId)) || '<span class="dim">—</span>'}</td><td class="${t.direction === "short" ? "neg" : "pos"}">${t.direction === "short" ? "S" : "L"}</td><td class="r">${t.qty ?? "—"}</td><td class="r">${t.entry ?? "—"}</td><td class="r">${t.stop ?? "—"}</td><td class="r">${t.exit ?? `<button type="button" class="hitstop" data-act="hitstop" title="Marcar que tocó el stop"${t.stop == null ? " disabled" : ""}>abierta${t.stop != null ? " · tocó el stop" : ""}</button>`}</td><td class="r dim">${t.rPlanned == null ? "—" : t.rPlanned.toFixed(1)}</td><td class="r ${t.rReal > 0 ? "pos" : t.rReal < 0 ? "neg" : ""}">${t.rReal == null ? "—" : (t.rReal >= 0 ? "+" : "") + t.rReal.toFixed(2)}</td><td class="r ${t.pnlEff > 0 ? "pos" : t.pnlEff < 0 ? "neg" : ""}">${t.pnlEff == null ? (t.multUnknown ? `<span class="chip warn" title="No hay valor de punto para ${esc(String(t.instrument || ""))}. Escribe el resultado a mano en «Resultado $» o usa un instrumento conocido.">falta $/punto</span>` : "—") : money(t.pnlEff)}</td><td>${esc(t.quality || "")}</td><td class="${proto === 4 ? "pos" : proto <= 2 ? "neg" : ""}">${proto}/4</td><td>${thumbCell(t)}</td><td class="notes">${esc(t.tags || "")}</td><td class="notes">${esc(t.lesson || "")}</td><td class="execs">${Array.isArray(t.executionLedger) && t.executionLedger.length ? `<details><summary>${plu(t.executionLedger.length, "fill", "fills")}</summary><div style="min-width:230px;max-width:330px;max-height:220px;overflow:auto;padding:7px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2)"><ol style="margin:0;padding-left:20px">${t.executionLedger.map(x => `<li style="margin:5px 0"><strong>${x.role === "entry" ? "Entrada" : "Salida"}</strong> · ${esc(x.date || t.date || "")} ${esc(x.time || "")}<br><span class="mono">${esc(String(x.qty ?? "—"))} × ${esc(String(x.price ?? "—"))}</span> · ${x.side === "buy" ? "buy" : x.side === "sell" ? "sell" : esc(String(x.side || "—"))}<br><span class="dim">Comisión ${money(Number(x.fees) || 0)} · ID ${esc(String(x.executionId || x.fingerprint || "sin ID").slice(0, 48))}</span></li>`).join("")}</ol></div></details>` : '<span class="dim">—</span>'}</td><td class="act"><button type="button" class="icon" data-act="edit" title="Editar">✎</button><button type="button" class="btn ghost sm" data-act="jr" title="Diario de esa sesión">Diario</button><button type="button" class="btn ghost sm" data-act="est" title="Revisar el día en Estudio">Estudio</button></td></tr>`;
+      const estrena = porDia && (!i || (list[i - 1].date || "") !== (t.date || ""));
+      return `<tr data-id="${t.id}"${jrAbiertas.has(t.id) ? ' class="jr-abierta"' : ""}><td><span class="jr-f"><span class="dim">${dowOf(t.date)}</span> ${(t.date || "").slice(5)}</span>${estrena ? jrDiaHtml(t.date, jrSuma(dias.get(t.date || ""))) : ""}${jrFilaHtml(t, pbName(t.setupId), proto, porDia)}</td><td>${esc(t.time ? h12(t.time) : "—")}</td><td>${sesTag(t)}</td><td class="ui">${esc(acctLabel(t.accountId)) || '<span class="dim">—</span>'}</td><td>${esc(t.instrument)}</td><td class="ui">${esc(pbName(t.setupId)) || '<span class="dim">—</span>'}</td><td class="${t.direction === "short" ? "neg" : "pos"}">${t.direction === "short" ? "S" : "L"}</td><td class="r">${t.qty ?? "—"}</td><td class="r">${t.entry ?? "—"}</td><td class="r">${t.stop ?? "—"}</td><td class="r">${t.exit ?? `<button type="button" class="hitstop" data-act="hitstop" title="Marcar que tocó el stop"${t.stop == null ? " disabled" : ""}>abierta${t.stop != null ? " · tocó el stop" : ""}</button>`}</td><td class="r dim">${t.rPlanned == null ? "—" : t.rPlanned.toFixed(1)}</td><td class="r ${t.rReal > 0 ? "pos" : t.rReal < 0 ? "neg" : ""}">${t.rReal == null ? "—" : (t.rReal >= 0 ? "+" : "") + t.rReal.toFixed(2)}</td><td class="r ${t.pnlEff > 0 ? "pos" : t.pnlEff < 0 ? "neg" : ""}">${t.pnlEff == null ? (t.multUnknown ? `<span class="chip warn" title="No hay valor de punto para ${esc(String(t.instrument || ""))}. Escribe el resultado a mano en «Resultado $» o usa un instrumento conocido.">falta $/punto</span>` : "—") : money(t.pnlEff)}</td><td>${esc(t.quality || "")}</td><td class="${proto === 4 ? "pos" : proto <= 2 ? "neg" : ""}">${proto}/4</td><td>${thumbCell(t)}</td><td class="notes">${esc(t.tags || "")}</td><td class="notes">${esc(t.lesson || "")}</td><td class="execs">${Array.isArray(t.executionLedger) && t.executionLedger.length ? `<details><summary>${plu(t.executionLedger.length, "fill", "fills")}</summary><div style="min-width:230px;max-width:330px;max-height:220px;overflow:auto;padding:7px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2)"><ol style="margin:0;padding-left:20px">${t.executionLedger.map(x => `<li style="margin:5px 0"><strong>${x.role === "entry" ? "Entrada" : "Salida"}</strong> · ${esc(x.date || t.date || "")} ${esc(x.time || "")}<br><span class="mono">${esc(String(x.qty ?? "—"))} × ${esc(String(x.price ?? "—"))}</span> · ${x.side === "buy" ? "buy" : x.side === "sell" ? "sell" : esc(String(x.side || "—"))}<br><span class="dim">Comisión ${money(Number(x.fees) || 0)} · ID ${esc(String(x.executionId || x.fingerprint || "sin ID").slice(0, 48))}</span></li>`).join("")}</ol></div></details>` : '<span class="dim">—</span>'}</td><td class="act"><button type="button" class="icon" data-act="edit" title="Editar">✎<span class="jr-movil"> Editar</span></button><button type="button" class="btn ghost sm" data-act="jr" title="Diario de esa sesión">Diario</button><button type="button" class="btn ghost sm" data-act="est" title="Revisar el día en Estudio">Estudio</button></td></tr>`;
     }).join("")}</tbody></table>${total > visibles.length
       ? `<div style="padding:12px 0;text-align:center"><button type="button" class="btn ghost" id="jrMas">Mostrar ${Math.min(JR_TRAMO, total - visibles.length)} más · quedan ${total - visibles.length}</button></div>`
       : ""}`;
     const etiquetas = ["Fecha", "Hora", "Sesión", "Cuenta", "Instr.", "Setup", "Dir", "Ctos", "Entrada", "Stop", "Salida", "R plan", "R", "P&L", "Cal.", "Prot.", "Img", "Etiquetas", "Lección", "Ejecuciones"];
     wrap.querySelectorAll("tbody tr").forEach(tr => {
-      [...tr.children].forEach((td, i) => { if (etiquetas[i]) td.dataset.label = etiquetas[i]; });
+      [...tr.children].forEach((td, i) => {
+        if (etiquetas[i]) td.dataset.label = etiquetas[i];
+        // En el teléfono un dato sin escribir no ocupa sitio.
+        if (/^—?$/.test(td.textContent.trim()) && !td.querySelector("img,button")) td.classList.add("jr-nada");
+      });
     });
   }
   /* Una operación con stop pero sin salida sigue ABIERTA: el stop es un plan, no
@@ -12692,6 +12747,14 @@ function showTab(name) {
   $("jrCompletarSig").addEventListener("click", jrCompletarSiguiente);
     $("jrTable").addEventListener("click", e => {
     if (e.target.closest("#jrMas")) { jrTope += JR_TRAMO; renderFutures(); return; }
+    const fila = e.target.closest("button.jr-fila");
+    if (fila) {
+      const tr = fila.closest("tr"), abre = !jrAbiertas.has(tr.dataset.id);
+      jrAbiertas[abre ? "add" : "delete"](tr.dataset.id);
+      tr.classList.toggle("jr-abierta", abre);
+      fila.setAttribute("aria-expanded", String(abre));
+      return;
+    }
     const so = e.target.closest("button[data-sort]");
     if (so) { jrSetOrden(so.dataset.sort); return; }
     if (e.target.classList.contains("thumb")) { openLightbox(e.target.src, e.target.alt, e.target); return; }

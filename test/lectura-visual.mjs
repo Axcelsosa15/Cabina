@@ -91,11 +91,61 @@ try {
     '390px · el documento no se desplaza en horizontal');
   await movil.page.evaluate(() => document.querySelector('#tabnav .tabbtn[data-tab="futuros"]').click());
   await movil.page.locator('#ftSeg [data-v="diario"]').click();
-  const ficha = await movil.page.locator('#jrTable tbody tr[data-id]').first().evaluate(tr => ({
-    alto: tr.getBoundingClientRect().height,
-    etiquetas: [...tr.children].filter(td => td.dataset.label).length,
-  }));
-  ok(ficha.alto > 80 && ficha.etiquetas >= 8, '390px · la operación se lee como ficha, con el nombre de cada dato', JSON.stringify(ficha));
+  await movil.page.locator('#jrTable tbody tr[data-id]').first().waitFor();
+  /* El journal del teléfono: por día, una fila por operación, el resto al tocar.
+     Los totales se comparan con las operaciones guardadas, no con otro texto
+     pintado por la misma función. */
+  const leer = () => movil.page.evaluate(() => {
+    const num = s => Number(String(s).replace(/−/g, '-').replace(/[^0-9.-]/g, ''));
+    const ve = el => !!el && el.getClientRects().length > 0;
+    const filas = [...document.querySelectorAll('#jrTable tbody tr[data-id]')].map(tr => ({
+      alto: tr.querySelector('.jr-fila').getBoundingClientRect().height, abierta: tr.classList.contains('jr-abierta'),
+      pnl: num(tr.querySelector('.jr-res b').textContent), texto: tr.querySelector('.jr-res b').textContent,
+      dia: tr.querySelector('.jr-dia') ? { txt: tr.querySelector('.jr-dia').innerText.replace(/\s+/g, ' ').trim(), ve: ve(tr.querySelector('.jr-dia')),
+        total: tr.querySelector('.jr-dia .jr-sum b') ? num(tr.querySelector('.jr-dia .jr-sum b').textContent) : null } : null,
+    }));
+    return { filas, tabla: document.querySelector('#jrTable').getBoundingClientRect().height,
+      total: num(document.querySelector('.jr-total .jr-sum b').textContent),
+      desborda: document.documentElement.scrollWidth > innerWidth + 1 };
+  });
+  const j = await leer();
+  ok(j.filas.length > 20 && j.tabla / j.filas.length < 110, '390px · cada operación ocupa una fila, no una pantalla', `${j.filas.length} en ${Math.round(j.tabla)}px`);
+  ok(j.filas.every(f => f.alto >= 44), '390px · toda la fila se puede tocar (44px o más)');
+  ok(j.filas.every(f => !(f.pnl > 0) || f.texto.startsWith('+')), '390px · una ganancia lleva el signo escrito');
+  const grupos = []; j.filas.forEach(f => { if (f.dia) grupos.push({ ...f.dia, ops: [] }); grupos.at(-1).ops.push(f.pnl); });
+  const suma = a => a.reduce((x, y) => x + y, 0);
+  const varios = grupos.filter(g => g.ops.length > 1);
+  ok(j.filas[0].dia && varios.length > 0 && varios.every(g => g.txt.includes(`${g.ops.length} trades`) && Math.abs(g.total - suma(g.ops)) < 0.02 * g.ops.length),
+    '390px · el día con varias operaciones dice cuántas y su total cuadra con sus filas', JSON.stringify(varios));
+  ok(grupos.filter(g => g.ops.length === 1).every(g => g.total === null), '390px · un día de una operación no repite su resultado');
+  ok(Math.abs(j.total - suma(j.filas.map(f => f.pnl))) < 0.01 * j.filas.length, '390px · el total de arriba cuadra con las filas', String(j.total));
+  ok(!/[-−]0\.00/.test(await movil.page.locator('#jrTable').innerText()), '390px · un cero no se escribe como pérdida');
+  ok(!j.desborda, '390px · el journal no se desplaza en horizontal');
+
+  const una = movil.page.locator('#jrTable tbody tr[data-id]').first();
+  const detalle = () => una.evaluate(tr => [...tr.children].filter(td => td.dataset.label && td.getClientRects().length && td !== tr.firstElementChild).map(td => td.dataset.label));
+  ok((await detalle()).length === 0 && await una.locator('.jr-fila').getAttribute('aria-expanded') === 'false', '390px · la fila nace cerrada');
+  await una.locator('.jr-fila').focus(); await movil.page.keyboard.press('Enter');
+  const abierto = await detalle();
+  ok(['Entrada', 'Stop', 'Salida', 'Cuenta', 'Prot.'].every(x => abierto.includes(x)) && !abierto.includes('P&L'),
+    '390px · al abrirla, con teclado, sale lo que la fila no decía', abierto.join(' | '));
+  ok(await una.locator('.jr-fila').getAttribute('aria-expanded') === 'true', '390px · la fila abierta se anuncia como abierta');
+  ok(await una.locator('td.act button').evaluateAll(bs => bs.length === 3 && bs.every(b => b.getBoundingClientRect().height >= 44)), '390px · Editar, Diario y Estudio se ven y se tocan');
+  await una.locator('[data-act="edit"]').click();
+  ok(await movil.page.locator('#edCancel').isVisible(), '390px · Editar abre la operación');
+  await movil.page.locator('#edCancel').click();
+
+  await movil.page.evaluate(() => document.querySelector('#jrTable thead [data-sort="pnlEff"]').click());
+  const p = await leer();
+  ok(p.filas.every(f => !f.dia) && p.filas.every((f, i) => !i || p.filas[i - 1].pnl >= f.pnl), '390px · ordenado por P&L no hay grupos de día partidos');
+  ok(p.filas.filter(f => f.abierta).length === 1, '390px · reordenar no cierra la que estabas leyendo');
+  await movil.page.locator('#selbtn-jrTable').click();
+  await una.evaluate(tr => tr.scrollIntoView({ block: 'center' }));
+  await una.click({ position: { x: 60, y: 20 } });
+  ok(await una.evaluate(tr => tr.classList.contains('sel') && getComputedStyle(tr.querySelector('.jr-fila')).opacity === '1'
+    && getComputedStyle(tr).backgroundColor !== getComputedStyle(tr.nextElementSibling).backgroundColor),
+    '390px · seleccionando, la fila se marca y se sigue leyendo');
+  await movil.page.locator('#selbtn-jrTable').click();
   ok(movil.errors.length === 0, 'cero errores de aplicación en el teléfono', movil.errors.join(' | '));
   await movil.ctx.close();
 } finally {

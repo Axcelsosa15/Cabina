@@ -5756,21 +5756,62 @@ nav.tabnav#tabnav > .tabbtn.tabbtn-child[data-tab],
 /* La tira (#jStrip) NO se oculta: antes de iniciar la sesión es el único sitio
    de Inicio que enseña el riesgo restante y las reglas rotas del día. */
 #panelCabCal, #cabFasePrep { display: none !important; }
+/* JOURNAL EN EL TELÉFONO: agrupado por día, una fila por operación y el resto al
+   tocar. En escritorio estas piezas no existen: manda la tabla. */
+.jr-total, .jr-dia, .jr-fila, .jr-movil { display: none; }
 @media (max-width: 700px) {
+  .tab[data-tab="futuros"] .body:has(> #jrTable) { padding-inline: 0; }
+  .body:has(> #jrTable) > #jrTable { border-inline: 0; border-radius: 0; }
+  .cab-futures-toolbar .cab-futures-scope .cab-filter-field > select { padding-inline: 8px 2px; text-overflow: ellipsis; letter-spacing: -.02em; }
   #jrTable table.jr-cards thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  #jrTable table.jr-cards, #jrTable table.jr-cards tbody, #jrTable table.jr-cards tr, #jrTable table.jr-cards td { display: block; width: auto; }
+  #jrTable table.jr-cards, #jrTable table.jr-cards tbody { display: block; width: auto; }
+  #jrTable .jr-total, #jrTable .jr-dia, #jrTable .jr-fila { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  #jrTable .jr-total { margin: 0; padding: 10px 12px; color: var(--muted); font: 450 13px/1.4 var(--font-ui); }
+  #jrTable .jr-sum { flex: none; display: flex; gap: 10px; font: 600 14px/1.4 var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
   #jrTable table.jr-cards tr[data-id] {
-    border: 1px solid var(--line); border-radius: 12px; margin: 0 0 10px; padding: 8px 12px; background: var(--surface);
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: 0;
+    border: 0; border-top: 1px solid var(--line); border-radius: 0; background: var(--surface);
   }
   #jrTable table.jr-cards td {
-    display: flex; justify-content: space-between; gap: 12px; border: 0; padding: 3px 0;
-    white-space: normal; position: static; box-shadow: none;
+    display: none; width: auto; min-width: 0; max-width: none; padding: 10px 0 0 12px; border: 0; position: static; box-shadow: none;
+    background: transparent; white-space: normal; overflow-wrap: anywhere; text-align: left; font-size: 15px; line-height: 1.4;
   }
-  #jrTable table.jr-cards td::before {
-    content: attr(data-label); color: var(--muted); font: 600 12px/1.4 var(--font-ui); flex: 0 0 42%; text-align: left;
+  #jrTable table.jr-cards td:first-child { display: block; grid-column: 1 / -1; padding: 0; }
+  #jrTable .jr-f { display: none; }
+  #jrTable .jr-dia { min-height: 34px; padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--surface-2); color: var(--muted); font: 600 13px/1.4 var(--font-ui); }
+  #jrTable .jr-dia > span:first-child { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
+  #jrTable .jr-dia > span:first-child > b { color: var(--text); font-weight: 600; }
+  #jrTable .jr-marcas { display: inline-flex; gap: 3px; }
+  #jrTable .jr-marcas i { width: 5px; height: 12px; border-radius: 1px; background: var(--text); }
+  #jrTable .jr-fila {
+    width: 100%; min-height: 58px; margin: 0; padding: 8px 12px; border: 0; border-radius: 0; background: transparent;
+    color: var(--text); font: 450 15px/1.4 var(--font-ui); text-align: left; cursor: pointer;
   }
-  #jrTable table.jr-cards td.act { justify-content: flex-end; }
-  #jrTable table.jr-cards td.act::before { content: none; }
+  #jrTable .jr-fila:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  #jrTable .jr-que { min-width: 0; }
+  #jrTable .jr-que > b { display: block; font-weight: 600; letter-spacing: -.01em; }
+  #jrTable .jr-que > span { display: block; color: var(--muted); font-size: 13px; }
+  #jrTable .jr-que em { color: var(--warning); font-style: normal; font-weight: 500; white-space: nowrap; }
+  #jrTable .jr-res { flex: none; text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #jrTable .jr-res > b { display: block; font-size: 16px; font-weight: 600; }
+  #jrTable .jr-res > span { display: block; font-size: 13px; font-weight: 500; }
+  /* Seleccionando para borrar, lo que vas a borrar se tiene que poder leer. */
+  #jrTable table.jr-cards tr[data-id] .jr-fila { opacity: 1 !important; }
+  #jrTable table.jr-cards tr.sel[data-id] { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
+  #jrTable table.jr-cards tr.sel .jr-que > b::before { content: "✓ "; color: var(--accent); }
+  /* Abierta: lo que la fila no dice ya. */
+  #jrTable table.jr-cards tr.jr-abierta { padding-bottom: 12px; }
+  #jrTable table.jr-cards tr.jr-abierta > td:not(:first-child):not(.jr-nada) { display: block; order: 2; }
+  #jrTable table.jr-cards tr.jr-abierta > td:not(:first-child):not(.act)::before { content: attr(data-label); display: block; color: var(--muted); font: 450 12px/1.4 var(--font-ui); }
+  #jrTable table.jr-cards tr.jr-abierta > :is(td:first-child, td.act)::before { content: none; }
+  #jrTable table.jr-cards tr.jr-abierta > :is([data-label="Hora"], [data-label="Instr."], [data-label="Setup"], [data-label="Dir"], [data-label="Ctos"], [data-label="R"], [data-label="P&L"]):not(.act):not(:first-child) { display: none; }
+  #jrTable table.jr-cards tr.jr-abierta > :is([data-label="Entrada"], [data-label="Stop"], [data-label="Salida"]) { order: 1 !important; }
+  #jrTable table.jr-cards tr.jr-abierta > :is([data-label="Cuenta"], [data-label="Sesión"]) { order: 3 !important; }
+  #jrTable table.jr-cards tr.jr-abierta > [data-label="Cuenta"] { grid-column: span 2; }
+  #jrTable table.jr-cards tr.jr-abierta > :is([data-label="Img"], [data-label="Etiquetas"], [data-label="Lección"], [data-label="Ejecuciones"]) { order: 4 !important; grid-column: 1 / -1; padding-right: 12px; }
+  #jrTable table.jr-cards tr.jr-abierta > td.act:not(:first-child):not(.jr-nada) { display: flex; gap: 8px; order: 5; grid-column: 1 / -1; padding: 14px 12px 0; }
+  #jrTable table.jr-cards td.act > button { display: inline-flex; flex: 1; align-items: center; justify-content: center; width: auto; min-height: 44px; margin: 0; padding: 0 8px; font: 600 14px/1.2 var(--font-ui); white-space: pre; }
+  #jrTable .jr-movil { display: inline; }
 }
 @media (max-width: 700px) {
   .topbar .brand { margin-bottom: 2px; }

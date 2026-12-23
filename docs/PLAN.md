@@ -45,14 +45,15 @@ Analítica reúne Estadísticas, Correlaciones e Insights. Operaciones reúne
 Historial y Diario. Estudio reúne Estrategias, Oportunidades y Calculadora.
 Inicio ya no repite el calendario ni el bloque «Preparación» de dentro de
 la sesión. La tira de P&L y riesgo restante se conserva: antes de iniciar es
-el único sitio de Inicio que lo dice. En el teléfono la tabla de
-operaciones se lee como fichas. Ajustes usa el mismo tamaño de título que
+el único sitio de Inicio que lo dice. En el teléfono las operaciones van
+agrupadas por día, una fila cada una y el detalle al tocar; el día con más de
+una dice cuántas y su total. Ajustes usa el mismo tamaño de título que
 el resto.
 
 **Hecho cuando.**
 
-- `test/lectura-visual.mjs` pasa: fila ≤ 72 px a 1440 px, ficha con el
-  nombre de cada dato a 390 px, curva en positivo con `--positive`,
+- `test/lectura-visual.mjs` pasa: fila ≤ 72 px a 1440 px; a 390 px, una fila
+  por operación, totales del día que cuadran y detalle al tocar; curva en positivo con `--positive`,
   etiquetas de eje únicas, aviso de demo ≤ 64 px a 390 px.
 - `test/navegacion-grupos.mjs` pasa: ocho destinos visibles y los hashes
   viejos abren la pestaña nueva.
