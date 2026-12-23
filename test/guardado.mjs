@@ -75,7 +75,7 @@ const opRapida = async (p, txt) => {
   await p.waitForTimeout(1400);
   const v = {};
   for (const t of ['cabina', 'futuros', 'invest', 'playbook', 'ideas', 'calc']) {
-    await p.click(`[data-tab="${t}"]`); await p.waitForTimeout(220);
+    await p.evaluate(t => document.querySelector('#tabnav .tabbtn[data-tab="' + t + '"]').click(), t); await p.waitForTimeout(220);
     v[t] = await lee(p);
   }
   const ocultas = Object.keys(v).filter(t => !v[t].jVis);

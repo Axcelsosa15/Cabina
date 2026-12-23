@@ -1,18 +1,14 @@
-/* Cabina 2.0 navigation: the grouped desktop rail must use the same 11
-   routes as the mobile dock, menu, hashes and original buttons. */
+/* Ocho destinos visibles. Las rutas viejas siguen en el DOM y en el hash,
+   y se abren como pestañas de su sección, no como ítems de la barra. */
 import { chromium } from 'playwright';
 import { sirvePublicado } from './publicado.mjs';
 
-const original = ['cabina', 'futuros', 'cuentas', 'edge', 'invest', 'historial', 'playbook', 'ideas', 'estudio', 'calc', 'ajustes'];
-const groups = {
-  operar: { first: 'cabina', tabs: ['cabina', 'futuros', 'calendario', 'diario'] },
-  analizar: { first: 'edge', tabs: ['edge', 'estadisticas', 'correlaciones', 'insights', 'historial'] },
-  desarrollar: { first: 'estudio', tabs: ['estudio', 'playbook'] },
-  capital: { first: 'cuentas', tabs: ['cuentas', 'invest'] },
-  herramientas: { first: 'ideas', tabs: ['ideas', 'calc'] },
-  sistema: { first: 'ajustes', tabs: ['ajustes'] }
+const visibles = ['cabina', 'futuros', 'calendario', 'edge', 'estudio', 'cuentas', 'invest', 'ajustes'];
+const plegadas = {
+  futuros: ['futuros', 'historial', 'diario'],
+  edge: ['edge', 'estadisticas', 'correlaciones', 'insights'],
+  estudio: ['estudio', 'playbook', 'ideas', 'calc'],
 };
-const allTabs = Object.values(groups).flatMap(x => x.tabs);
 const failures = [], jsErrors = [];
 const check = (condition, title, extra = '') => {
   console.log('  ' + (condition ? '✅' : '❌') + ' ' + title + (extra ? ' · ' + extra : ''));
@@ -22,9 +18,10 @@ const server = sirvePublicado();
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const browser = await chromium.launch();
 const base = 'http://127.0.0.1:' + server.address().port + '/';
+const ir = (page, tab) => page.evaluate(t => document.querySelector('#tabnav .tabbtn[data-tab="' + t + '"]').click(), tab);
 try {
   for (const theme of ['light', 'dark']) {
-    const context = await browser.newContext({ viewport: { width: 1024, height: 900 } });
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     const page = await context.newPage();
     page.on('pageerror', error => jsErrors.push(error.message));
     await page.addInitScript(mode => {
@@ -35,55 +32,33 @@ try {
     await page.waitForFunction(() => typeof window.FUT !== 'undefined', null, { timeout: 20000 });
     const initial = await page.evaluate(() => ({
       routes: [...document.querySelectorAll('#tabnav > .tabbtn[data-tab]')].map(b => b.dataset.tab),
-      active: document.querySelector('#tabnav .tabbtn.active')?.dataset.tab,
-      groups: [...document.querySelectorAll('#navGroupBar button')].map(b => b.dataset.group),
-      shown: getComputedStyle(document.getElementById('navGroupBar')).display !== 'none',
-      allVisible: [...document.querySelectorAll('#tabnav .tabbtn')].every(b => getComputedStyle(b).display !== 'none'),
-      groupLabel: document.querySelector('#navGroupBar [data-group="operar"]')?.textContent.trim()
+      visible: [...document.querySelectorAll('#tabnav > .tabbtn[data-tab]')].filter(b => getComputedStyle(b).display !== 'none').map(b => b.dataset.tab),
+      barHidden: getComputedStyle(document.getElementById('navGroupBar')).display === 'none',
     }));
-    check(original.every(tab => initial.routes.includes(tab)) &&
-      allTabs.length === 16 && initial.routes.length === 16 &&
-      allTabs.every(tab => initial.routes.includes(tab)), theme + ': original 11 routes retained and new labs routes added');
-    check(initial.groups.length === 7 && initial.shown && initial.groups.includes('todas') && initial.allVisible,
-      theme + ': six task groups plus All keep legacy direct routes accessible');
-    check(initial.groupLabel === (theme === 'dark' ? 'Trade' : 'Operar'),
-      theme + ': task navigation follows chosen language');
+    check(initial.routes.length === 16 && initial.visible.join(',') === visibles.join(','),
+      theme + ': ocho destinos visibles y dieciséis rutas en el DOM', initial.visible.join(','));
+    check(initial.barHidden, theme + ': la barra de grupos ya no compite con las ocho secciones');
 
-    for (const [name, spec] of Object.entries(groups)) {
-      await page.locator('#navGroupBar button[data-group="' + name + '"]').click();
-      await page.waitForFunction(g => document.getElementById('tabnav').dataset.activeGroup === g, name);
-      const state = await page.evaluate(() => {
-        const nav = document.getElementById('tabnav');
-        return {
-          current: document.querySelector('#tabnav .tabbtn.active')?.dataset.tab,
-          hash: location.hash,
-          activeGroup: nav.dataset.activeGroup,
-          visible: [...nav.querySelectorAll('.tabbtn')].filter(x => getComputedStyle(x).display !== 'none').map(x=>x.dataset.tab),
-          pressed: [...document.querySelectorAll('#navGroupBar button[aria-pressed="true"]')].map(x => x.dataset.group),
-          screens: [...document.querySelectorAll('.tab.active')].map(x => x.dataset.tab)
-        };
-      });
-      check(state.current === spec.first && state.hash === '#' + spec.first &&
-        state.pressed.length === 1 && state.pressed[0] === name && state.screens.includes(spec.first),
-        theme + ': ' + name + ' opens its real tab and syncs hash/aria');
-      check(state.visible.length === spec.tabs.length &&
-        spec.tabs.every(tab => state.visible.includes(tab)),
-        theme + ': ' + name + ' only shows relevant subtabs', state.visible.join(','));
+    for (const [padre, hijos] of Object.entries(plegadas)) {
+      for (const tab of hijos) {
+        await ir(page, tab);
+        await page.waitForFunction(t => document.querySelector('.tab.active')?.dataset.tab === t, tab);
+        const state = await page.evaluate(() => ({
+          padre: document.querySelector('#tabnav .tabbtn.active')?.dataset.tab,
+          hash: location.hash.split('?')[0],
+          parte: document.querySelector('#sectionNav .section-tab.on')?.dataset.sectionTab,
+          partes: [...document.querySelectorAll('#sectionNav [data-section-tab]')].map(b => b.dataset.sectionTab),
+        }));
+        check(state.padre === padre && state.hash === '#' + tab && state.parte === tab &&
+          hijos.every(h => state.partes.includes(h)),
+          theme + ': #' + tab + ' abre ' + padre, JSON.stringify(state));
+      }
     }
-
-    // Simulate search/command-palette navigation to a tab in another group.
-    await page.evaluate(() => document.querySelector('#tabnav .tabbtn[data-tab="futuros"]').click());
-    await page.waitForFunction(() => document.getElementById('tabnav').dataset.activeGroup === 'operar');
-    check(await page.getAttribute('#navGroupBar [data-group="operar"]', 'aria-pressed') === 'true' &&
-      await page.evaluate(() => location.hash) === '#futuros',
-      theme + ': programmatic navigation switches the visible group');
-    await page.locator('#navGroupBar [data-group="analizar"]').click();
-    await page.locator('#navGroupBar [data-group="operar"]').click();
-    check(await page.evaluate(() => document.querySelector('#tabnav .tabbtn.active')?.dataset.tab) === 'futuros',
-      theme + ': returning to a group restores its last visited tab');
-    await page.locator('#navGroupBar [data-group="todas"]').click();
-    check(await page.evaluate(() => [...document.querySelectorAll('#tabnav .tabbtn')].every(b => getComputedStyle(b).display !== 'none')),
-      theme + ': All restores every tab without modifying current route');
+    await page.goto(base + '#edge?parte=insights', { waitUntil: 'load' });
+    await page.waitForFunction(() => document.querySelector('.tab.active')?.dataset.tab === 'insights');
+    check(await page.evaluate(() => location.hash.split('?')[0] === '#insights' &&
+      document.querySelector('#tabnav .tabbtn.active')?.dataset.tab === 'edge'),
+      theme + ': #edge?parte=insights queda en Insights');
     await context.close();
   }
 
@@ -91,37 +66,35 @@ try {
     const context = await browser.newContext({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true });
     const page = await context.newPage();
     page.on('pageerror', error => jsErrors.push(error.message));
-    await page.addInitScript(() => localStorage.setItem('cabina:idioma:v1', 'en'));
     await page.goto(base, { waitUntil: 'load' });
     await page.waitForFunction(() => typeof window.FUT !== 'undefined', null, { timeout: 20000 });
     const mobile = await page.evaluate(() => ({
-      barHidden: getComputedStyle(document.getElementById('navGroupBar')).display === 'none',
-      dock: ['cabina','futuros','edge','diario'].every(tab => getComputedStyle(document.querySelector('#tabnav .tabbtn[data-tab="'+tab+'"]')).display !== 'none'),
-      estudioHidden: getComputedStyle(document.querySelector('#tabnav .tabbtn[data-tab="estudio"]')).display === 'none',
-      menuItems: [...document.querySelectorAll('[data-mobile-more-tab]')].map(el=>el.dataset.mobileMoreTab),
+      dock: ['cabina', 'futuros', 'edge', 'calendario'].every(tab => getComputedStyle(document.querySelector('#tabnav .tabbtn[data-tab="' + tab + '"]')).display !== 'none'),
+      diarioHidden: getComputedStyle(document.querySelector('#tabnav .tabbtn[data-tab="diario"]')).display === 'none',
+      menuItems: [...document.querySelectorAll('[data-mobile-more-tab]')].map(el => el.dataset.mobileMoreTab),
       headings: document.querySelectorAll('.mobile-more-label').length,
-      firstHeading: document.querySelector('.mobile-more-label')?.textContent.trim(),
-      overflow: document.documentElement.scrollWidth > innerWidth + 1
+      overflow: document.documentElement.scrollWidth > innerWidth + 1,
     }));
-    check(mobile.barHidden && mobile.dock && mobile.estudioHidden && mobile.headings === 6 && mobile.firstHeading === 'Trade',
-      width + 'px: mobile dock Bitácora (Analítica primary) and More translated');
-    check(mobile.menuItems.includes('estudio') && !mobile.menuItems.includes('edge') &&
-      mobile.menuItems.includes('historial') && mobile.menuItems.includes('ajustes') &&
-      mobile.menuItems.includes('estadisticas') && mobile.menuItems.includes('invest'),
-      width + 'px: Estudio in More; Analítica left the sheet');
+    check(mobile.dock && mobile.diarioHidden, width + 'px: el dock es Inicio, Operaciones, Analítica y Calendario');
+    check(mobile.menuItems.join(',') === 'cuentas,invest,estudio,ajustes' && mobile.headings === 3,
+      width + 'px: Más guarda Cuentas, Inversiones, Estudio y Ajustes', mobile.menuItems.join(','));
     check(!mobile.overflow, width + 'px: no page-wide horizontal overflow');
-    for (const target of ['historial', 'ajustes']) {
-      await page.locator('#mobileMoreBtn').click();
-      await page.locator('#mobileMoreOv [data-mobile-more-tab="' + target + '"]').click();
-      await page.waitForFunction(tab => location.hash === '#' + tab, target);
-      const active = await page.evaluate(() => ({
-        tab: document.querySelector('#tabnav .tabbtn.active')?.dataset.tab,
-        more: document.getElementById('mobileMoreBtn').classList.contains('active'),
-        closed: document.getElementById('mobileMoreOv').hidden
-      }));
-      check(active.tab === target && active.more && active.closed,
-        width + 'px: More route ' + target + ' navigates and stays highlighted');
-    }
+    await page.evaluate(() => { location.hash = 'historial'; });
+    await page.waitForFunction(() => document.querySelector('.tab.active')?.dataset.tab === 'historial');
+    const hist = await page.evaluate(() => ({
+      padre: document.querySelector('#tabnav .tabbtn.active')?.dataset.tab,
+      more: document.getElementById('mobileMoreBtn').classList.contains('active'),
+    }));
+    check(hist.padre === 'futuros' && !hist.more, width + 'px: #historial vive en Operaciones, no en Más');
+    await page.locator('#mobileMoreBtn').click();
+    await page.locator('#mobileMoreOv [data-mobile-more-tab="ajustes"]').click();
+    await page.waitForFunction(() => location.hash === '#ajustes');
+    const aj = await page.evaluate(() => ({
+      tab: document.querySelector('#tabnav .tabbtn.active')?.dataset.tab,
+      more: document.getElementById('mobileMoreBtn').classList.contains('active'),
+      closed: document.getElementById('mobileMoreOv').hidden,
+    }));
+    check(aj.tab === 'ajustes' && aj.more && aj.closed, width + 'px: Ajustes se abre desde Más y lo deja marcado');
     await context.close();
   }
   check(jsErrors.length === 0, 'no JavaScript runtime errors', jsErrors.join(' | '));

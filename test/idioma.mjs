@@ -76,7 +76,11 @@ const enAjustes = async (p, sel) => {
   } else {
     await p.click(sel); await p.click('#settingsDemoEnter');
   }
-  if (vuelta && vuelta !== 'ajustes') await p.click(`#tabnav .tabbtn[data-tab="${vuelta}"]`);
+  if (vuelta && vuelta !== 'ajustes') {
+    const btn = p.locator(`#tabnav .tabbtn[data-tab="${vuelta}"]`);
+    if (await btn.isVisible()) await btn.click();
+    else await p.evaluate(t => { location.hash = t; }, vuelta);
+  }
 };
 const pulsa = async (p) => { await enAjustes(p, '#idiomaBtn'); await quieto(p, 80, 2500); };
 const textoPestana = (p, tab) => p.evaluate(t => {

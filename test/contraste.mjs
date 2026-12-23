@@ -93,7 +93,7 @@ for (const tema of ['light', 'dark', 'midnight', 'navy', 'forest']) {
   let bajos = [], nomedibles = 0, medidos = 0;
   const fills = {};
   for (const t of TABS) {
-    await pag.click(`[data-tab="${t}"]`);
+    await pag.evaluate(t => document.querySelector('#tabnav .tabbtn[data-tab="' + t + '"]').click(), t);
     await pag.waitForFunction(x => {
       const e = document.querySelector(`.tab[data-tab="${x}"]`);
       return e && e.classList.contains('active');

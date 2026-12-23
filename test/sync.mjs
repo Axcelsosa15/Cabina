@@ -230,7 +230,7 @@ s9 = await p.evaluate(() => ({ cab: document.querySelector('#cabAcct').value, ma
 ok(s9.cab === 'a2' && s9.marcada === 'a2', 'cambiar en FUTUROS cambia CABINA', JSON.stringify(s9));
 // y al revés
 await tab('cabina');
-await p.selectOption('#cabAcct', 'a1'); await p.waitForTimeout(400);
+await p.selectOption('#sesAcct', 'a1'); await p.waitForTimeout(400);
 const s9b = await p.evaluate(() => ({ ft: document.querySelector('#ftAcct').value, capa: FUT.selectedAccountId() }));
 ok(s9b.ft === 'a1' && s9b.capa === 'a1', 'cambiar en CABINA cambia FUTUROS', JSON.stringify(s9b));
 

@@ -282,13 +282,15 @@ console.log('\n═══ CSP · aunque entrara código ajeno, no puede sacar nad
    de la app es inline, así que script-src lleva 'unsafe-inline': la CSP NO
    impide que corra código inyectado. Lo que impide es que ese código hable con
    nadie que no sea el proyecto Supabase (connect-src) o se chive pidiendo una
-   imagen (img-src sólo data: y blob:). Ese es su valor aquí, y no se vende otro. */
+   imagen de otro origen (img-src es 'self', data: y blob:). 'self' deja pasar
+   los iconos de esta misma página —el navegador pide apple-touch-icon.png
+   solo— y sigue impidiendo que una imagen se pida fuera. */
 const csp = (html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/) || [])[1] || '';
 const dir = Object.fromEntries(csp.split(';').map(x => x.trim()).filter(Boolean).map(x => { const [k, ...v] = x.split(/\s+/); return [k, v]; }));
 ok(!!csp, 'la página declara una CSP', csp ? csp.length + ' caracteres' : 'no hay <meta> de CSP');
 ok(JSON.stringify(dir['default-src']) === `["'none'"]`, "default-src 'none': todo lo no listado está prohibido", (dir['default-src'] || []).join(' '));
 ok(JSON.stringify(dir['connect-src']) === JSON.stringify([NUBE]), 'connect-src es SOLO el proyecto Supabase', (dir['connect-src'] || []).join(' '));
-ok(JSON.stringify((dir['img-src'] || []).slice().sort()) === JSON.stringify(['blob:', 'data:']), 'img-src sólo data: y blob: — ninguna imagen se pide fuera', (dir['img-src'] || []).join(' '));
+ok(JSON.stringify((dir['img-src'] || []).slice().sort()) === JSON.stringify(["'self'", 'blob:', 'data:']), "img-src es 'self', data: y blob: — iconos de este origen, ninguna imagen de fuera", (dir['img-src'] || []).join(' '));
 ok(JSON.stringify(dir['base-uri']) === `["'none'"]` && JSON.stringify(dir['form-action']) === `["'none'"]`, "base-uri y form-action 'none'");
 ok(!(dir['script-src'] || []).some(x => /^https?:|\*/.test(x)), 'script-src no admite ningún origen externo', (dir['script-src'] || []).join(' '));
 /* Y LO QUE ANTES NO SE PODIA AFIRMAR. Mientras la aplicacion fue inline, la
@@ -310,8 +312,18 @@ const cp = await cctx.newPage();
 const cerrs = []; cp.on('pageerror', e => cerrs.push(e.message));
 await cp.goto(`http://127.0.0.1:${csrv.address().port}/`, { waitUntil: 'load' });
 await cp.waitForFunction(() => typeof window.FUT !== 'undefined', null, { timeout: 20000 });
-const pestanas = await cp.evaluate(() => [...document.querySelectorAll('.tabbtn[data-tab]')].map(x => x.dataset.tab));
-for (const t of pestanas) { await cp.click(`.tabbtn[data-tab="${t}"]`); await cp.waitForTimeout(250); }
+const mapaNav = await cp.evaluate(() => {
+  const all = [...document.querySelectorAll('#tabnav > .tabbtn[data-tab]')];
+  return {
+    pestanas: all.map(x => x.dataset.tab),
+    visibles: all.filter(x => getComputedStyle(x).display !== 'none').map(x => x.dataset.tab),
+  };
+});
+const pestanas = mapaNav.pestanas;
+for (const t of pestanas) {
+  await cp.evaluate(t => document.querySelector('#tabnav .tabbtn[data-tab="' + t + '"]').click(), t);
+  await cp.waitForTimeout(250);
+}
 const viol = await cp.evaluate(() => window.__csp);
 /* El recuento se escribe a mano A PROPOSITO: la lista se lee del DOM, asi que un
    selector roto devolveria cero pestañas y el barrido pasaria sin visitar
@@ -322,8 +334,8 @@ const viol = await cp.evaluate(() => window.__csp);
    datos del usuario; HISTORIAL, que pinta las dos familias en una tabla; y AJUSTES, que
    pinta el resumen de la copia con datos del usuario dentro --
    justo lo que una CSP mal puesta rompe. */
-ok(pestanas.length === 16 && pestanas.includes('estudio') && pestanas.includes('cuentas') && pestanas.includes('historial') && pestanas.includes('ajustes') && pestanas.includes('diario') && pestanas.includes('insights'),
-   'se recorrieron las dieciséis pestañas, incluidas ESTUDIO, CUENTAS, HISTORIAL, AJUSTES, DIARIO e INSIGHTS', pestanas.join(' · '));
+ok(pestanas.length === 16 && mapaNav.visibles.length === 8 && pestanas.includes('estudio') && pestanas.includes('cuentas') && pestanas.includes('historial') && pestanas.includes('ajustes') && pestanas.includes('diario') && pestanas.includes('insights'),
+   'ocho destinos visibles; se recorrieron los dieciséis paneles, incluidos ESTUDIO, CUENTAS, HISTORIAL, AJUSTES, DIARIO e INSIGHTS', mapaNav.visibles.join(' · '));
 ok(viol.length === 0, 'ninguna violación de CSP usando la app', viol.length ? viol.join(' | ') : 'ninguna');
 ok(cerrs.length === 0, 'y ningún error de página con la política puesta', cerrs.join(' | ') || 'ninguno');
 /* Sin red, ese fetch fallaría igual: lo que se afirma es que lo para la CSP, o

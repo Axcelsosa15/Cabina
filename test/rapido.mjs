@@ -61,7 +61,7 @@ console.log('\n═══ EL BOTON ES GLOBAL · esta en las seis superficies ═�
 const tabs = ['cabina', 'futuros', 'invest', 'playbook', 'ideas', 'calc'];
 const visto = [];
 for (const t of tabs) {
-  await p.click(`[data-tab="${t}"]`); await p.waitForTimeout(220);
+  await p.evaluate(t => document.querySelector('#tabnav .tabbtn[data-tab="' + t + '"]').click(), t); await p.waitForTimeout(220);
   visto.push(await p.evaluate(() => { const b = document.getElementById('quickBtn');
     return !!b && b.getBoundingClientRect().height > 0; }));
 }

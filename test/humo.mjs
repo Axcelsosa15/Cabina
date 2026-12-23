@@ -73,7 +73,7 @@ paso('BUNDLE vivo (rejilla de ticks)', carga.tick === 0.5, `MNQ tickValue ${carg
 const tabs = await p.$$eval('.tabbtn', n => n.map(x => x.dataset.tab).filter(Boolean));
 let navOk = tabs.length > 0;
 for (const t of tabs) {
-  await p.click(`.tabbtn[data-tab="${t}"]`); await p.waitForTimeout(220);
+  await p.evaluate(t => document.querySelector(`.tabbtn[data-tab="${t}"]`).click(), t); await p.waitForTimeout(220);
   const act = await p.evaluate(() => document.querySelector('.tab.active')?.dataset.tab);
   if (act !== t) { navOk = false; console.log(`        ✗ ${t} -> ${act}`); }
 }

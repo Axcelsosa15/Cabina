@@ -169,7 +169,7 @@ for (const [w, h, nombre] of ANCHOS) {
     const menu = await p.evaluate(() => {
       const nav = document.getElementById('tabnav');
       const ocultas = [...nav.querySelectorAll('.tabbtn')]
-        .filter(b => getComputedStyle(b).display === 'none')
+        .filter(b => getComputedStyle(b).display === 'none' && !b.classList.contains('tabbtn-child'))
         .map(b => b.dataset.tab).sort();
       const enMas = [...document.querySelectorAll('#mobileMoreOv [data-mobile-more-tab]')]
         .map(b => b.dataset.mobileMoreTab).sort();
@@ -197,12 +197,12 @@ for (const [w, h, nombre] of ANCHOS) {
     ok(true, 'Escape cierra Más y devuelve el foco al botón');
     await p.click('#mobileMoreBtn');
     await p.waitForFunction(() => !document.getElementById('mobileMoreOv')?.hidden, null, { timeout: 5000 });
-    await p.click('#mobileMoreOv [data-mobile-more-tab="calc"]');
-    await p.waitForFunction(() => document.getElementById('mobileMoreOv')?.hidden && document.querySelector('#tabnav .tabbtn[data-tab="calc"]')?.classList.contains('active'), null, { timeout: 5000 });
+    await p.click('#mobileMoreOv [data-mobile-more-tab="estudio"]');
+    await p.waitForFunction(() => document.getElementById('mobileMoreOv')?.hidden && document.querySelector('#tabnav .tabbtn[data-tab="estudio"]')?.classList.contains('active'), null, { timeout: 5000 });
     ok(await p.locator('#mobileMoreOv').evaluate(el => getComputedStyle(el).display === 'none'),
        'el menú Más deja de interceptar toques al cerrarse', 'display:none');
     ok(await p.locator('#mobileMoreBtn').evaluate(el => el.classList.contains('active')), 'Más indica cuando una sección secundaria está activa');
-    ok(await p.locator('#mobileMoreOv [data-mobile-more-tab="calc"]').getAttribute('aria-current') === 'page', 'el menú anuncia accesiblemente la sección actual');
+    ok(await p.locator('#mobileMoreOv [data-mobile-more-tab="estudio"]').getAttribute('aria-current') === 'page', 'el menú anuncia accesiblemente la sección actual');
     ok(mobile.minTouchHeight >= 44, 'objetivos táctiles de navegación ≥44px', String(mobile.minTouchHeight) + 'px');
     ok(mobile.pageOverflow <= 2, 'documento sin desborde horizontal', String(mobile.pageOverflow) + 'px');
     await p.click('#quickBtn');
@@ -247,15 +247,17 @@ for (const [w, h, nombre] of ANCHOS) {
      La página ya sabe cuáles esconde; preguntárselo no puede caducar. */
   const porMas = w <= 430
     ? await p.evaluate(() => [...document.querySelectorAll('#tabnav .tabbtn')]
-        .filter(b => getComputedStyle(b).display === 'none').map(b => b.dataset.tab))
+        .filter(b => getComputedStyle(b).display === 'none' && !b.classList.contains('tabbtn-child')).map(b => b.dataset.tab))
     : [];
   for (const t of TABS) {
     if (porMas.includes(t)) {
       await p.click('#mobileMoreBtn');
       await p.click('#mobileMoreOv [data-mobile-more-tab="' + t + '"]');
       await p.waitForFunction(() => document.getElementById('mobileMoreOv')?.hidden, null, { timeout: 5000 });
+    } else if (await p.locator('#tabnav > .tabbtn[data-tab="' + t + '"]').isVisible()) {
+      await p.click('#tabnav > .tabbtn[data-tab="' + t + '"]');
     } else {
-      await p.click(`[data-tab="${t}"]`);
+      await p.evaluate(tab => document.querySelector('#tabnav > .tabbtn[data-tab="' + tab + '"]').click(), t);
     }
     await p.waitForTimeout(320);
     if (t === 'historial') {

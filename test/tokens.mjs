@@ -136,7 +136,7 @@ console.log('\n═══ §3 · NINGÚN TEXTO EN BLANCO PURO EN LAS OCHO PESTAÑ
 let medidos = 0;
 const blancos = [];
 for (const t of TABS) {
-  await pag.click(`[data-tab="${t}"]`);
+  await pag.evaluate(t => document.querySelector('#tabnav .tabbtn[data-tab="' + t + '"]').click(), t);
   /* Al DATO, no al reloj: la pestaña está activa cuando su panel lo está. */
   await pag.waitForFunction(x => {
     const el = document.querySelector(`.tab[data-tab="${x}"]`);

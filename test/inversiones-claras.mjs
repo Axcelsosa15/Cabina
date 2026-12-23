@@ -71,7 +71,7 @@ try {
   await page.locator('#marketGuide > summary').click();
   ok((await page.locator('#marketGuide').innerText()).includes('Nota de prueba'), 'al reabrir, las notas siguen ahí');
 
-  await page.click('.tabbtn[data-tab="playbook"]');
+  await page.evaluate(s => document.querySelector(s).click(), ".tabbtn[data-tab=\"playbook\"]");
   await quieto(page);
   ok(await page.locator('#pbExport').isHidden() && await page.locator('#pbNew').isVisible(), 'crear estrategia domina; transferencia queda bajo Más acciones');
   await page.locator('#pbMoreActions > summary').click();
@@ -88,7 +88,7 @@ try {
   ok(await page.getByText('Sin confirmación', { exact: true }).isVisible() && await page.getByText('Esperar confirmación', { exact: true }).isVisible(), 'invalidación y condiciones permanecen visibles');
   ok(await page.getByText('Comisiones declaradas', { exact: true }).isVisible() && await page.getByText('Contexto extenso de la estrategia', { exact: true }).isHidden(), 'costes visibles y contexto bajo demanda');
 
-  await page.click('.tabbtn[data-tab="ideas"]');
+  await page.evaluate(s => document.querySelector(s).click(), ".tabbtn[data-tab=\"ideas\"]");
   await page.click('#idNew');
   const opportunityTitle = await page.locator('#edTitle').innerText();
   ok(/oportunidad/i.test(opportunityTitle), 'la acción usa el nombre de la tarea: ' + opportunityTitle);

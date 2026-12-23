@@ -42,7 +42,7 @@ console.log('══════ A · CALCULADORA DE RIESGO ABIERTA cuando entra 
   /* Se vuelve a la MISMA pestaña de la calculadora para leerla. Medirla desde
      Cabina daba «(cerrada)» —está en otra pestaña— y se comparaba oculto contra
      visible: ❌ garantizado sin que la app tuviera nada mal. */
-  await p.click('.tabbtn[data-tab="calc"]').catch(()=>{}); await p.waitForTimeout(700);
+  await p.evaluate(s => document.querySelector(s).click(), ".tabbtn[data-tab=\"calc\"]"); await p.waitForTimeout(700);
   const rDespues = await riesgo(p);
   console.log('  después (en vivo)        : ' + rDespues);
   await p.click('.tabbtn[data-tab="cabina"]').catch(()=>{}); await p.waitForTimeout(300);

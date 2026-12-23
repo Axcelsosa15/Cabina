@@ -56,7 +56,7 @@ try {
 
   const hist = {}; let total = 0; const fuera = [];
   for (const t of TABS) {
-    await p.click(`[data-tab="${t}"]`);
+    await p.evaluate(t => document.querySelector('#tabnav .tabbtn[data-tab="' + t + '"]').click(), t);
     await p.waitForTimeout(250);
     const r = await p.evaluate(tab => {
       const out = [];

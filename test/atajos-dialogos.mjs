@@ -18,8 +18,12 @@ try {
       research: { r: { id: 'r', title: 'Documento de prueba', type: 'concept', question: 'Resumen', status: 'todo' } } });
     await arrancada(p, null);
     async function ir(tab) {
-      if (await p.locator(`#tabnav [data-tab="${tab}"]`).isVisible()) await p.locator(`#tabnav [data-tab="${tab}"]`).click();
-      else { await p.locator('#mobileMoreBtn').click(); await p.locator(`[data-mobile-more-tab="${tab}"]`).click(); }
+      const b = p.locator(`#tabnav [data-tab="${tab}"]`);
+      const enMas = p.locator(`#mobileMoreOv [data-mobile-more-tab="${tab}"]`);
+      if (await b.isVisible()) await b.click();
+      else if (await enMas.count() && await p.locator('#mobileMoreBtn').isVisible()) {
+        await p.locator('#mobileMoreBtn').click(); await enMas.click();
+      } else await p.evaluate(t => document.querySelector('#tabnav .tabbtn[data-tab="' + t + '"]').click(), tab);
       await quieto(p);
     }
     const cases = [

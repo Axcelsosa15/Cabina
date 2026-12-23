@@ -47,7 +47,7 @@ try {
         const radius = checkPanel ? parseFloat(getComputedStyle(checkPanel).borderTopLeftRadius) : 0;
         return {
           active: !!tab?.classList.contains('active'),
-          panels: [accts, checkPanel, rules, cal].every(visible),
+          panels: [accts, checkPanel, rules].every(visible) && !!cal && !visible(cal),
           radius,
           checklist: !!document.getElementById('checkList'),
           editingControls: !!document.getElementById('addRule') && !!document.getElementById('addCheck')

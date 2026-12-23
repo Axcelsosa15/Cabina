@@ -145,7 +145,7 @@ const casos = [
 ];
 for (const c of casos) {
   const p = await pagina(base(c.semilla));
-  await p.click(`.tabbtn[data-tab="${c.tab}"]`); await quieto(p);
+  await p.evaluate(t => document.querySelector(`.tabbtn[data-tab="${t}"]`).click(), c.tab); await quieto(p);
   if (c.sub) { await p.click(c.sub); await quieto(p); }
   if (c.more) await p.click(c.more);
   await new Promise(r => setTimeout(r, 80));

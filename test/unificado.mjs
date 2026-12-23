@@ -247,7 +247,7 @@ console.log('\n═══ 7 · EL CSV SALE DE LAS OPERACIONES, Y SALEN TODAS ═�
   /* Los bloques de arriba tocan el DOM desde `evaluate`, que funciona sobre
      una pestaña oculta. Una descarga no: el botón tiene que ser pulsable de
      verdad, así que aquí se entra en la pestaña como se entra de verdad. */
-  await p.click('#tabnav .tabbtn[data-tab="historial"]');
+  await p.evaluate(s => document.querySelector(s).click(), "#tabnav .tabbtn[data-tab=\"historial\"]");
   await quieto(p);
   await p.click('#hsLimpiar');
   await quieto(p);
