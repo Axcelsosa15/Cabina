@@ -5631,6 +5631,102 @@ html[data-cabina-visual-theme] :is(.sesbar,#panelJournal,#panelCheck,.ftview[dat
   #sesAcciones .btn.primary{flex:1 0 100%;min-height:44px}
 }
 
+
+/* UI/UX móvil: área táctil mínima de 44px y meta legible (auditoría 22 dic 2026).
+   Solo presentación: no toca datos, cálculos ni sincronización. */
+@media (max-width: 760px), (pointer: coarse) {
+  body .btn, body .btn.sm, body .editbtn, body .seschip, body .credo-trace, body .cab-nav-group { min-height: 44px; }
+  body .icon { min-width: 44px; min-height: 44px; }
+  .topbar .tb-actions .editbtn, .topbar .clock .editbtn { min-height: 44px; }
+  .check li { min-height: 48px; align-items: center; }
+  .check input[type="checkbox"] { width: 24px; height: 24px; margin-top: 0; }
+  .check .lbl { padding-block: 8px; }
+  .sesbar-check { min-height: 44px; align-items: center; }
+  .sesbar-check input { width: 22px; height: 22px; margin-top: 0; }
+  .bkchk, .mxchk { min-height: 44px; align-items: center; }
+  .bkchk input, .mxchk input { width: 20px; height: 20px; }
+  footer a, .foot a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 4px; }
+  .rst { font-size: 10.5px; }
+  .winlbl, .rulesstate, .k { font-size: 11.5px; }
+}
+@media (max-width: 560px) {
+  /* El selector de cuenta mostraba «todas las cu…»: que respire a lo ancho. */
+  .sesbar-id > div:first-child { grid-column: 1 / -1; }
+  .sesbar-id select { min-height: 44px; }
+}
+
+/* Suelo tipográfico (auditoría UI/UX 22 dic 2026, segunda tanda).
+   Texto legible mínimo 11px en desktop y 11.5px en móvil; las variables
+   --t-meta/--read-meta ya valen 12px, esto cubre los tamaños fijos viejos.
+   Excepciones densas que se quedan <11px a propósito: badges de Estudio
+   (.study-kind/.study-state/.study-tag/.study-flash small, versalitas 9px),
+   contador de pestaña (#tabnav .tabbtn .n, 9px), numeración
+   (.credo-list li::before, .study-step i) y etiqueta de impacto de
+   noticias (.news .ev .n::before). Solo presentación. */
+body .rst, body .rulec .rst, body .rulec .rst i, body .wch b, body .acc-health .hk,
+body .acc-verdict .vtag i, body .mtop .lab, body .ahead h3,
+body .jgrid.manual .lab, body .pdgrid .pk, body .pdops table.t th,
+body .cmd-grp, body .kpis .k, body .study-kicker, body .study-stat-top,
+body .study-shortcut, body .study-card-foot, body .study-card-foot button,
+body .study-note, body .study-field label, body .deck-n, body .deck-stage,
+body .tssec, body .qkvocab > summary, body .qkvocab dt,
+body #quickOv #qkOp > .lab, body .qkprev .kv b, body #tabnav .sidebar-section,
+body .chip, body .card .kv b, body tr.sesrow .sesp, body .hitstop,
+body .sestag, body .seschip .st, body .rule .badge, body .ftfilt .lb,
+body .rulec .rn, body .rulec .rnote, body .rulec .rrole,
+body .acc-id .firm, body .acc-id .kind, body .acc-state,
+body .acc-rows.tri > div > span, body .cmd-k, body .cmd-foot kbd,
+body .sesnow .sn small, body .cal .dh, body .cal .d .c, body .bk h4,
+body .strip .q .s, body .stale, body .shotn, body .lv .l .k, body .lv .l .r,
+body .deltag, body .cu-card-head .firm, body .kpis .n, body .cap .capn,
+body .winlbl, body .rulesstate { font-size: 11px; }
+body .synced { font-size: 12px; }
+@media (max-width: 760px), (pointer: coarse) {
+  body .rst, body .rulec .rst, body .seschip .st, body .sesnow .sn small, body .chip,
+  body .sestag, body .rule .badge, body .stale, body .deltag,
+  body .winlbl, body .rulesstate, body .k, body .lab, body .sesnow .sn b,
+  body .topbar .clock .tz, body .topbar .save-state { font-size: 11.5px; }
+}
+
+/* Táctil por pestaña con datos demo (auditoría UI/UX 22 dic 2026, tercera
+   tanda): fuera de Inicio quedaban controles de 11-42px en móvil —
+   cabeceras ordenables de tabla (16px), categorías de Estadísticas (31px),
+   segmentos de Calculadora (34px), subpestañas de Estrategias (35px),
+   filtros de Estudio (40px), mercados y botones de Inversiones (41-42px),
+   el desplegable de posición (11px) y summaries de 21-39px.
+   Solo presentación. */
+@media (max-width: 760px), (pointer: coarse) {
+  body .seg button, body .estcats button, body .tabnav.sub .tabbtn,
+  body .study-filter, body .mlist button { min-height: 44px; }
+  body .tab[data-tab="invest"] #ivAcctAdd,
+  body .tab[data-tab="invest"] #ivAcctManage,
+  body .tab[data-tab="invest"] #selbtn-ivOps { min-height: 44px; }
+  body table.t th .sortth { min-height: 44px; padding-block: 12px; }
+  body .posrow .pdtog { min-width: 44px; min-height: 44px; }
+  body summary { min-height: 44px; padding-block: 10px; }
+}
+
+/* Select de cuenta de Operaciones sin truncar (auditoría UI/UX 22 dic 2026,
+   cuarta tanda): Cuenta y Período compartían fila a dos columnas iguales y
+   a 390px cada select medía 164px, con 118px útiles para un texto de
+   124,5px («todas las cuer…»). En móvil estrecho cada filtro ocupa su fila
+   a ancho completo, como el selector de cuenta de Inicio (.sesbar-id),
+   con la etiqueta a la izquierda del select en vez de encima: la fila
+   extra empujaba la tabla de operaciones a 610px y la compuerta exige
+   que quede cerca del fold (<560px, bitacora-labs). Por encima de 560px
+   la media columna ya sobra y no se toca nada. Solo presentación. */
+@media (max-width: 560px) {
+  body .cab-futures-scope { grid-template-columns: minmax(0, 1fr); row-gap: 4px; }
+  body .cab-futures-scope .cab-filter-field {
+    grid-template-columns: 64px minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+  }
+  /* La fila extra se compensa recortando aire de la barra, sin bajar
+     ningún control de 44px, para que la tabla siga cerca del fold. */
+  body .tab[data-tab="futuros"] .toolbar.cab-futures-toolbar { gap: 4px; padding-block: 6px; }
+  body .cab-futures-filters > summary { padding-block: 4px; }
+}
 /* Lectura del journal y de las curvas.
    Las celdas de cuenta y setup heredaban overflow-wrap:anywhere y partían
    «Evaluación» a media palabra; la fila medía ~99px. Los números, la fecha
@@ -6435,6 +6531,8 @@ nav.tabnav#tabnav > .tabbtn.tabbtn-child[data-tab],
   <dialog class="settings-dialog" id="settingsExport"><div class="dialog-heading"><h2>Exportar copia</h2><button type="button" class="btn ghost" data-settings-close>Cerrar</button></div>
     <label class="setting-row" for="bkImgs"><span>Incluir capturas</span><input type="checkbox" id="bkImgs" role="switch"></label><p id="bkImgsNote"></p>
     <p class="settings-status" id="bkExportStatus" role="status" aria-live="polite"></p><button type="button" class="btn primary" id="bkExport">Descargar copia</button>
+    <p class="settings-meta">Semana para tu agente: un Markdown de esta semana (lunes a domingo) con resumen, operaciones, días y datos crudos en JSON, sin capturas. Listo para tu bóveda de Obsidian o para pegárselo a un agente.</p>
+    <button type="button" class="btn" id="bkSemana">Exportar semana para agente</button>
   </dialog>
   <dialog class="settings-dialog" id="settingsImport"><div class="dialog-heading"><h2>Restaurar una copia</h2><button type="button" class="btn ghost" data-settings-close>Cancelar</button></div>
     <fieldset id="bkModes"><legend>Cómo importar</legend><label><input type="radio" name="bkmode" value="replace" checked> Reemplazar todos los datos locales</label><label><input type="radio" name="bkmode" value="merge"> Fusionar por identificador</label></fieldset>
@@ -7353,6 +7451,7 @@ nav.tabnav#tabnav > .tabbtn.tabbtn-child[data-tab],
 <script src="./backup-reminder.js"></script>
 <script src="./session-state.js"></script>
 <script src="./trade-date.js"></script>
+<script src="./semana-export.js"></script>
 <script src="./experience.js"></script>
 <script src="./labs.js"></script>
 <script src="./coach.js"></script>
