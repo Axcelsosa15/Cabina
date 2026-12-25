@@ -6368,6 +6368,68 @@ html[data-cabina-view="redesign"] #tabnav > .tabbtn.flow-on {
   .account-notice-actions { width: 100%; }
   .account-notice-actions .editbtn { flex: 1 1 auto; }
 }
+
+/* ══ REDESIGN PR7 · BREAKPOINTS ÚNICOS + CONTAINER QUERIES ═══════════
+   Inventario medido (grep, 25 dic 2026): 149 @media en index.html con
+   anchos dispersos 359/380/420/430/480/520/560/600/640/700/720/760/
+   820/850/900/1000/1100/1200/1280/1800px. No se reescriben las reglas
+   viejas; desde esta capa la escala única es 700 / 1024 / 1280 y todo
+   @media nuevo usa solo esos literales (las custom properties no
+   pueden usarse dentro de @media: los tokens --rd-bp-* son la
+   referencia documentada de la escala).
+   Saltos reales medidos en demo (360→1440, ambas vistas, sin desborde
+   de página en ningún ancho): .tiles pasaba de 2 columnas de 312px a
+   700px de viewport a 4 de 156px a 701px — media pantalla de aire en
+   tablet pequeña. Se corrige con container query sobre el panel que
+   contiene la rejilla (responde a SU ancho, como ya hace .acct), sin
+   añadir otro breakpoint de viewport. Los grids auto-fit
+   (.lab-kpis/.kpis) bajan de 6 a 5 columnas a 1100px porque aparece
+   el raíl y el contenido se estrecha: es comportamiento correcto, no
+   se toca; solo se les pone el guard min(…,100%) que ya usa .accts
+   para que una columna estrecha de escritorio nunca desborde. */
+:root {
+  --rd-bp-sm: 700px;   /* móvil / tablet pequeña */
+  --rd-bp-md: 1024px;  /* tablet / escritorio estrecho */
+  --rd-bp-lg: 1280px;  /* escritorio ancho */
+}
+/* El panel con rejilla de métricas es el contenedor; acotado con :has
+   para no aplicar containment a paneles con tablas/sticky. */
+.tab section.panel:has(> .tiles) {
+  container-type: inline-size;
+  container-name: rd-panel;
+}
+@container rd-panel (min-width: 400px) {
+  /* Panel ancho aunque el viewport sea ≤700: 3 columnas en vez de 2
+     gigantes. En escritorio la regla base (4/5/6) ya manda por
+     especificidad de .tiles.five/.six y este bloque solo iguala a 3
+     cuando el panel es estrecho de verdad (columna lateral). */
+  .tab .tiles, .tab .tiles.five, .tab .tiles.six, .tab .tiles.three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container rd-panel (min-width: 860px) {
+  .tab .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .tab .tiles.five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .tab .tiles.six { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .tab .tiles.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container rd-panel (max-width: 300px) {
+  .tab .tiles, .tab .tiles.five, .tab .tiles.six, .tab .tiles.three {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* Guard anti-desborde de los auto-fit, mismo patrón que .accts. */
+.tab .lab-kpis { grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr)); }
+.tab .kpis { grid-template-columns: repeat(auto-fit, minmax(min(132px, 100%), 1fr)); }
+/* Escala única en acción: entre 701 y 1024 el contenido respira con el
+   gap de densidad; a partir de 1280 no crece más allá del ancho de
+   lectura ya definido. Sin hex nuevo, solo tokens. */
+@media (min-width: 701px) and (max-width: 1024px) {
+  .tab .lab-kpis, .tab .kpis { gap: var(--rd-space-2); }
+}
+@media (min-width: 1280px) {
+  .tab .lab-kpis, .tab .kpis { gap: var(--rd-space-3); }
+}
 </style>
 </head>
 <body>
