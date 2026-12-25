@@ -1347,6 +1347,7 @@
     "Tipografía": "Font", "Texto": "Text", "Pequeño": "Small", "Normal": "Normal", "Grande": "Large",
     "Equilibrada": "Balanced", "Aplicar": "Apply", "Datos y respaldos": "Data and backups",
     "Exportar copia": "Export backup", "Incluir capturas": "Include screenshots",
+    "Exportar semana para agente": "Export week for agent",
     "Restaurar una copia": "Restore backup", "Abrir demo": "Open demo", "Salir de demo": "Exit demo",
     "Explorar la demo": "Explore demo", "Entrar en demo": "Enter demo", "Opciones avanzadas": "Advanced options",
     "Opciones de respaldo": "Backup options", "Qué se traduce": "What gets translated",
@@ -20041,6 +20042,55 @@
     bkExporting = false; btn.disabled = false; btn.textContent = $("bkRetry").hidden ? "Descargar copia" : "Reintentar";
   });
   $("bkRetry").addEventListener("click", () => { openSettingsDialog("settingsExport"); $("bkExport").click(); });
+  /* EXPORTAR SEMANA PARA AGENTE. Un Markdown (lunes-domingo civil ET) para
+     análisis fuera de Cabina y para la bóveda Obsidian: resumen, tabla,
+     días y el crudo de la semana en JSON, sin capturas ni ajustes. Sólo
+     lectura: no muta estado, no escribe localStorage y no cuenta como
+     respaldo (no toca el sello de última copia). El cálculo no se duplica:
+     pnlEff sale de tradesOf/tradeCalc (QE.calcularTradeApp) y las señales
+     de senalesDe, las mismas de la clasificación de errores. El armado del
+     texto es modelo puro en semana-export.js, probado en Node. Si la base
+     no responde, allDayDocs lanza y no se descarga un recap a medias. */
+  $("bkSemana").addEventListener("click", async function () {
+    if (state.demo || typeof CabinaSemana === "undefined") return;
+    const btn = this; btn.disabled = true;
+    try {
+      const dias = await allDayDocs();
+      if (state.day && state.day.date) {
+        const i = dias.findIndex(d => d.date === state.day.date);
+        if (i >= 0) dias[i] = clone(state.day); else dias.push(clone(state.day));
+      }
+      const todas = tradesOf("futuros");
+      const prev = previasPorDia(todas);
+      const crudos = new Map(coll("trades").items.map(t => [t.id, t]));
+      const cuentas = state.settings.accounts || [];
+      const nombreCuenta = id => { const a = cuentas.find(x => x.id === id); return a ? (a.name || a.firm || "") : ""; };
+      const salida = CabinaSemana.build({
+        hoy: etNow().date,
+        generado: new Date().toISOString(),
+        trades: todas.map(t => ({
+          date: t.date, time: t.time, instrument: t.instrument, direction: t.direction,
+          contratos: t.contratos, entry: t.entry, exit: t.exit,
+          pnlEff: t.pnlEff, rReal: t.rReal,
+          setup: t.setupId && coll("playbooks").get(t.setupId) ? coll("playbooks").get(t.setupId).name : "",
+          cuenta: nombreCuenta(t.accountId),
+          senales: senalesDe(t, prev.get(t.id)).map(k => SENAL[k] ? SENAL[k].t : k),
+          tags: t.tags, notes: t.notes,
+          crudo: clone(crudos.get(t.id) || {}),
+        })),
+        days: dias,
+        checksDef: (state.settings.checks || []).map(c => ({ id: c.id, t: c.t })),
+        cuentas: cuentas.map(a => ({ id: a.id, nombre: a.name || a.firm || "", tamano: a.size })),
+      });
+      descarga(salida.filename, salida.markdown, "text/markdown");
+      bkSay(`Semana descargada · ${salida.filename} · ${plu(salida.resumen.trades, "operación", "operaciones")} · ${bkSize(salida.markdown)}.`);
+    } catch (err) {
+      bkSay(err && err.code === "backup_source_unavailable"
+        ? "no se pudo preparar la semana: la base no respondió y un recap a medias sería peor que ninguno."
+        : "no se pudo exportar la semana.", true);
+    }
+    btn.disabled = false;
+  });
   $("bkShow").addEventListener("click", async function () {
     const btn = this; btn.disabled = true; btn.textContent = "preparando…";
     try {
