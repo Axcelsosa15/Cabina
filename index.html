@@ -6286,6 +6286,88 @@ html[data-cabina-view="redesign"] #tabnav > .tabbtn.flow-on {
 .tab[data-tab] .metric-group details .tile .v {
   font-size: var(--rd-t-lg); font-weight: 600; line-height: var(--rd-lh-tight);
 }
+
+/* ══ REDESIGN PR6 · ESTADOS HONESTOS ÚNICOS ════════════════════════════
+   Un solo patrón visual para los estados que la app YA tiene: vacío
+   (.vacio/.empty/.lab-empty/.study-empty/.credo-vacio), demo (.demobar),
+   avisos con acción (.cuentabar sin cuenta/sin copia, .editbar), banners
+   de sesión (.closed-banner), alertas (.preview-alert/.settings-alert,
+   .break-notice) y error/sin conexión de sync (.save-state.nosave +
+   #footerStore.nosave: conflicto, backend incompatible, sesión caducada,
+   sin guardar, sin conexión, pendientes, cargando datos). Marca de
+   estado a la izquierda, título, explicación en --rd-text-2 y acción
+   ≥44px cuando existe. Solo presentación sobre tokens --rd-*: no se
+   inventa ningún estado, no se oculta ningún error y no se toca lógica,
+   datos ni sync. Cero hex nuevo; contraste ≥4.5:1 en claro/oscuro. */
+.vacio, .empty, .lab-empty, .study-empty, .credo-vacio {
+  border: 1px dashed var(--rd-border-strong);
+  border-radius: var(--rd-radius-md);
+  background: var(--rd-surface-2);
+  color: var(--rd-text-2);
+  font-size: var(--rd-t-sm); line-height: var(--rd-lh-body);
+  padding: var(--rd-space-4);
+  overflow-wrap: anywhere;
+}
+.vacio::before, .lab-empty::before, .study-empty::before {
+  content: "○"; display: block; margin-bottom: var(--rd-space-2);
+  color: var(--rd-accent); font-size: var(--rd-t-lg); line-height: 1;
+}
+.vacio b, .study-empty b {
+  display: block; color: var(--rd-text);
+  font-size: var(--rd-t-md); font-weight: 700; line-height: var(--rd-lh-tight);
+}
+.vacio p, .credo-vacio p { color: var(--rd-text-2); font-size: var(--rd-t-sm); line-height: var(--rd-lh-body); }
+.vacio .btn, .credo-vacio .btn { min-height: var(--rd-touch); margin-top: var(--rd-space-3); }
+#panelAccts .vacio { padding: var(--rd-space-4); }
+.demobar, .cuentabar, .editbar, .closed-banner,
+.preview-alert, .settings-alert, .break-notice {
+  border: 1px solid var(--rd-border-strong);
+  border-radius: var(--rd-radius-md);
+  box-shadow: inset 3px 0 0 var(--rd-accent), var(--rd-shadow-1);
+  color: var(--rd-text);
+  font-size: var(--rd-t-sm); line-height: var(--rd-lh-body);
+  padding: var(--rd-space-3) var(--rd-space-4);
+  overflow-wrap: anywhere;
+}
+.demobar { background: var(--rd-warn-soft); box-shadow: inset 3px 0 0 var(--rd-warn), var(--rd-shadow-1); }
+.demobar b { color: var(--rd-warn); text-transform: uppercase; letter-spacing: .06em; }
+.cuentabar, .editbar { background: var(--rd-surface-2); }
+.cuentabar b, .editbar b { color: var(--rd-accent); }
+.account-notice-copy > span { color: var(--rd-text-2); font-size: var(--rd-t-sm); }
+.closed-banner { background: var(--rd-pos-soft); box-shadow: inset 3px 0 0 var(--rd-pos), var(--rd-shadow-1); }
+.closed-banner.red { background: var(--rd-neg-soft); box-shadow: inset 3px 0 0 var(--rd-neg), var(--rd-shadow-1); }
+.closed-banner.warn { background: var(--rd-warn-soft); box-shadow: inset 3px 0 0 var(--rd-warn), var(--rd-shadow-1); }
+.preview-alert, .settings-alert {
+  background: var(--rd-warn-soft); border-left: 1px solid var(--rd-border-strong);
+  box-shadow: inset 3px 0 0 var(--rd-warn), var(--rd-shadow-1);
+}
+.break-notice { background: var(--rd-surface); }
+.demobar .editbtn, .cuentabar .editbtn, .editbar .editbtn,
+.closed-banner .btn, .closed-banner .editbtn, .break-notice .btn {
+  min-height: var(--rd-touch); flex: none;
+}
+.demobar[hidden], .cuentabar[hidden], .closed-banner[hidden],
+.credo-vacio[hidden], .break-notice[hidden] { display: none !important; }
+/* Error / sin conexión / cargando de sync: mismo patrón, tono neg. */
+.save-state.nosave {
+  background: var(--rd-neg-soft); color: var(--rd-text);
+  border: 1px solid var(--rd-neg); border-radius: var(--rd-radius-pill);
+  padding: 2px var(--rd-space-2); font-size: var(--rd-t-xs); font-weight: 700;
+}
+#footerStore.nosave {
+  display: block; margin-top: var(--rd-space-2);
+  border: 1px solid var(--rd-border-strong); border-radius: var(--rd-radius-md);
+  box-shadow: inset 3px 0 0 var(--rd-neg);
+  background: var(--rd-neg-soft); color: var(--rd-text);
+  font-size: var(--rd-t-sm); line-height: var(--rd-lh-body);
+  padding: var(--rd-space-3) var(--rd-space-4); overflow-wrap: anywhere;
+}
+@media (max-width: 700px) {
+  .vacio, .empty, .lab-empty, .study-empty, .credo-vacio { padding: var(--rd-space-3); }
+  .demobar, .cuentabar, .editbar, .closed-banner { flex-wrap: wrap; }
+  .account-notice-actions { width: 100%; }
+  .account-notice-actions .editbtn { flex: 1 1 auto; }
+}
 </style>
 </head>
 <body>
