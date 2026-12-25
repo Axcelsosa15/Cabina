@@ -6048,6 +6048,62 @@ section.panel {
   .btn, .editbtn { transition: none; }
 }
 
+
+/* ══ REDESIGN PR2 · TIPOGRAFÍA Y DENSIDAD ════════════════════════════════
+   Escala modular única sobre --rd-*: 11 / 12.5 / 14 / 16 / 20 / 28.
+   Números SIEMPRE tabulares en datos (PnL, R, precios, horas): una columna
+   de cifras que baila no se lee en sesión. Densidad cómoda/compacta sobre
+   el mecanismo existente body[data-density] (appearance.js persiste la
+   preferencia; balanced = valor por defecto). Suelos intactos: texto
+   ≥11px y objetivo táctil ≥44px en móvil/coarse, también en compacta. */
+:root {
+  --rd-t-xs: 11px;    /* meta, etiquetas, badges */
+  --rd-t-sm: 12.5px;  /* controles, navegación, tablas densas */
+  --rd-t-md: 14px;    /* cuerpo de datos y botones */
+  --rd-t-lg: 16px;    /* títulos de panel y KPI */
+  --rd-t-xl: 20px;    /* número héroe de sección */
+  --rd-t-2xl: 28px;   /* título de pantalla */
+  --rd-lh-tight: 1.2;
+  --rd-lh-body: 1.45;
+  --rd-density-panel: var(--panel-space, 18px);
+  --rd-density-row: var(--row-space, 16px);
+  --rd-density-gap: var(--layout-gap, 16px);
+  --rd-density-table: var(--table-space, 12px);
+}
+body[data-density="compact"] {
+  --rd-density-panel: 12px; --rd-density-row: 10px;
+  --rd-density-gap: 10px;   --rd-density-table: 8px;
+}
+body[data-density="comfortable"] {
+  --rd-density-panel: 24px; --rd-density-row: 22px;
+  --rd-density-gap: 24px;   --rd-density-table: 16px;
+}
+/* Escala aplicada a la jerarquía principal. */
+.settings-shell .settings-heading h1, .settings-heading h1 { font-size: var(--rd-t-2xl); line-height: var(--rd-lh-tight); }
+.panel > header h2, .panel > header h3 { font-size: var(--rd-t-lg); line-height: var(--rd-lh-tight); }
+.tile .v, .lab-kpi .v, .clock .time { font-size: var(--rd-t-xl); line-height: var(--rd-lh-tight); }
+.kpis .v { font-size: var(--rd-t-lg); }
+.btn, .card, .panel .body { font-size: var(--rd-t-md); line-height: var(--rd-lh-body); }
+.editbtn, .tabbtn, .cab-nav-group, .seg button, table.t td, table.t th { font-size: var(--rd-t-sm); }
+.lab, .kpis .k, .kpis .n, .chip, .pill, .seschip, .panel > header .meta { font-size: var(--rd-t-xs); }
+/* Tabular en todo dato: PnL, R, precios, horas, tablas y controles numéricos. */
+.mono, .tile .v, .tile .s, .lab-kpi .v, .kpis .v, .kpis .n, .hero .v,
+.clock .time, .estrow .ev, table, table td, table th,
+input[type="number"], .panel > header .meta, .save-state {
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1;
+}
+/* Densidad: el aire cambia, el suelo táctil no. */
+.panel .body { padding: var(--rd-density-panel); }
+.panel .body > .grid, .panel .body > .col { gap: var(--rd-density-gap); }
+.setting-row { padding-block: var(--rd-density-row); }
+table.t td, table.t th { padding-block: calc(var(--rd-density-table) / 2); }
+.kpis { gap: calc(var(--rd-density-gap) / 2); }
+@media (max-width: 760px), (pointer: coarse) {
+  .btn, .editbtn, .chip, .pill, .seschip, .tabbtn, .cab-nav-group,
+  .seg button, summary { min-height: var(--rd-touch); }
+}
+
 </style>
 </head>
 <body>
