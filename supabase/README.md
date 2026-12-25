@@ -45,6 +45,7 @@ y el repo es exactamente el tipo de sorpresa que rompe un sábado.
 | `20261007010000_cabina_docs_version_occ` | `version` OCC + trigger sello | sí |
 | `20261225120000_trades_relacionales` | Fase 1: espejo `trades` + RLS + índices | **no — espera el sí del dueño** |
 | `20261225130000_cuentas_dias_disciplina` | Fase 2: espejos `accounts`/`days`/`lessons`/`ideas` + RLS + índices | **no — espera el sí del dueño** |
+| `20261225140000_vistas_analitica` | Fase 3: vistas `equity_diaria`/`expectancy_setup`/`expectancy_hora`/`resumen_mensual`/`cuentas_resumen` (security_invoker) | **no — espera el sí del dueño** |
 
 ## Fase 1: espejo de trades
 
@@ -105,3 +106,26 @@ cuentas: quedan fuera a propósito.
   por ruta), backfill idempotente como red de reparación. Antes de
   encenderla: migración aplicada, backfill con paridad en la data real y
   una semana de espejo comparado.
+
+## Fase 3: lecturas desde tablas + API propia (preparada, sin cambiar la fuente)
+
+- Vistas de sólo lectura sobre los espejos: `equity_diaria` (PnL por día
+  civil ET y acumulado), `expectancy_setup`, `expectancy_hora` (hora ET),
+  `resumen_mensual` (con rachas de días y reglas rotas de `days`) y
+  `cuentas_resumen` (`accounts` ⋈ `trades`). Todas
+  `security_invoker = true`: la RLS de las tablas manda para quien
+  consulta; anónimo sin permisos. Sólo operaciones cerradas (PnL no
+  nulo). Prueba: `supabase/pruebas/vistas.sql` (aislamiento en las 5
+  vistas + paridad contra cálculo directo), cableada en `test/db.mjs`.
+- Comparador de paridad: `supabase/comparador-paridad.mjs` calcula la
+  misma analítica desde documentos y desde filas y exige igualdad al
+  centavo. Es la puerta para que la app pase a leer de tablas algún día.
+- Edge Functions en `supabase/functions/` (**sin desplegar**):
+  `recap-semanal` y `export-agente` devuelven el mismo Markdown de
+  «Exportar semana para agente» leyendo `trades`/`days`/`accounts` vía
+  PostgREST con el JWT del usuario (la RLS decide; sin clave de
+  servicio ni secretos en el repo). Desplegarlas es un paso aparte, con
+  el sí del dueño y las migraciones de Fase 1–3 ya aplicadas.
+- La app sigue leyendo `cabina_docs`. Rollback de la fase:
+  `drop view` de las 5 vistas (documentado en la migración); no pierde
+  nada porque las vistas no guardan data.
