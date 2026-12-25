@@ -6230,6 +6230,62 @@ html[data-cabina-view="redesign"] #tabnav > .tabbtn.flow-on {
 }
 @media (prefers-reduced-motion: reduce) { .cab-flow-btn { transition: none; } }
 
+
+/* ══ REDESIGN PR5 · JERARQUÍA HÉROE / CONTEXTO / ACCIÓN ═══════════════
+   Una cifra manda por grupo de métricas: la primera de cada grupo
+   (tiles/kpis/lab-kpis) es el héroe (--rd-t-2xl, peso 800, acento
+   superior); el resto baja a contexto (--rd-t-lg, etiquetas atenuadas
+   --rd-text-2). El título de pantalla (.deck-t) domina a --rd-t-2xl y
+   la acción primaria (.btn.primary) se distingue por tamaño, peso y
+   sombra. Solo CSS sobre el DOM existente: sin reordenar datos ni
+   lógica, cero hex nuevo, suelos ≥44px/≥11px intactos. */
+.tab[data-tab] .deck-t { font-size: var(--rd-t-2xl); font-weight: 800; line-height: var(--rd-lh-tight); letter-spacing: -.03em; color: var(--rd-text); }
+.tab[data-tab] .deck .meta, .tab[data-tab] .deck-parts { color: var(--rd-text-2); font-size: var(--rd-t-xs); }
+.tab[data-tab] .panel > header h2, .tab[data-tab] .panel > header h3 { font-size: var(--rd-t-lg); font-weight: 700; color: var(--rd-text); }
+.tab[data-tab] .panel > header .meta { color: var(--rd-text-2); font-size: var(--rd-t-xs); }
+/* Héroe: primera cifra de cada grupo de métricas. */
+.tab[data-tab] .tiles > .tile:first-child, .tab[data-tab] .kpis > div:first-child, .tab[data-tab] .lab-kpis > .lab-kpi:first-child {
+  box-shadow: inset 0 3px 0 var(--rd-accent), var(--rd-shadow-1);
+}
+.tab[data-tab] .tiles > .tile:first-child .v, .tab[data-tab] .kpis > div:first-child .v, .tab[data-tab] .lab-kpis > .lab-kpi:first-child .v {
+  font-size: var(--rd-t-2xl); font-weight: 800; line-height: var(--rd-lh-tight);
+  letter-spacing: -.03em; white-space: normal; overflow-wrap: anywhere;
+}
+.tab[data-tab] .tiles > .tile:first-child .lab, .tab[data-tab] .kpis > div:first-child .k, .tab[data-tab] .lab-kpis > .lab-kpi:first-child .k {
+  color: var(--rd-accent); font-size: var(--rd-t-xs); font-weight: 700;
+  letter-spacing: .06em; text-transform: uppercase;
+}
+/* Contexto: el resto de cifras acompaña, no compite. */
+.tab[data-tab] .tiles > .tile:not(:first-child) .v, .tab[data-tab] .kpis > div:not(:first-child) .v,
+.tab[data-tab] .lab-kpis > .lab-kpi:not(:first-child) .v {
+  font-size: var(--rd-t-lg); font-weight: 600; line-height: var(--rd-lh-tight);
+}
+.tab[data-tab] .tile .lab, .tab[data-tab] .kpis .k, .tab[data-tab] .lab-kpi .k { color: var(--rd-text-2); font-size: var(--rd-t-xs); }
+.tab[data-tab] .tile .s, .tab[data-tab] .kpis .n, .tab[data-tab] .lab-kpi .s { color: var(--rd-text-2); font-size: var(--rd-t-xs); line-height: var(--rd-lh-body); }
+/* Acción primaria clara; secundaria presente pero sin gritar. */
+.btn.primary {
+  min-height: 48px; padding-inline: var(--rd-space-5);
+  font-size: var(--rd-t-md); font-weight: 700;
+  box-shadow: var(--rd-shadow-1);
+}
+.btn:not(.primary):not(.danger) { font-weight: 600; }
+.toolbar .btn.primary, .jactions .btn.primary { flex: 0 1 auto; }
+@media (max-width: 760px), (pointer: coarse) {
+  .btn.primary { min-height: 48px; }
+  .btn, .editbtn { min-height: var(--rd-touch); }
+}
+@media (prefers-reduced-motion: reduce) { .btn.primary { transition: none; } }
+
+/* Operaciones reestructura su grupo en .metric-overview + «Más métricas»:
+   el héroe es la primera cifra del overview y el resto es contexto. */
+.tab[data-tab] .metric-overview > :first-child :is(.v, .qv) {
+  font-size: var(--rd-t-2xl); font-weight: 800; line-height: var(--rd-lh-tight);
+  letter-spacing: -.03em; white-space: normal; overflow-wrap: anywhere;
+}
+.tab[data-tab] .metric-overview > :not(:first-child) :is(.v, .qv),
+.tab[data-tab] .metric-group details .tile .v {
+  font-size: var(--rd-t-lg); font-weight: 600; line-height: var(--rd-lh-tight);
+}
 </style>
 </head>
 <body>
