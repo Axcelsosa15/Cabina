@@ -7,7 +7,7 @@
   const MODES = new Set(['light', 'dark', 'system']);
   const ACCENTS = new Set(['default', 'blue', 'teal', 'violet', 'custom']);
   const COLOR = /^#[0-9a-fA-F]{6}$/;
-  const DEFAULT = { mode: 'light', accent: 'default', custom: '#1d4ed8' };
+  const DEFAULT = { mode: 'light', accent: 'default', custom: '#1d4ed8', view: 'clasica' };
   const root = document.documentElement;
   try {
     if (localStorage.getItem('cabina-sidebar-collapsed:v1') === 'true') root.dataset.sidebarCollapsed = 'true';
@@ -113,6 +113,7 @@
   const FONTS = { system: 'Geist, "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif', humanist: 'Geist, "IBM Plex Sans", "Avenir Next", "Trebuchet MS", sans-serif', serif: 'Georgia, "Times New Roman", serif' };
   const TEXT = { small: [14,12,12.5], normal: [15,12.5,13], large: [17,14,14.5] };
   const DENSITIES = new Set(['compact','balanced','comfortable']);
+  const VIEWS = new Set(['clasica','redesign']);
   const parse = value => {
     const obj = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
     return { mode: MODES.has(obj.mode) ? obj.mode : DEFAULT.mode,
@@ -121,7 +122,8 @@
       atmosphere: ATMOSPHERES.has(obj.atmosphere) ? obj.atmosphere : 'calma',
       font: Object.hasOwn(FONTS,obj.font) ? obj.font : 'system',
       text: Object.hasOwn(TEXT,obj.text) ? obj.text : 'normal',
-      density: DENSITIES.has(obj.density) ? obj.density : 'balanced' };
+      density: DENSITIES.has(obj.density) ? obj.density : 'balanced',
+      view: VIEWS.has(obj.view) ? obj.view : 'clasica' };
   };
   const read = () => {
     try {
@@ -190,6 +192,7 @@
   }
   function apply() {
     const dark=effectiveMode()==='dark',scheme=dark?'dark':'light',color=effectiveAccent(prefs,dark),channels=rgb(color),p=palette(prefs);
+    root.dataset.cabinaView=prefs.view;
     root.dataset.cabinaTheme=scheme;root.dataset.cabinaAccent=prefs.accent;root.dataset.cabinaAtmosphere=prefs.atmosphere;
     if (VISUAL_THEMES[prefs.atmosphere]) root.dataset.cabinaVisualTheme=prefs.atmosphere;
     else delete root.dataset.cabinaVisualTheme;
@@ -213,12 +216,12 @@
     if(document.body)document.body.dataset.density=prefs.density;
     const metaColor=document.querySelector('meta[name="theme-color"]'),metaScheme=document.querySelector('meta[name="color-scheme"]');
     if(metaColor)metaColor.setAttribute('content',p.bg);if(metaScheme)metaScheme.setAttribute('content',scheme);
-    document.dispatchEvent(new CustomEvent('cabina:appearance',{detail:{density:prefs.density}}));
+    document.dispatchEvent(new CustomEvent('cabina:appearance',{detail:{density:prefs.density,view:prefs.view}}));
   }
   const dirty = () => JSON.stringify(draft)!==JSON.stringify(prefs);
   function render(message,error=false) {
     const status=byId('cabAppearanceStatus'),preview=byId('cabAppearancePreview'),pending=dirty();
-    const fields={Mode:'mode',Accent:'accent',Custom:'custom',Font:'font',Text:'text',Density:'density'};
+    const fields={Mode:'mode',Accent:'accent',Custom:'custom',Font:'font',Text:'text',Density:'density',View:'view'};
     Object.entries(fields).forEach(([id,key])=>{const el=byId('cabAppearance'+id);if(el)el.value=draft[key];});
     document.querySelectorAll('[name="cabAtmosphere"]').forEach(el=>el.checked=el.value===draft.atmosphere);
     document.querySelectorAll('[name="cabAccent"]').forEach(el=>el.checked=el.value===draft.accent);
@@ -243,6 +246,97 @@
     if(!persist(next))return false;
     const wasDirty=dirty();prefs=next;draft={...draft,density};apply();render(wasDirty?undefined:'Guardado en este dispositivo');return true;
   }
+  /* REDESIGN PR3 · navegación por flujo. La vista se aplica al instante y
+     se persiste en las preferencias existentes (cabina-appearance:v1):
+     local de este navegador, sin backend ni sync. Los .tabbtn originales
+     siguen siendo la única fuente de cambio de pestaña. */
+  function setView(view) {
+    if(conflict||!VIEWS.has(view))return false;
+    const next=parse({...prefs,view});
+    if(!persist(next))return false;
+    const wasDirty=dirty();prefs=next;draft={...draft,view};apply();render(wasDirty?undefined:'Guardado en este dispositivo');return true;
+  }
+  const FLOWS = [
+    ['sesion','Sesión',['cabina','futuros','calendario']],
+    ['revision','Revisión',['diario','historial','estudio','ideas']],
+    ['analisis','Análisis',['edge','estadisticas','correlaciones','insights','playbook']],
+    ['sistema','Sistema',['cuentas','invest','calc','ajustes']]
+  ];
+  function mountFlowNav() {
+    const nav=document.getElementById('tabnav');
+    if(!nav||document.getElementById('flowNav'))return;
+    const flowOf={};
+    FLOWS.forEach(([flow,,tabs])=>tabs.forEach(tab=>{flowOf[tab]=flow;}));
+    nav.querySelectorAll('.tabbtn[data-tab]').forEach(btn=>{
+      if(flowOf[btn.dataset.tab])btn.dataset.flowGroup=flowOf[btn.dataset.tab];
+    });
+    const bar=document.createElement('nav');
+    bar.id='flowNav';bar.className='cab-flow-nav';
+    bar.setAttribute('aria-label','Flujo de trabajo');
+    FLOWS.forEach(([flow,label])=>{
+      const btn=document.createElement('button');
+      btn.type='button';btn.className='cab-flow-btn';btn.dataset.flow=flow;
+      btn.textContent=label;btn.setAttribute('aria-pressed','false');
+      bar.append(btn);
+    });
+    const groups=document.getElementById('navGroupBar');
+    (groups||nav).before(bar);
+    const lastTab=new Map();
+    function syncFromActive() {
+      // La pestaña real es .tab.active: el dock marca al padre de sección
+      // (futuros cuando estás en Diario), y eso mandaría al flujo Sesión.
+      const actual=document.querySelector('.tab.active')?.dataset.tab
+        ||nav.querySelector('.tabbtn.active')?.dataset.tab;
+      const flow=actual&&flowOf[actual];
+      if(!flow)return;
+      lastTab.set(flow,actual);
+      nav.dataset.activeFlow=flow;
+      nav.dataset.activeTab=actual;
+      nav.querySelectorAll('.tabbtn[data-tab]').forEach(btn=>{
+        const on=btn.dataset.tab===actual;
+        if(btn.classList.contains('flow-on')!==on)btn.classList.toggle('flow-on',on);
+      });
+      bar.querySelectorAll('button[data-flow]').forEach(btn=>{
+        const selected=btn.dataset.flow===flow;
+        btn.setAttribute('aria-pressed',String(selected));
+        if(selected)btn.setAttribute('aria-current','true');
+        else btn.removeAttribute('aria-current');
+      });
+    }
+    bar.addEventListener('click',event=>{
+      const btn=event.target.closest('button[data-flow]');
+      if(!btn||!bar.contains(btn))return;
+      if(nav.dataset.activeFlow===btn.dataset.flow)return;
+      const tabs=FLOWS.find(([flow])=>flow===btn.dataset.flow)[2];
+      const tab=lastTab.get(btn.dataset.flow)||tabs[0];
+      const target=[...nav.querySelectorAll('.tabbtn[data-tab]')]
+        .find(candidate=>candidate.dataset.tab===tab);
+      if(target)target.click(); // showTab() sigue dueño de hash y render.
+      syncFromActive();
+    });
+    const observer=new MutationObserver(mutations=>{
+      if(mutations.some(m=>m.type==='attributes'&&m.attributeName==='class'&&m.target.classList.contains('tabbtn')))syncFromActive();
+    });
+    observer.observe(nav,{subtree:true,attributes:true,attributeFilter:['class']});
+    addEventListener('hashchange',()=>requestAnimationFrame(syncFromActive));
+    syncFromActive();
+    // Selector Clásica/Redesign junto a Densidad en Ajustes → Apariencia.
+    const density=byId('cabAppearanceDensity');
+    if(density&&!byId('cabAppearanceView')){
+      const row=document.createElement('div');row.className='setting-row';
+      const label=document.createElement('label');
+      label.htmlFor='cabAppearanceView';label.textContent='Vista';
+      const select=document.createElement('select');select.id='cabAppearanceView';
+      [['clasica','Clásica'],['redesign','Redesign']].forEach(([value,text])=>{
+        const option=document.createElement('option');
+        option.value=value;option.textContent=text;select.append(option);
+      });
+      select.value=prefs.view;
+      select.addEventListener('change',()=>{if(!setView(select.value))select.value=prefs.view;});
+      row.append(label,select);
+      density.closest('.setting-row').after(row);
+    }
+  }
   function mount() {
     if(!byId('cabAppearanceMode'))return;
     render();apply();
@@ -255,12 +349,13 @@
     byId('cabAppearanceReset').addEventListener('click',()=>{draft=parse(DEFAULT);render();});
   }
   apply();
-  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();
+  const init=()=>{mountFlowNav();mount();};
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
   if(media){const onSystemChange=()=>{if(prefs.mode==='system')apply();render();};if(media.addEventListener)media.addEventListener('change',onSystemChange);else if(media.addListener)media.addListener(onSystemChange);}
   addEventListener('storage',event=>{
     if(event.key!==STORAGE_KEY&&event.key!==null)return;
     if(dirty()){conflict=true;render('La apariencia cambió en otra pestaña. Pulsa Cancelar para cargarla antes de editar.',true);return;}
     prefs=read();draft={...prefs};apply();render();
   });
-  Object.defineProperty(window,'CabinaAppearance',{value:Object.freeze({get:()=>({...prefs,effective:effectiveMode()}),setDensity}),configurable:false,writable:false});
+  Object.defineProperty(window,'CabinaAppearance',{value:Object.freeze({get:()=>({...prefs,effective:effectiveMode()}),setDensity,setView}),configurable:false,writable:false});
 })();
