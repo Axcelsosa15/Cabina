@@ -93,12 +93,14 @@
     else if (mq.addListener) mq.addListener(onChange);
   }
   const media = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;
-  const ATMOSPHERES = new Set(['calma','estudio','precision','noche','midnight','navy','forest']);
+  const ATMOSPHERES = new Set(['calma','estudio','precision','noche','midnight','navy','forest','arena','menta']);
   // Visual themes only. All financial data and view preferences remain untouched.
   const VISUAL_THEMES = Object.freeze({
     midnight: {bg:'#0b0b0c',surface:'#191b1d',surface2:'#25282b',line:'#393d42',text:'#ffffff',muted:'#bfc5cc',accent:'#c6f432',ink:'#0b0b0c'},
     navy: {bg:'#14213d',surface:'#1d2c49',surface2:'#283955',line:'#44526b',text:'#f4ede0',muted:'#d2d4db',accent:'#ff6b5b',ink:'#14213d'},
-    forest: {bg:'#1f3d2b',surface:'#294b37',surface2:'#345942',line:'#55725e',text:'#f5efdf',muted:'#d0d9ca',accent:'#a78bfa',ink:'#151126'}
+    forest: {bg:'#1f3d2b',surface:'#294b37',surface2:'#345942',line:'#55725e',text:'#f5efdf',muted:'#d0d9ca',accent:'#a78bfa',ink:'#151126'},
+    arena: {scheme:'light',bg:'#f6efe3',surface:'#fffaf0',surface2:'#efe4d0',line:'#d8c9ae',text:'#2b2118',muted:'#5c4f3d',accent:'#9a3412',ink:'#fff7ed'},
+    menta: {scheme:'light',bg:'#e8f4ee',surface:'#f7fcfa',surface2:'#d9ece2',line:'#b7d3c4',text:'#17352a',muted:'#3f5c4f',accent:'#0f766e',ink:'#ecfdf5'}
   });
   /* Los cinco colores semanticos tal y como los define :root en index.html.
      Estan aqui porque una paleta visual tiene que corregirlos contra SU fondo,
@@ -171,23 +173,23 @@
      minimo que deja los cinco temas a cero. No se oscurece la paleta que
      eligieron: se corrige solo lo que ya era derivado. */
   const SUELO_VISUAL = 5.2;
-  function effectiveMode(choice=prefs) { return VISUAL_THEMES[choice.atmosphere] ? 'dark' : choice.mode==='system'?(media&&media.matches?'dark':'light'):choice.mode; }
+  function effectiveMode(choice=prefs) { return VISUAL_THEMES[choice.atmosphere] ? (VISUAL_THEMES[choice.atmosphere].scheme||'dark') : choice.mode==='system'?(media&&media.matches?'dark':'light'):choice.mode; }
   function effectiveAccent(choice,dark) {
     /* Con una paleta visual el acento se corrige contra el fondo MAS CLARO que
        va a tener debajo, que es --surface-2: si llega a AA sobre ese, llega
        sobre --surface y sobre --bg, que son mas oscuros. Vale para el acento
        propio del tema y para el que elija el usuario. */
     const tema=VISUAL_THEMES[choice.atmosphere],fondo=tema?tema.surface2:undefined;
-    if (tema && choice.accent==='default') return accessibleColor(tema.accent,true,fondo,SUELO_VISUAL);
+    if (tema && choice.accent==='default') return accessibleColor(tema.accent,tema.scheme!=='light',fondo,SUELO_VISUAL);
     /* calma: verde cercano a Bitácora que ya llega a AA sobre chips soft
        (el #16915B de marca falla en soft y accessibleColor lo empeora al
        medirlo sólo contra blanco). La marca exacta vive en --bitacora-green. */
     const defaults={calma:'#176f65',estudio:'#80582e',precision:'#1d4ed8',noche:'#406da6'};
     const colors={default:dark?'#8dcabd':defaults[choice.atmosphere],blue:dark?'#8cb4ff':'#1d4ed8',teal:dark?'#70e0cf':'#176f65',violet:dark?'#c7a6ff':'#6d28d9',custom:choice.custom};
-    return accessibleColor(colors[choice.accent],dark,fondo,fondo?SUELO_VISUAL:undefined);
+    return accessibleColor(colors[choice.accent],tema?tema.scheme!=='light':dark,fondo,fondo?SUELO_VISUAL:undefined);
   }
   function palette(choice) {
-    if (VISUAL_THEMES[choice.atmosphere]) { const t=VISUAL_THEMES[choice.atmosphere];return {...t,good:'#83d6ac',warn:'#f2bd75',warnBg:'#30261c'}; }
+    if (VISUAL_THEMES[choice.atmosphere]) { const t=VISUAL_THEMES[choice.atmosphere];return t.scheme==='light'?{...t,good:'#157659',warn:'#92400e',warnBg:'#fff4e5'}:{...t,good:'#83d6ac',warn:'#f2bd75',warnBg:'#30261c'}; }
     const dark=effectiveMode(choice)==='dark',warm=choice.atmosphere==='estudio';
     return dark?{bg:'#0b0e13',surface:'#111720',line:'#344253',text:'#e8ecf2',muted:'#b2bdcc',good:'#83d6ac',warn:'#f2bd75',warnBg:'#30261c'}:
       {bg:warm?'#f5f2ec':'#faf8f4',surface:warm?'#fffdf8':'#ffffff',line:warm?'#ddd6ca':'#e7e4dc',text:'#16181C',muted:warm?'#4a5568':'#635f56',good:'#157659',warn:'#92400e',warnBg:'#fff4e5'};
@@ -210,7 +212,7 @@
       /* Los fondos ya son los del tema; los semanticos seguian siendo los de
          :root, calculados para #0b0e13. Sobre un oscuro mas claro perdian
          contraste: --dim daba 2,40:1 sobre el --surface-2 de forest. */
-      Object.keys(SEMANTICOS).forEach(k=>set(k,accessibleColor(SEMANTICOS[k],true,p.surface2,SUELO_VISUAL)));
+      Object.keys(SEMANTICOS).forEach(k=>set(k,accessibleColor(SEMANTICOS[k],p.scheme!=='light',p.surface2,SUELO_VISUAL)));
     } else if (!dark && prefs.atmosphere==='estudio') {
       [...Object.keys(SEMANTICOS),'--surface-2','--surface-3','--line-strong','--text','--muted','--control-bg','--control-border'].forEach(k=>root.style.removeProperty(k));
       set('--bg',p.bg);set('--surface',p.surface);set('--line',p.line);
