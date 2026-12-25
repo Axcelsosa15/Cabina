@@ -134,20 +134,44 @@
     };
   }
 
-  /* Balance de una cuenta = tamaño + PnL de sus operaciones + depósitos
-     − payouts − fees. Cada término es una línea trazable; la suma cuadra
-     al centavo con el balance mostrado si los insumos son los mismos que
-     usa la pantalla de cuentas. */
+  /* Balance de una cuenta = tamaño + ganancia previa (si se declara) +
+     PnL de sus operaciones + depósitos − payouts − fees. Cada término es
+     una línea trazable; la suma cuadra al centavo con el balance mostrado
+     si los insumos son los mismos que usa la pantalla de cuentas.
+     En Cabina el balance de la tarjeta NO resta fees (se pagan con la
+     tarjeta, no salen del saldo de la firma: acctAggCrudo): quien componga
+     ese balance pasa feesEnBalance:false y las fees vuelven en
+     `informativo`, fuera de la suma pero nunca escondidas. Sin la bandera
+     el comportamiento histórico no cambia. `movimientos` (ledger) se
+     normaliza con signo por tipo para el drill-down. */
   function composicionBalance(cuenta, comp) {
+    const c = cuenta || {};
     const terminos = [
-      { concepto: 'Tamaño inicial', monto: num(cuenta && cuenta.size) || 0 },
+      { concepto: 'Tamaño inicial', monto: num(c.size) || 0 },
+      ...(c.base != null ? [{ concepto: 'Ganancia previa', monto: num(c.base) || 0 }] : []),
       { concepto: 'PnL de operaciones', monto: comp ? comp.total : 0, detalle: comp },
-      { concepto: 'Depósitos', monto: num(cuenta && cuenta.deposits) || 0 },
-      { concepto: 'Payouts', monto: -(num(cuenta && cuenta.payouts) || 0) },
-      { concepto: 'Fees', monto: -(num(cuenta && cuenta.fees) || 0) },
+      { concepto: 'Depósitos', monto: num(c.deposits) || 0 },
+      { concepto: 'Payouts', monto: -(num(c.payouts) || 0) },
+      ...(c.feesEnBalance === false ? [] : [{ concepto: 'Fees', monto: -(num(c.fees) || 0) }]),
     ].map(t => Object.assign({}, t, { centavos: aCentavos(t.monto) || 0 }));
+    const informativo = c.feesEnBalance === false && num(c.fees)
+      ? [{ concepto: 'Fees (fuera del balance: se pagan con tu tarjeta)',
+           monto: -(num(c.fees) || 0), centavos: aCentavos(-(num(c.fees) || 0)) || 0 }]
+      : [];
+    const movs = (Array.isArray(c.movimientos) ? c.movimientos : [])
+      .filter(e => e && (e.kind === 'deposit' || e.kind === 'payout' || e.kind === 'fee'))
+      .map(e => {
+        const magnitud = Math.abs(num(e.amount) || 0);
+        const monto = e.kind === 'deposit' ? magnitud : -magnitud;
+        return { fecha: String(e.date || ''), tipo: e.kind,
+          concepto: e.kind === 'deposit' ? 'Depósito' : e.kind === 'payout' ? 'Payout' : 'Fee',
+          nota: String(e.note || ''), monto, centavos: aCentavos(monto) || 0,
+          enBalance: e.kind !== 'fee' || c.feesEnBalance !== false };
+      })
+      .sort((a, b) => a.fecha.localeCompare(b.fecha));
     const totalCent = terminos.reduce((s, t) => s + t.centavos, 0);
-    return { terminos, total: deCentavos(totalCent), totalCentavos: totalCent, diferenciaCentavos: 0 };
+    return { terminos, informativo, movimientos: movs,
+      total: deCentavos(totalCent), totalCentavos: totalCent, diferenciaCentavos: 0 };
   }
 
   /* Escenarios comparables sobre QE.simularParametrico (inyectado).

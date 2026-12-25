@@ -53,6 +53,28 @@ const bal = T.composicionBalance({ size: 50000, deposits: 0, payouts: 1000, fees
 ok(bal.totalCentavos === 5000000 + 16986 - 100000 - 15000, 'balance = tamaño + PnL + depósitos − payouts − fees', bal.total);
 ok(bal.diferenciaCentavos === 0 && bal.terminos.length === 5, 'términos del balance cuadran');
 
+console.log('\n═══ balance de tarjeta: previa dentro, fees fuera ═══');
+/* El balance que pinta acctAgg: tamaño + previa + journal + depósitos
+   − payouts; las fees NO salen del saldo de la firma. */
+const balTarjeta = T.composicionBalance(
+  { size: 25000, base: 620, deposits: 0, payouts: 480, fees: 149, feesEnBalance: false,
+    movimientos: [
+      { date: '2026-12-01', kind: 'fee', amount: 149, note: 'evaluación' },
+      { date: '2026-12-20', kind: 'payout', amount: -480, note: 'retiro' },
+    ] }, soloC1);
+ok(balTarjeta.totalCentavos === 2500000 + 62000 + 16986 - 48000,
+  'balance tarjeta cuadra sin restar fees', balTarjeta.total);
+ok(balTarjeta.terminos.some(t => t.concepto === 'Ganancia previa' && t.centavos === 62000),
+  'la ganancia previa es un término trazable');
+ok(!balTarjeta.terminos.some(t => t.concepto.startsWith('Fees'))
+  && balTarjeta.informativo.length === 1 && balTarjeta.informativo[0].centavos === -14900,
+  'fees fuera de la suma pero visibles como informativo');
+ok(balTarjeta.movimientos.length === 2
+  && balTarjeta.movimientos[1].monto === -480 && balTarjeta.movimientos[1].enBalance
+  && !balTarjeta.movimientos[0].enBalance,
+  'ledger con signo por tipo y marca en/fuera del balance');
+ok(bal.terminos.length === 5, 'sin bandera, el contrato histórico no cambia');
+
 console.log('\n═══ simulador de escenarios ═══');
 ok(T.escenarios(null, {}).error, 'sin motor no se inventa un número');
 /* Doble determinista del contrato QE.simularParametrico (ok/value). */
@@ -83,6 +105,24 @@ ok(html.includes('src="./trazabilidad.js"'), 'módulo cargado en index.html');
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 ok(app.includes('data-traza="hoy"') && app.includes('data-traza="filtrado"'), 'cifras clave tocables cableadas');
 ok(app.includes('QE.simularParametrico'), 'simulador reutiliza el Monte Carlo del motor');
+ok(app.includes('data-traza="balance"') && app.includes('data-traza-cuenta')
+  && app.includes('composicionBalance(') && app.includes('feesEnBalance: false'),
+  'balances de cuentas individuales tocables con la composición real');
+ok(app.includes('trazaTile("P&amp;L semana", "semana"')
+  && app.includes('trazaTile("P&amp;L mes", "mes"')
+  && app.includes('data-traza-alcance="filtrado"'),
+  'semana/mes tocables en Analítica con alcance del filtro');
+const capaDiseno = html.slice(html.indexOf('INTEGRACIÓN AL DISEÑO'), html.lastIndexOf('</style>'));
+ok(capaDiseno.includes('html[data-cabina-view="redesign"] .traza-card')
+  && capaDiseno.includes('html[data-cabina-view="redesign"] .traza-esc-card')
+  && capaDiseno.includes('var(--rd-glass-alpha)') && capaDiseno.includes('var(--rd-glass-blur)'),
+  'hoja y simulador con glass solo en Redesign');
+ok(!/#[0-9a-fA-F]{3,8}\b/.test(capaDiseno.replace(/\/\*[\s\S]*?\*\//g, ' ')),
+  'sin hex nuevo en la capa de integración');
+ok(/prefers-reduced-motion:reduce/.test(capaDiseno)
+  && capaDiseno.includes('data-rd-motion="reducido"'),
+  'motion de la integración respeta reducido y prefers-reduced-motion');
+ok(/\.traza-cifra\{min-width:44px/.test(html), 'affordance tocable ≥44px de ancho también');
 
 console.log(fallos.length ? `\n❌ ${fallos.length} fallos` : '\n✅ todo verde');
 process.exit(fallos.length ? 1 : 0);

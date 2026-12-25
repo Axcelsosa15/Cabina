@@ -6722,11 +6722,11 @@ html[data-cabina-visual-theme] #pbNav .tabbtn.active .n {
 .traza-cifra{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;
   text-decoration:underline dotted;text-underline-offset:3px;min-height:44px;
   display:inline-flex;align-items:center;font-variant-numeric:tabular-nums}
-.traza-cifra:focus-visible{outline:3px solid var(--rd-accent,var(--accent,#2e7d4f));outline-offset:2px}
+.traza-cifra:focus-visible{outline:3px solid var(--rd-accent);outline-offset:2px}
 .traza-sheet{position:fixed;inset:0;z-index:1200;background:rgba(10,14,12,.45);
   display:flex;align-items:flex-end;justify-content:center}
 .traza-sheet[hidden]{display:none}
-.traza-card{background:var(--rd-surface,var(--card,#fff));color:var(--rd-text,var(--ink,#14201a));
+.traza-card{background:var(--rd-surface);color:var(--rd-text);
   width:min(720px,100%);max-height:88dvh;overflow:auto;border-radius:18px 18px 0 0;
   padding:18px;font-variant-numeric:tabular-nums;
   transition:transform .28s cubic-bezier(.22,1,.36,1),opacity .28s}
@@ -6757,6 +6757,35 @@ html[data-cabina-visual-theme] #pbNav .tabbtn.active .n {
   border-bottom:1px solid var(--rd-border,rgba(20,32,26,.1))}
 .traza-esc-card li:last-child{border-bottom:0}
 @media (prefers-reduced-motion:reduce){.traza-card{transition:none}}
+/* Integración trazabilidad (base sobria, también Clásica): mismo
+   affordance en toda cifra tocable, suelos y sin desborde a 390px. */
+.traza-cifra{min-width:44px;max-width:100%;justify-content:flex-start;
+  text-decoration-color:color-mix(in srgb,var(--rd-accent) 55%,transparent)}
+.traza-cifra:hover{text-decoration-style:solid}
+.cu-card .traza-cifra,.acc-figs .traza-cifra{padding-inline:2px}
+.traza-card{border:1px solid var(--rd-border);box-shadow:var(--rd-shadow-2);
+  padding:var(--rd-density-panel,18px);overscroll-behavior:contain}
+.traza-card header h3{min-width:0;overflow-wrap:anywhere}
+.traza-total{overflow-wrap:anywhere}
+.traza-subs li span{min-width:0;overflow-wrap:anywhere}
+.traza-subs li b{white-space:nowrap}
+.traza-tabla{max-width:100%;-webkit-overflow-scrolling:touch}
+.traza-sim-campos{grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr))}
+.traza-esc{grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr))}
+.traza-campo input{border:1px solid var(--rd-control-border,var(--rd-border));
+  border-radius:var(--rd-radius-control);background:var(--rd-control-bg,var(--rd-surface));
+  color:var(--rd-text);padding-inline:10px;min-width:0;width:100%;box-sizing:border-box}
+.traza-esc-card{min-width:0}
+.traza-esc-card li span{min-width:0;overflow-wrap:anywhere}
+.traza-esc-card li b{text-align:right;overflow-wrap:anywhere}
+@media (max-width:560px){
+  .traza-sheet{padding:0}
+  .traza-card{padding:14px;max-height:92dvh}
+  .traza-total{font-size:22px}
+  .traza-tabla table{width:100%}
+  .traza-tabla td,.traza-tabla th{padding-inline:6px;white-space:normal}
+  .traza-tabla td:first-child,.traza-tabla td.r{white-space:nowrap}
+}
 /* ══ DISEÑO NUEVO EDITABLE · glass/aurora solo en vista Redesign ═══════
    El diseño completo del prototipo como diseño nuevo conmutable: cristal
    con borde luminoso sobre aurora crema/verde/lima, motion con física y
@@ -6891,7 +6920,339 @@ html[data-cabina-view="redesign"] body {
 @media (max-width: 760px), (pointer: coarse) {
   #cabDesignSettings .btn, #cabDesignSettings select { min-height: var(--rd-touch); }
 }
-/* Trazabilidad de cada centavo + simulador (capa aditiva).
+/* ══ INTEGRACIÓN AL DISEÑO · trazabilidad/simulador + fondo con motion ══
+   Hoja de composición y panel del simulador entran al cristal/aurora
+   SOLO en Redesign (tokens --rd-*, cero hex nuevo); en Clásica quedan
+   sobrios con la capa base. Fondo editable: aurora (defecto), calor
+   oscuro (manchas de calor difusas en movimiento lento, solo
+   transform/opacity, velo oscuro para AA) o ninguno. Reduced-motion
+   editable y prefers-reduced-motion dejan todo estático. */
+html[data-cabina-view="redesign"] .traza-sheet{
+  background:color-mix(in srgb,black 45%,transparent);
+  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+html[data-cabina-view="redesign"] .traza-card{
+  background:color-mix(in srgb,var(--rd-surface) var(--rd-glass-alpha),transparent);
+  -webkit-backdrop-filter:blur(calc(var(--rd-glass-blur) + 4px)) saturate(1.45);
+  backdrop-filter:blur(calc(var(--rd-glass-blur) + 4px)) saturate(1.45);
+  border:1px solid color-mix(in srgb,var(--rd-accent) var(--rd-glass-edge),var(--rd-border));
+  box-shadow:inset 0 1px 0 color-mix(in srgb,white var(--rd-glass-edge),transparent),
+    0 16px 40px color-mix(in srgb,var(--rd-text) 14%,transparent);
+  color:var(--rd-text)}
+html[data-cabina-view="redesign"] .traza-esc-card{
+  background:color-mix(in srgb,var(--rd-surface) calc(var(--rd-glass-alpha) + 14%),transparent);
+  border:1px solid color-mix(in srgb,var(--rd-accent) var(--rd-glass-edge),var(--rd-border));
+  box-shadow:inset 0 1px 0 color-mix(in srgb,white var(--rd-glass-edge),transparent),
+    0 12px 32px color-mix(in srgb,var(--rd-text) 10%,transparent);
+  color:var(--rd-text)}
+html[data-cabina-view="redesign"] .traza-campo input{
+  background:color-mix(in srgb,var(--rd-surface) var(--rd-glass-alpha),transparent);
+  border-color:color-mix(in srgb,var(--rd-accent) var(--rd-glass-edge),var(--rd-border));
+  color:var(--rd-text)}
+html[data-cabina-view="redesign"] .traza-cifra{
+  transition:color var(--rd-motion-fast) var(--rd-ease),
+    text-decoration-color var(--rd-motion-fast) var(--rd-ease),
+    transform var(--rd-motion-fast) cubic-bezier(.22,1,.36,1)}
+html[data-cabina-view="redesign"] .traza-cifra:hover{color:var(--rd-accent)}
+html[data-cabina-view="redesign"] .traza-cifra:active{transform:scale(.98)}
+html[data-cabina-view="redesign"] .traza-esc-card{
+  transition:transform var(--rd-motion-fast) cubic-bezier(.22,1,.36,1),
+    border-color var(--rd-motion-fast) var(--rd-ease)}
+@media (hover:hover){
+  html[data-cabina-view="redesign"][data-rd-motion="completo"] .traza-esc-card:hover{
+    transform:translateY(-2px);
+    border-color:color-mix(in srgb,var(--rd-accent) 70%,var(--rd-border))}}
+html[data-cabina-view="redesign"][data-rd-motion="completo"] .traza-card{
+  animation:rd-design-rise .35s cubic-bezier(.22,1,.36,1) backwards}
+/* Fondo: ninguno apaga la aurora; calor oscuro la sustituye. */
+html[data-cabina-view="redesign"][data-rd-background="ninguno"] body::before{display:none}
+@keyframes rd-calor{
+  from{transform:scale(1.12) translate3d(-2%,-1%,0);opacity:.82}
+  to{transform:scale(1.2) translate3d(2%,2%,0);opacity:1}}
+html[data-cabina-view="redesign"][data-rd-background="calor"] body::before{
+  background:
+    linear-gradient(color-mix(in srgb,black 52%,transparent),
+      color-mix(in srgb,black 52%,transparent)),
+    radial-gradient(52rem 36rem at 8% 4%,
+      color-mix(in srgb,var(--rd-warn) 38%,transparent),transparent 62%),
+    radial-gradient(48rem 34rem at 94% 16%,
+      color-mix(in srgb,var(--rd-neg) 34%,transparent),transparent 60%),
+    radial-gradient(54rem 38rem at 50% 104%,
+      color-mix(in srgb,var(--rd-accent) 26%,transparent),transparent 62%),
+    color-mix(in srgb,black 88%,var(--rd-warn));
+  filter:blur(42px) saturate(1.45);
+  transform:scale(1.16);will-change:transform,opacity;
+  animation:rd-calor 26s ease-in-out infinite alternate}
+html[data-cabina-view="redesign"][data-rd-motion="reducido"] .traza-card,
+html[data-cabina-view="redesign"][data-rd-motion="reducido"][data-rd-background="calor"] body::before{
+  animation:none}
+html[data-cabina-view="redesign"][data-rd-motion="reducido"] .traza-cifra,
+html[data-cabina-view="redesign"][data-rd-motion="reducido"] .traza-esc-card{transition:none}
+html[data-cabina-view="redesign"][data-rd-motion="reducido"] .traza-cifra:active{transform:none}
+@media (prefers-reduced-motion:reduce){
+  html[data-cabina-view="redesign"] .traza-card,
+  html[data-cabina-view="redesign"][data-rd-background="calor"] body::before{
+    animation:none !important}
+  html[data-cabina-view="redesign"] .traza-cifra,
+  html[data-cabina-view="redesign"] .traza-esc-card{transition:none !important}}
+/* ══ SMART GLASS · sistema único de panel en todo el proyecto ════════
+   Una sola app en Redesign: cristal inteligente (blur solo en shell,
+   paneles y hojas; tarjetas repetidas translúcidas sin blur, que es
+   donde el blur no rinde) mezclado con detalles sólidos (chips,
+   botones, inputs, divisores) en la misma escala --rd-* de radios,
+   espaciado y tipografía. Acento según signo donde el signo es un
+   hecho. Cero hex nuevo; Clásica no se toca. */
+html[data-cabina-view="redesign"]{
+  --rd-glass-bg:color-mix(in srgb,var(--rd-surface) var(--rd-glass-alpha),transparent);
+  --rd-glass-bg-soft:color-mix(in srgb,var(--rd-surface) calc(var(--rd-glass-alpha) + 14%),transparent);
+  --rd-glass-border:color-mix(in srgb,var(--rd-accent) var(--rd-glass-edge),var(--rd-border));
+  --rd-glass-shadow:inset 0 1px 0 color-mix(in srgb,white var(--rd-glass-edge),transparent),
+    0 1px 2px color-mix(in srgb,var(--rd-text) 8%,transparent),
+    0 12px 32px color-mix(in srgb,var(--rd-text) 10%,transparent);
+  --rd-solid-bg:color-mix(in srgb,var(--rd-surface-2) 94%,var(--rd-accent) 6%);
+  --rd-solid-border:color-mix(in srgb,var(--rd-accent) 28%,var(--rd-border-strong));
+}
+/* Cristal con blur: shell, paneles grandes y hojas (pocos, rinden). */
+html[data-cabina-view="redesign"] section.panel,
+html[data-cabina-view="redesign"] .settings-page,
+html[data-cabina-view="redesign"] .sesbar,
+html[data-cabina-view="redesign"] .topbar,
+html[data-cabina-view="redesign"] nav.tabnav#tabnav,
+html[data-cabina-view="redesign"] .cab-flow-nav,
+html[data-cabina-view="redesign"] .modal-card,
+html[data-cabina-view="redesign"] .dialog,
+html[data-cabina-view="redesign"] .mobile-more-sheet,
+html[data-cabina-view="redesign"] .menu,
+html[data-cabina-view="redesign"] .tip,
+html[data-cabina-view="redesign"] .view-prefs-dialog,
+html[data-cabina-view="redesign"] .settings-dialog,
+html[data-cabina-view="redesign"] .discipline-dialog,
+html[data-cabina-view="redesign"] .experience-dialog{
+  background:var(--rd-glass-bg);
+  -webkit-backdrop-filter:blur(var(--rd-glass-blur)) saturate(1.35);
+  backdrop-filter:blur(var(--rd-glass-blur)) saturate(1.35);
+  border:1px solid var(--rd-glass-border);
+  box-shadow:var(--rd-glass-shadow);color:var(--rd-text)}
+html[data-cabina-view="redesign"] section.panel,
+html[data-cabina-view="redesign"] .settings-page,
+html[data-cabina-view="redesign"] .sesbar{border-radius:var(--rd-radius-card)}
+html[data-cabina-view="redesign"] .modal-card,
+html[data-cabina-view="redesign"] .dialog,
+html[data-cabina-view="redesign"] .menu,
+html[data-cabina-view="redesign"] .tip,
+html[data-cabina-view="redesign"] .view-prefs-dialog,
+html[data-cabina-view="redesign"] .settings-dialog,
+html[data-cabina-view="redesign"] .discipline-dialog,
+html[data-cabina-view="redesign"] .experience-dialog{border-radius:var(--rd-radius-lg)}
+/* Hojas oscuras de nacimiento (cmd/estudio): cristal oscuro en ambos
+   temas para no romper su texto claro; mismo borde y sombra. */
+html[data-cabina-view="redesign"] .cmd,
+html[data-cabina-view="redesign"] .study-dialog{
+  background:color-mix(in srgb,black 84%,var(--rd-accent)) !important;
+  -webkit-backdrop-filter:blur(calc(var(--rd-glass-blur) + 4px)) saturate(1.4);
+  backdrop-filter:blur(calc(var(--rd-glass-blur) + 4px)) saturate(1.4);
+  border:1px solid var(--rd-glass-border) !important;
+  border-radius:var(--rd-radius-lg);box-shadow:var(--rd-glass-shadow)}
+/* Cristal sin blur: tarjetas y widgets repetidos de todas las pestañas. */
+html[data-cabina-view="redesign"] .card,
+html[data-cabina-view="redesign"] .tile,
+html[data-cabina-view="redesign"] .lab-kpi,
+html[data-cabina-view="redesign"] .acct,
+html[data-cabina-view="redesign"] .cu-card,
+html[data-cabina-view="redesign"] .errcat,
+html[data-cabina-view="redesign"] .coach-card,
+html[data-cabina-view="redesign"] .insight-card,
+html[data-cabina-view="redesign"] .study-card,
+html[data-cabina-view="redesign"] .study-panel,
+html[data-cabina-view="redesign"] .journal-entry,
+html[data-cabina-view="redesign"] .bkcard,
+html[data-cabina-view="redesign"] .cab-theme-card,
+html[data-cabina-view="redesign"] .discipline-stat,
+html[data-cabina-view="redesign"] .discipline-day,
+html[data-cabina-view="redesign"] .lab-block,
+html[data-cabina-view="redesign"] .rs-panel,
+html[data-cabina-view="redesign"] .rulec,
+html[data-cabina-view="redesign"] .chartwrap,
+html[data-cabina-view="redesign"] .twrap,
+html[data-cabina-view="redesign"] .ui-empty,
+html[data-cabina-view="redesign"] .vacio,
+html[data-cabina-view="redesign"] .acc-verdict,
+html[data-cabina-view="redesign"] .verdict,
+html[data-cabina-view="redesign"] .gate{
+  background:var(--rd-glass-bg-soft);
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+  border:1px solid var(--rd-glass-border);
+  box-shadow:var(--rd-glass-shadow);color:var(--rd-text)}
+html[data-cabina-view="redesign"] .acct,
+html[data-cabina-view="redesign"] .cu-card,
+html[data-cabina-view="redesign"] .errcat,
+html[data-cabina-view="redesign"] .coach-card,
+html[data-cabina-view="redesign"] .insight-card,
+html[data-cabina-view="redesign"] .study-card,
+html[data-cabina-view="redesign"] .journal-entry,
+html[data-cabina-view="redesign"] .bkcard,
+html[data-cabina-view="redesign"] .rs-panel,
+html[data-cabina-view="redesign"] .rulec{border-radius:var(--rd-radius-card)}
+html[data-cabina-view="redesign"] .tile,
+html[data-cabina-view="redesign"] .lab-kpi,
+html[data-cabina-view="redesign"] .discipline-stat,
+html[data-cabina-view="redesign"] .lab-block,
+html[data-cabina-view="redesign"] .chartwrap,
+html[data-cabina-view="redesign"] .twrap,
+html[data-cabina-view="redesign"] .ui-empty,
+html[data-cabina-view="redesign"] .acc-verdict{border-radius:var(--rd-radius-md)}
+/* Detalles sólidos: misma escala, sin cristal. */
+html[data-cabina-view="redesign"] .kpis>div,
+html[data-cabina-view="redesign"] .metric,
+html[data-cabina-view="redesign"] .fig,
+html[data-cabina-view="redesign"] .acc-health,
+html[data-cabina-view="redesign"] .peorm,
+html[data-cabina-view="redesign"] .ui-status,
+html[data-cabina-view="redesign"] .preview-metric{
+  background:var(--rd-solid-bg);border:1px solid var(--rd-solid-border);
+  border-radius:var(--rd-radius-md);
+  box-shadow:inset 0 1px 0 color-mix(in srgb,white var(--rd-glass-edge),transparent);
+  color:var(--rd-text)}
+html[data-cabina-view="redesign"] .btn:not(.primary),
+html[data-cabina-view="redesign"] .editbtn,
+html[data-cabina-view="redesign"] .seg,
+html[data-cabina-view="redesign"] .section-tab{
+  background:var(--rd-solid-bg);border:1px solid var(--rd-solid-border);
+  border-radius:var(--rd-radius-control);color:var(--rd-text)}
+html[data-cabina-view="redesign"] .btn.primary{
+  border:1px solid var(--rd-accent);border-radius:var(--rd-radius-control);
+  box-shadow:inset 0 1px 0 color-mix(in srgb,white var(--rd-glass-edge),transparent),
+    0 6px 18px color-mix(in srgb,var(--rd-accent) 28%,transparent)}
+html[data-cabina-view="redesign"] .chip,
+html[data-cabina-view="redesign"] .pill,
+html[data-cabina-view="redesign"] .seschip,
+html[data-cabina-view="redesign"] .sestag,
+html[data-cabina-view="redesign"] .tag,
+html[data-cabina-view="redesign"] .badge,
+html[data-cabina-view="redesign"] .kind,
+html[data-cabina-view="redesign"] .vtag,
+html[data-cabina-view="redesign"] .fchip,
+html[data-cabina-view="redesign"] .qkchip,
+html[data-cabina-view="redesign"] .discipline-tag{
+  background:var(--rd-solid-bg);border:1px solid var(--rd-solid-border);
+  border-radius:var(--rd-radius-pill);color:var(--rd-text-2);
+  font-size:max(var(--rd-t-xs),11px)}
+html[data-cabina-view="redesign"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
+html[data-cabina-view="redesign"] select,
+html[data-cabina-view="redesign"] textarea{
+  background:var(--rd-solid-bg);border:1px solid var(--rd-solid-border);
+  border-radius:var(--rd-radius-control);color:var(--rd-text);min-height:var(--rd-touch)}
+html[data-cabina-view="redesign"] input:focus-visible,
+html[data-cabina-view="redesign"] select:focus-visible,
+html[data-cabina-view="redesign"] textarea:focus-visible{
+  border-color:var(--rd-accent);box-shadow:var(--rd-focus)}
+html[data-cabina-view="redesign"] .tabbtn,
+html[data-cabina-view="redesign"] .cab-nav-group,
+html[data-cabina-view="redesign"] .cab-flow-btn{border-radius:var(--rd-radius-md)}
+html[data-cabina-view="redesign"] details.ui-disclosure>summary{
+  border-radius:var(--rd-radius-md);color:var(--rd-text)}
+/* Divisores y tablas en la misma escala. */
+html[data-cabina-view="redesign"] .panel>header,
+html[data-cabina-view="redesign"] .setting-row,
+html[data-cabina-view="redesign"] hr{border-color:var(--rd-border)}
+html[data-cabina-view="redesign"] table.t th{
+  background:var(--rd-solid-bg);color:var(--rd-text-2);
+  border-bottom:1px solid var(--rd-solid-border);
+  font-size:max(var(--rd-t-xs),11px)}
+html[data-cabina-view="redesign"] table.t td{border-bottom:1px solid var(--rd-border)}
+@media (hover:hover){
+  html[data-cabina-view="redesign"] table.t tbody tr:hover{
+    background:color-mix(in srgb,var(--rd-accent) 7%,transparent)}}
+/* Tipografía del sistema: suelos 11px también en micro-etiquetas. */
+html[data-cabina-view="redesign"] .kpis .k,
+html[data-cabina-view="redesign"] .kpis .n,
+html[data-cabina-view="redesign"] .cu-card-head .firm,
+html[data-cabina-view="redesign"] .acc-id .firm{
+  font-size:max(var(--rd-t-xs),11px)}
+html[data-cabina-view="redesign"] .card h3,
+html[data-cabina-view="redesign"] .acct .name,
+html[data-cabina-view="redesign"] .cu-card .name{
+  font-size:var(--rd-t-lg);line-height:var(--rd-lh-tight)}
+/* Acento según signo: solo donde el signo es un hecho del dato. */
+html[data-cabina-view="redesign"] .chip.good,
+html[data-cabina-view="redesign"] .chip.pos,
+html[data-cabina-view="redesign"] .pill.live{
+  background:var(--rd-pos-soft);border-color:var(--rd-pos);color:var(--rd-pos)}
+html[data-cabina-view="redesign"] .chip.bad,
+html[data-cabina-view="redesign"] .chip.neg{
+  background:var(--rd-neg-soft);border-color:var(--rd-neg);color:var(--rd-neg)}
+html[data-cabina-view="redesign"] .chip.warn{
+  background:var(--rd-warn-soft);border-color:var(--rd-warn);color:var(--rd-warn)}
+html[data-cabina-view="redesign"] .acct.burned,
+html[data-cabina-view="redesign"] .cu-card.burned{
+  border-left:3px solid var(--rd-neg)}
+html[data-cabina-view="redesign"] .acct.paused{
+  border-left:3px solid var(--rd-warn)}
+html[data-cabina-view="redesign"] .acc-verdict.good{border-left:3px solid var(--rd-pos)}
+html[data-cabina-view="redesign"] .acc-verdict.warn{border-left:3px solid var(--rd-warn)}
+html[data-cabina-view="redesign"] .acc-verdict.bad{border-left:3px solid var(--rd-neg)}
+html[data-cabina-view="redesign"] .traza-esc-card:nth-child(1){border-top:3px solid var(--rd-pos)}
+html[data-cabina-view="redesign"] .traza-esc-card:nth-child(2){border-top:3px solid var(--rd-accent)}
+html[data-cabina-view="redesign"] .traza-esc-card:nth-child(3){border-top:3px solid var(--rd-neg)}
+/* Motion fluido consistente: hover que levanta, pressed que cede.
+   La entrada escalonada sigue en paneles/hojas (DOM estable); las
+   tarjetas repintadas no re-animan en cada render. */
+html[data-cabina-view="redesign"] .acct,
+html[data-cabina-view="redesign"] .cu-card,
+html[data-cabina-view="redesign"] .errcat,
+html[data-cabina-view="redesign"] .insight-card,
+html[data-cabina-view="redesign"] .study-card,
+html[data-cabina-view="redesign"] .coach-card,
+html[data-cabina-view="redesign"] .lab-kpi,
+html[data-cabina-view="redesign"] .chip,
+html[data-cabina-view="redesign"] .editbtn,
+html[data-cabina-view="redesign"] .tabbtn{
+  transition:transform var(--rd-motion-fast) cubic-bezier(.22,1,.36,1),
+    border-color var(--rd-motion-fast) var(--rd-ease),
+    box-shadow var(--rd-motion-fast) var(--rd-ease),
+    background var(--rd-motion-fast) var(--rd-ease)}
+@media (hover:hover){
+  html[data-cabina-view="redesign"][data-rd-motion="completo"] .acct:hover,
+  html[data-cabina-view="redesign"][data-rd-motion="completo"] .cu-card:hover,
+  html[data-cabina-view="redesign"][data-rd-motion="completo"] .errcat:hover,
+  html[data-cabina-view="redesign"][data-rd-motion="completo"] .insight-card:hover,
+  html[data-cabina-view="redesign"][data-rd-motion="completo"] .study-card:hover,
+  html[data-cabina-view="redesign"][data-rd-motion="completo"] .coach-card:hover,
+  html[data-cabina-view="redesign"][data-rd-motion="completo"] .lab-kpi:hover{
+    transform:translateY(-2px);
+    border-color:color-mix(in srgb,var(--rd-accent) 70%,var(--rd-border))}}
+html[data-cabina-view="redesign"] .btn:active,
+html[data-cabina-view="redesign"] .chip:active,
+html[data-cabina-view="redesign"] .editbtn:active,
+html[data-cabina-view="redesign"] .tabbtn:active,
+html[data-cabina-view="redesign"] .cab-flow-btn:active,
+html[data-cabina-view="redesign"] .seg button:active{transform:scale(.98)}
+html[data-cabina-view="redesign"][data-rd-motion="reducido"] .acct,
+html[data-cabina-view="redesign"][data-rd-motion="reducido"] .cu-card,
+html[data-cabina-view="redesign"][data-rd-motion="reducido"] .errcat,
+html[data-cabina-view="redesign"][data-rd-motion="reducido"] .insight-card,
+html[data-cabina-view="redesign"][data-rd-motion="reducido"] .study-card,
+html[data-cabina-view="redesign"][data-rd-motion="reducido"] .coach-card,
+html[data-cabina-view="redesign"][data-rd-motion="reducido"] .lab-kpi,
+html[data-cabina-view="redesign"][data-rd-motion="reducido"] .chip,
+html[data-cabina-view="redesign"][data-rd-motion="reducido"] .editbtn,
+html[data-cabina-view="redesign"][data-rd-motion="reducido"] .tabbtn{transition:none}
+html[data-cabina-view="redesign"][data-rd-motion="reducido"] .btn:active,
+html[data-cabina-view="redesign"][data-rd-motion="reducido"] .chip:active,
+html[data-cabina-view="redesign"][data-rd-motion="reducido"] .editbtn:active,
+html[data-cabina-view="redesign"][data-rd-motion="reducido"] .tabbtn:active,
+html[data-cabina-view="redesign"][data-rd-motion="reducido"] .cab-flow-btn:active,
+html[data-cabina-view="redesign"][data-rd-motion="reducido"] .seg button:active{transform:none}
+@media (prefers-reduced-motion:reduce){
+  html[data-cabina-view="redesign"] .acct,
+  html[data-cabina-view="redesign"] .cu-card,
+  html[data-cabina-view="redesign"] .errcat,
+  html[data-cabina-view="redesign"] .insight-card,
+  html[data-cabina-view="redesign"] .study-card,
+  html[data-cabina-view="redesign"] .coach-card,
+  html[data-cabina-view="redesign"] .lab-kpi,
+  html[data-cabina-view="redesign"] .chip,
+  html[data-cabina-view="redesign"] .editbtn,
+  html[data-cabina-view="redesign"] .tabbtn{transition:none !important}}
 </style>
 </head>
 <body>

@@ -27,8 +27,34 @@ const selectores = [...capa.matchAll(/(^|\})\s*([^{}]+)\{/g)].map(m => m[2].trim
   .filter(s => s && !s.startsWith('@') && !s.startsWith('from') && !s.startsWith('to'));
 const fuera = selectores.filter(s => !s.includes('data-cabina-view="redesign"') && !s.includes('#cabDesignSettings'));
 ok(fuera.length === 0, 'glass/aurora solo bajo vista Redesign', fuera.join(' · ') || `${selectores.length} selectores`);
-for (const id of ['cabDesignAccent', 'cabDesignGlass', 'cabDesignDensity', 'cabDesignMotion', 'cabDesignReset']) {
+for (const id of ['cabDesignAccent', 'cabDesignGlass', 'cabDesignDensity', 'cabDesignMotion', 'cabDesignBackground', 'cabDesignReset']) {
   ok(appearance.includes(id), `control editable ${id} en Ajustes`);
+}
+
+/* Calor oscuro: contraste AA del peor compuesto (mancha ámbar al máximo,
+   sin contar el blur que la difumina) con los tokens oscuros reales. */
+{
+  const velo = Number((capa.match(/linear-gradient\(color-mix\(in srgb,black (\d+)%/) || [])[1]) / 100;
+  const mancha = Number((capa.match(/--rd-warn\) (\d+)%/) || [])[1]) / 100;
+  ok(velo > 0 && mancha > 0 && capa.includes('@keyframes rd-calor')
+    && capa.includes('data-rd-background="calor"') && capa.includes('blur(42px)'),
+    'fondo calor: manchas difusas con velo y blur grande', `velo ${velo} · mancha ${mancha}`);
+  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const over = (fg, a, bg) => fg.map((v, i) => v * a + bg[i] * (1 - a));
+  const lum = c => { const f = v => { const n = v / 255; return n <= .04045 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4; };
+    return .2126 * f(c[0]) + .7152 * f(c[1]) + .0722 * f(c[2]); };
+  const cr = (a, b2) => { const x = lum(a), y = lum(b2); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+  const warn = rgb('#E0A458');
+  const base = warn.map(v => v * .12); // black 88% + warn
+  const fondo = over([0, 0, 0], velo, over(warn, mancha, base));
+  const cristal = over(rgb('#12161D'), .72, fondo);
+  for (const [nombre, hex] of [['--text', '#E8ECF2'], ['--muted', '#A2AAB9'], ['--dim', '#848EA1']]) {
+    ok(cr(rgb(hex), fondo) >= 4.5, `calor: ${nombre} AA directo sobre la mancha`, cr(rgb(hex), fondo).toFixed(2));
+    ok(cr(rgb(hex), cristal) >= 4.5, `calor: ${nombre} AA sobre cristal`, cr(rgb(hex), cristal).toFixed(2));
+  }
+  ok(/data-rd-background="calor"\] body::before\{[^}]*animation:rd-calor 26s/.test(capa)
+    && !/rd-calor[^}]*\b(width|height|top|left|margin|padding)\b/.test(capa),
+    'calor anima lento solo transform/opacity (sin layout)');
 }
 
 const srv = sirvePublicado(html);
@@ -51,6 +77,7 @@ const estado = () => pag.evaluate(() => {
   return {
     view: r.dataset.cabinaView, rdAccent: r.dataset.rdAccent, rdGlass: r.dataset.rdGlass,
     rdDensity: r.dataset.rdDensity, rdMotion: r.dataset.rdMotion,
+    rdBackground: r.dataset.rdBackground, theme: r.dataset.cabinaTheme,
     accent: getComputedStyle(r).getPropertyValue('--accent').trim(),
     panelBg: cs ? cs.backgroundColor : '', blur: cs ? (cs.backdropFilter || cs.webkitBackdropFilter || '') : '',
     datos: localStorage.getItem('cabina-mnq:v1'),
@@ -110,6 +137,44 @@ e = await estado();
 ok(e.rdAccent === 'lima' && e.rdGlass === 'normal' && e.rdDensity === 'comoda' && e.rdMotion === 'completo',
   'restablecer diseño vuelve a los valores por defecto');
 ok(e.view === 'redesign', 'restablecer no cambia el diseño activo');
+
+// Fondo con motion: calor oscuro aplica, persiste y respeta reducido.
+await pag.selectOption('#cabDesignBackground', 'calor');
+e = await estado();
+const calor = await pag.evaluate(() => {
+  const cs = getComputedStyle(document.body, '::before');
+  return { anim: cs.animationName, dur: cs.animationDuration, filtro: cs.filter };
+});
+ok(e.rdBackground === 'calor' && e.theme === 'dark',
+  'calor oscuro aplica y fuerza esquema oscuro en Redesign', `${e.rdBackground}/${e.theme}`);
+ok(calor.anim === 'rd-calor' && calor.dur === '26s' && calor.filtro.includes('blur(42px)'),
+  'manchas de calor en movimiento lento con blur grande', JSON.stringify(calor));
+await pag.emulateMedia({ reducedMotion: 'reduce' });
+const calorPRM = await pag.evaluate(() =>
+  getComputedStyle(document.body, '::before').animationName);
+ok(calorPRM === 'none', 'prefers-reduced-motion deja el calor estático', calorPRM);
+await pag.emulateMedia({ reducedMotion: null });
+await pag.reload();
+await pag.waitForFunction(() => typeof window.FUT !== 'undefined', null, { timeout: 20000 });
+e = await estado();
+ok(e.rdBackground === 'calor' && e.prefs.rdBackground === 'calor',
+  'fondo calor persiste tras recargar', JSON.stringify(e.prefs.rdBackground));
+await pag.evaluate(() => { location.hash = 'ajustes'; });
+await pag.waitForTimeout(600);
+await pag.waitForSelector('#cabDesignBackground', { timeout: 10000 });
+await pag.selectOption('#cabDesignMotion', 'reducido');
+const calorQuieto = await pag.evaluate(() =>
+  getComputedStyle(document.body, '::before').animationName);
+ok(calorQuieto === 'none', 'motion reducido deja el calor estático', calorQuieto);
+await pag.selectOption('#cabDesignMotion', 'completo');
+await pag.selectOption('#cabDesignBackground', 'ninguno');
+const sinFondo = await pag.evaluate(() =>
+  getComputedStyle(document.body, '::before').display);
+e = await estado();
+ok(e.rdBackground === 'ninguno' && sinFondo === 'none', 'fondo ninguno apaga la aurora', sinFondo);
+await pag.locator('#cabDesignReset').click();
+e = await estado();
+ok(e.rdBackground === 'aurora', 'restablecer diseño vuelve el fondo a aurora', e.rdBackground);
 
 // Volver a Clásica: sin cristal, datos intactos.
 await pag.locator('[data-rd-view-option="clasica"]').click();
