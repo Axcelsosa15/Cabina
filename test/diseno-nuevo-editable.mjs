@@ -1,0 +1,157 @@
+/* DISEÑO NUEVO EDITABLE · glass/aurora conmutable en Ajustes → Apariencia
+   §1 la capa existe, solo bajo Redesign, cero hex nuevo;
+   §2 cruzar Clásica↔Redesign conserva datos demo y marca la activa;
+   §3 cada parámetro editable (acento, cristal, densidad, motion) aplica
+      en vivo y persiste tras recargar;
+   §4 restablecer diseño vuelve a los valores por defecto;
+   §5 suelos ≥44px/≥11px y contraste AA en lo tocado (claro y oscuro). */
+import { chromium } from 'playwright';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { sirvePublicado } from './publicado.mjs';
+import { SEMILLA } from './espera.mjs';
+
+const fallos = [];
+const ok = (c, t, d) => { console.log(`  ${c ? '✅' : '❌'} ${t}${d != null ? '   ' + d : ''}`); if (!c) fallos.push(t); };
+const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
+const html = readFileSync(join(raiz, 'index.html'), 'utf8');
+const appearance = readFileSync(join(raiz, 'appearance.js'), 'utf8');
+
+const ini = html.indexOf('DISEÑO NUEVO EDITABLE');
+const fin = html.lastIndexOf('</style>');
+ok(ini > 0 && ini < fin, 'la capa de diseño nuevo existe en el último <style>');
+const capa = html.slice(ini, fin).replace(/\/\*[\s\S]*?\*\//g, ' ');
+ok((capa.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length === 0, 'sin hex nuevo en la capa');
+const selectores = [...capa.matchAll(/(^|\})\s*([^{}]+)\{/g)].map(m => m[2].trim())
+  .filter(s => s && !s.startsWith('@') && !s.startsWith('from') && !s.startsWith('to'));
+const fuera = selectores.filter(s => !s.includes('data-cabina-view="redesign"') && !s.includes('#cabDesignSettings'));
+ok(fuera.length === 0, 'glass/aurora solo bajo vista Redesign', fuera.join(' · ') || `${selectores.length} selectores`);
+for (const id of ['cabDesignAccent', 'cabDesignGlass', 'cabDesignDensity', 'cabDesignMotion', 'cabDesignReset']) {
+  ok(appearance.includes(id), `control editable ${id} en Ajustes`);
+}
+
+const srv = sirvePublicado(html);
+await new Promise(r => srv.listen(0, '127.0.0.1', r));
+const BASE = `http://127.0.0.1:${srv.address().port}/`;
+const b = await chromium.launch();
+const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+const pag = await ctx.newPage();
+const errores = [];
+pag.on('pageerror', e => errores.push(e.message));
+await pag.goto(BASE);
+await pag.evaluate(t => localStorage.setItem('cabina-mnq:v1', t), SEMILLA);
+await pag.reload();
+await pag.waitForFunction(() => typeof window.FUT !== 'undefined', null, { timeout: 20000 });
+
+const estado = () => pag.evaluate(() => {
+  const r = document.documentElement;
+  const panel = document.querySelector('section.panel');
+  const cs = panel ? getComputedStyle(panel) : null;
+  return {
+    view: r.dataset.cabinaView, rdAccent: r.dataset.rdAccent, rdGlass: r.dataset.rdGlass,
+    rdDensity: r.dataset.rdDensity, rdMotion: r.dataset.rdMotion,
+    accent: getComputedStyle(r).getPropertyValue('--accent').trim(),
+    panelBg: cs ? cs.backgroundColor : '', blur: cs ? (cs.backdropFilter || cs.webkitBackdropFilter || '') : '',
+    datos: localStorage.getItem('cabina-mnq:v1'),
+    prefs: JSON.parse(localStorage.getItem('cabina-appearance:v1') || '{}'),
+    activa: document.querySelector('[data-rd-view-option].active')?.dataset.rdViewOption || null,
+  };
+});
+
+await pag.evaluate(() => { location.hash = 'ajustes'; });
+await pag.waitForTimeout(600);
+await pag.waitForSelector('#cabDesignAccent', { timeout: 10000 });
+const antes = await estado();
+ok(antes.view === 'clasica' && antes.activa === 'clasica', 'arranca en Clásica con la activa marcada', antes.view);
+
+// Cruzar a Redesign: glass entra, datos intactos.
+await pag.locator('[data-rd-view-option="redesign"]').click();
+let e = await estado();
+ok(e.view === 'redesign' && e.activa === 'redesign', 'cruce a Redesign con la activa marcada');
+ok(e.blur.includes('blur'), 'cristal con backdrop blur en Redesign', e.blur);
+ok(e.datos === antes.datos, 'cruzar de diseño no toca los datos');
+
+// Cada parámetro aplica en vivo.
+const acentoLima = e.accent;
+await pag.selectOption('#cabDesignAccent', 'dorado');
+e = await estado();
+ok(e.rdAccent === 'dorado' && e.accent !== acentoLima, 'acento dorado aplica en vivo', `${acentoLima} → ${e.accent}`);
+await pag.selectOption('#cabDesignGlass', 'fuerte');
+e = await estado();
+ok(e.rdGlass === 'fuerte' && e.blur.includes('22px'), 'cristal fuerte aplica en vivo', e.blur);
+await pag.selectOption('#cabDesignDensity', 'compacta');
+const padCompacta = await pag.evaluate(() => {
+  const body = document.querySelector('.panel .body');
+  return body ? parseFloat(getComputedStyle(body).paddingTop) : -1;
+});
+ok(padCompacta === 12, 'densidad compacta aplica en vivo', `${padCompacta}px`);
+await pag.selectOption('#cabDesignMotion', 'reducido');
+const anim = await pag.evaluate(() => {
+  const panel = document.querySelector('.tab.active section.panel, .tab.active .settings-page');
+  return panel ? getComputedStyle(panel).animationName : 'sin panel';
+});
+ok(anim === 'none', 'motion reducido apaga la animación de entrada', anim);
+
+// Persiste tras recargar.
+await pag.reload();
+await pag.waitForFunction(() => typeof window.FUT !== 'undefined', null, { timeout: 20000 });
+e = await estado();
+ok(e.view === 'redesign' && e.rdAccent === 'dorado' && e.rdGlass === 'fuerte'
+  && e.rdDensity === 'compacta' && e.rdMotion === 'reducido',
+  'diseño editable persiste tras recargar', JSON.stringify(e.prefs));
+
+// Restablecer diseño.
+await pag.evaluate(() => { location.hash = 'ajustes'; });
+await pag.waitForTimeout(600);
+await pag.waitForSelector('#cabDesignReset', { timeout: 10000 });
+await pag.locator('#cabDesignReset').click();
+e = await estado();
+ok(e.rdAccent === 'lima' && e.rdGlass === 'normal' && e.rdDensity === 'comoda' && e.rdMotion === 'completo',
+  'restablecer diseño vuelve a los valores por defecto');
+ok(e.view === 'redesign', 'restablecer no cambia el diseño activo');
+
+// Volver a Clásica: sin cristal, datos intactos.
+await pag.locator('[data-rd-view-option="clasica"]').click();
+e = await estado();
+ok(e.view === 'clasica' && !e.blur.includes('blur'), 'Clásica intacta, sin cristal', e.blur || 'sin blur');
+ok(e.datos === antes.datos, 'volver a Clásica no toca los datos');
+
+// Suelos y contraste en lo tocado, claro y oscuro.
+for (const tema of ['light', 'dark']) {
+  await pag.evaluate(t => {
+    const prefs = JSON.parse(localStorage.getItem('cabina-appearance:v1') || '{}');
+    localStorage.setItem('cabina-appearance:v1', JSON.stringify({ ...prefs, mode: t, view: 'redesign' }));
+  }, tema);
+  await pag.reload();
+  await pag.waitForFunction(() => typeof window.FUT !== 'undefined', null, { timeout: 20000 });
+  await pag.evaluate(() => { location.hash = 'ajustes'; });
+await pag.waitForTimeout(600);
+  await pag.waitForSelector('#cabDesignAccent', { timeout: 10000 });
+  const r = await pag.evaluate(() => {
+    const controles = [...document.querySelectorAll('#cabDesignSettings .btn, #cabDesignSettings select')]
+      .filter(el => el.getBoundingClientRect().height > 0);
+    const minAlto = Math.min(...controles.map(el => el.getBoundingClientRect().height));
+    const rgb = s => s.match(/[\d.]+/g).slice(0, 3).map(Number);
+    const lum = c => { const f = v => { const n = v / 255; return n <= .04045 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4; };
+      return .2126 * f(c[0]) + .7152 * f(c[1]) + .0722 * f(c[2]); };
+    const contraste = (a, b2) => { const x = lum(rgb(a)), y = lum(rgb(b2));
+      return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+    const activa = document.querySelector('[data-rd-view-option].active');
+    const cs = getComputedStyle(activa);
+    const label = document.querySelector('#cabDesignSettings label');
+    const fila = label.closest('.setting-row');
+    return { minAlto, contrasteActiva: contraste(cs.color, cs.backgroundColor),
+      labelPx: parseFloat(getComputedStyle(label).fontSize),
+      filaBg: getComputedStyle(fila).backgroundColor };
+  });
+  ok(r.minAlto >= 44, `tema ${tema}: controles del diseño ≥44px`, `${Math.round(r.minAlto)}px`);
+  ok(r.labelPx >= 11, `tema ${tema}: etiquetas ≥11px`, `${r.labelPx}px`);
+  ok(r.contrasteActiva >= 4.5, `tema ${tema}: diseño activo con contraste AA`, r.contrasteActiva.toFixed(2));
+}
+ok(errores.length === 0, 'sin errores de página', errores.join(' · ') || 'ok');
+await b.close();
+srv.close();
+
+console.log(fallos.length ? `\n❌ ${fallos.length} fallo(s)` : '\n✅ todo verde');
+process.exit(fallos.length ? 1 : 0);

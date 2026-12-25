@@ -6717,7 +6717,6 @@ html[data-cabina-visual-theme] #pbNav .tabbtn.active .n {
 #panelCoach .coach-ev p{font-size:11.5px}
 #panelCoach .btn{min-height:44px}
 
-/* Trazabilidad de cada centavo + simulador (capa aditiva).
    Cifras tocables con subrayado sutil, hoja de composición y tarjetas
    de escenario. Suelos: toques >=44px, texto >=11px, números tabulares. */
 .traza-cifra{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;
@@ -6758,6 +6757,141 @@ html[data-cabina-visual-theme] #pbNav .tabbtn.active .n {
   border-bottom:1px solid var(--rd-border,rgba(20,32,26,.1))}
 .traza-esc-card li:last-child{border-bottom:0}
 @media (prefers-reduced-motion:reduce){.traza-card{transition:none}}
+/* ══ DISEÑO NUEVO EDITABLE · glass/aurora solo en vista Redesign ═══════
+   El diseño completo del prototipo como diseño nuevo conmutable: cristal
+   con borde luminoso sobre aurora crema/verde/lima, motion con física y
+   nitidez, SOLO bajo html[data-cabina-view="redesign"]; Clásica intacta.
+   Editable en Ajustes → Apariencia (appearance.js persiste en la
+   preferencia existente): acento lima/verde/dorado, cristal
+   suave/normal/fuerte, densidad cómoda/compacta, motion
+   completo/reducido. Cero hex nuevo: todo nace de tokens --rd-* y
+   color-mix; contraste AA heredado de los tokens semánticos. */
+html[data-cabina-view="redesign"] {
+  --rd-glass-alpha: 72%;
+  --rd-glass-blur: 14px;
+  --rd-glass-edge: 55%;
+  --rd-aurora-strength: 16%;
+  --rd-design-panel: 20px;
+  --rd-design-row: 14px;
+  --rd-design-gap: 16px;
+}
+html[data-cabina-view="redesign"][data-rd-glass="suave"] {
+  --rd-glass-alpha: 88%; --rd-glass-blur: 6px;
+  --rd-glass-edge: 35%; --rd-aurora-strength: 8%;
+}
+html[data-cabina-view="redesign"][data-rd-glass="fuerte"] {
+  --rd-glass-alpha: 56%; --rd-glass-blur: 22px;
+  --rd-glass-edge: 75%; --rd-aurora-strength: 26%;
+}
+html[data-cabina-view="redesign"][data-rd-density="compacta"] {
+  --rd-design-panel: 12px; --rd-design-row: 8px; --rd-design-gap: 10px;
+}
+/* Aurora crema/verde/lima tras el contenido; nunca captura toques. */
+html[data-cabina-view="redesign"] body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(60rem 34rem at 12% -8%,
+      color-mix(in srgb, var(--rd-accent) var(--rd-aurora-strength), transparent), transparent 62%),
+    radial-gradient(52rem 30rem at 92% 4%,
+      color-mix(in srgb, var(--rd-pos) calc(var(--rd-aurora-strength) * .8), transparent), transparent 60%),
+    radial-gradient(46rem 28rem at 55% 108%,
+      color-mix(in srgb, var(--rd-warn) calc(var(--rd-aurora-strength) * .55), transparent), transparent 62%),
+    var(--rd-bg);
+}
+/* Superficies de cristal: translúcidas, blur solo en el shell y paneles,
+   borde luminoso superior y sombra en capas. */
+html[data-cabina-view="redesign"] section.panel,
+html[data-cabina-view="redesign"] .card,
+html[data-cabina-view="redesign"] .settings-page,
+html[data-cabina-view="redesign"] .tile,
+html[data-cabina-view="redesign"] .lab-kpi {
+  background: color-mix(in srgb, var(--rd-surface) var(--rd-glass-alpha), transparent);
+  -webkit-backdrop-filter: blur(var(--rd-glass-blur)) saturate(1.35);
+  backdrop-filter: blur(var(--rd-glass-blur)) saturate(1.35);
+  border: 1px solid color-mix(in srgb, var(--rd-accent) var(--rd-glass-edge), var(--rd-border));
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, white var(--rd-glass-edge), transparent),
+    0 1px 2px color-mix(in srgb, var(--rd-text) 8%, transparent),
+    0 12px 32px color-mix(in srgb, var(--rd-text) 10%, transparent);
+}
+html[data-cabina-view="redesign"] .topbar,
+html[data-cabina-view="redesign"] nav.tabnav#tabnav,
+html[data-cabina-view="redesign"] .cab-flow-nav,
+html[data-cabina-view="redesign"] .mobile-more-sheet,
+html[data-cabina-view="redesign"] .modal-card,
+html[data-cabina-view="redesign"] .dialog,
+html[data-cabina-view="redesign"] [role="dialog"] {
+  background: color-mix(in srgb, var(--rd-surface) var(--rd-glass-alpha), transparent);
+  -webkit-backdrop-filter: blur(calc(var(--rd-glass-blur) + 4px)) saturate(1.45);
+  backdrop-filter: blur(calc(var(--rd-glass-blur) + 4px)) saturate(1.45);
+  border-color: color-mix(in srgb, var(--rd-accent) var(--rd-glass-edge), var(--rd-border));
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, white var(--rd-glass-edge), transparent),
+    0 16px 40px color-mix(in srgb, var(--rd-text) 14%, transparent);
+}
+/* Densidad del diseño: el aire cambia, los suelos no. */
+html[data-cabina-view="redesign"] .tab section.panel .body,
+html[data-cabina-view="redesign"] section.panel .body { padding: var(--rd-design-panel); }
+html[data-cabina-view="redesign"] .setting-row { padding-block: var(--rd-design-row); }
+html[data-cabina-view="redesign"] .panel .body > .grid,
+html[data-cabina-view="redesign"] .panel .body > .col { gap: var(--rd-design-gap); }
+/* Motion con física: entrada escalonada, hover que levanta, pressed. */
+@keyframes rd-design-rise {
+  from { opacity: 0; transform: translateY(10px) scale(.995); }
+  to { opacity: 1; transform: none; }
+}
+html[data-cabina-view="redesign"][data-rd-motion="completo"] .tab.active section.panel,
+html[data-cabina-view="redesign"][data-rd-motion="completo"] .tab.active .settings-page {
+  animation: rd-design-rise .45s cubic-bezier(.22,1,.36,1) backwards;
+}
+html[data-cabina-view="redesign"][data-rd-motion="completo"] .tab.active section.panel:nth-of-type(2) { animation-delay: .05s; }
+html[data-cabina-view="redesign"][data-rd-motion="completo"] .tab.active section.panel:nth-of-type(3) { animation-delay: .1s; }
+html[data-cabina-view="redesign"][data-rd-motion="completo"] .tab.active section.panel:nth-of-type(n+4) { animation-delay: .15s; }
+html[data-cabina-view="redesign"] .btn,
+html[data-cabina-view="redesign"] .card,
+html[data-cabina-view="redesign"] .tile {
+  transition: transform var(--rd-motion-fast) cubic-bezier(.22,1,.36,1),
+    box-shadow var(--rd-motion-fast) var(--rd-ease),
+    border-color var(--rd-motion-fast) var(--rd-ease);
+}
+@media (hover: hover) {
+  html[data-cabina-view="redesign"][data-rd-motion="completo"] .card:hover,
+  html[data-cabina-view="redesign"][data-rd-motion="completo"] .tile:hover {
+    transform: translateY(-2px);
+    border-color: color-mix(in srgb, var(--rd-accent) 70%, var(--rd-border));
+  }
+}
+html[data-cabina-view="redesign"] .btn:active,
+html[data-cabina-view="redesign"] .chip:active { transform: scale(.98); }
+/* Motion reducido editable + respeto total a prefers-reduced-motion. */
+html[data-cabina-view="redesign"][data-rd-motion="reducido"] .tab.active section.panel,
+html[data-cabina-view="redesign"][data-rd-motion="reducido"] .tab.active .settings-page { animation: none; }
+html[data-cabina-view="redesign"][data-rd-motion="reducido"] .btn,
+html[data-cabina-view="redesign"][data-rd-motion="reducido"] .card,
+html[data-cabina-view="redesign"][data-rd-motion="reducido"] .tile { transition: none; }
+html[data-cabina-view="redesign"][data-rd-motion="reducido"] .btn:active,
+html[data-cabina-view="redesign"][data-rd-motion="reducido"] .chip:active { transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  html[data-cabina-view="redesign"] .tab.active section.panel { animation: none !important; }
+  html[data-cabina-view="redesign"] .btn,
+  html[data-cabina-view="redesign"] .card,
+  html[data-cabina-view="redesign"] .tile { transition: none !important; }
+}
+/* Nitidez: texto y cifras crisp sobre cristal. */
+html[data-cabina-view="redesign"] body {
+  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+}
+/* Controles del diseño en Ajustes: suelos táctiles y activa marcada. */
+#cabDesignSettings .seg { display: inline-flex; gap: 8px; flex-wrap: wrap; }
+#cabDesignSettings .seg .btn { min-height: var(--rd-touch); }
+#cabDesignSettings .seg .btn.active {
+  background: var(--rd-accent); border-color: var(--rd-accent); color: var(--rd-accent-ink);
+}
+#cabDesignSettings select, #cabDesignReset { min-height: var(--rd-touch); }
+@media (max-width: 760px), (pointer: coarse) {
+  #cabDesignSettings .btn, #cabDesignSettings select { min-height: var(--rd-touch); }
+}
+/* Trazabilidad de cada centavo + simulador (capa aditiva).
 </style>
 </head>
 <body>

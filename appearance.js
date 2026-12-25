@@ -7,7 +7,8 @@
   const MODES = new Set(['light', 'dark', 'system']);
   const ACCENTS = new Set(['default', 'blue', 'teal', 'violet', 'custom']);
   const COLOR = /^#[0-9a-fA-F]{6}$/;
-  const DEFAULT = { mode: 'light', accent: 'default', custom: '#1d4ed8', view: 'clasica' };
+  const DEFAULT = { mode: 'light', accent: 'default', custom: '#1d4ed8', view: 'clasica',
+    rdAccent: 'lima', rdGlass: 'normal', rdDensity: 'comoda', rdMotion: 'completo' };
   const root = document.documentElement;
   try {
     if (localStorage.getItem('cabina-sidebar-collapsed:v1') === 'true') root.dataset.sidebarCollapsed = 'true';
@@ -116,6 +117,13 @@
   const TEXT = { small: [12.5,11,11], normal: [14,12.5,12.5], large: [16,14,14] };
   const DENSITIES = new Set(['compact','balanced','comfortable']);
   const VIEWS = new Set(['clasica','redesign']);
+  /* Diseño nuevo editable (solo vista Redesign): acento, cristal, densidad
+     y motion viven en la misma preferencia existente, sin migración. */
+  const RD_ACCENTS = new Set(['lima','verde','dorado']);
+  const RD_GLASS = new Set(['suave','normal','fuerte']);
+  const RD_DENSITIES = new Set(['comoda','compacta']);
+  const RD_MOTIONS = new Set(['completo','reducido']);
+  const RD_DEFAULTS = Object.freeze({ rdAccent: 'lima', rdGlass: 'normal', rdDensity: 'comoda', rdMotion: 'completo' });
   const parse = value => {
     const obj = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
     return { mode: MODES.has(obj.mode) ? obj.mode : DEFAULT.mode,
@@ -125,7 +133,11 @@
       font: Object.hasOwn(FONTS,obj.font) ? obj.font : 'system',
       text: Object.hasOwn(TEXT,obj.text) ? obj.text : 'normal',
       density: DENSITIES.has(obj.density) ? obj.density : 'balanced',
-      view: VIEWS.has(obj.view) ? obj.view : 'clasica' };
+      view: VIEWS.has(obj.view) ? obj.view : 'clasica',
+      rdAccent: RD_ACCENTS.has(obj.rdAccent) ? obj.rdAccent : RD_DEFAULTS.rdAccent,
+      rdGlass: RD_GLASS.has(obj.rdGlass) ? obj.rdGlass : RD_DEFAULTS.rdGlass,
+      rdDensity: RD_DENSITIES.has(obj.rdDensity) ? obj.rdDensity : RD_DEFAULTS.rdDensity,
+      rdMotion: RD_MOTIONS.has(obj.rdMotion) ? obj.rdMotion : RD_DEFAULTS.rdMotion };
   };
   const read = () => {
     try {
@@ -182,6 +194,10 @@
     /* calma: verde cercano a Bitácora que ya llega a AA sobre chips soft
        (el #16915B de marca falla en soft y accessibleColor lo empeora al
        medirlo sólo contra blanco). La marca exacta vive en --bitacora-green. */
+    if (choice.view==='redesign' && RD_ACCENTS.has(choice.rdAccent)) {
+      const diseno={lima:dark?'#a3e635':'#4d7c0f',verde:dark?'#5eead4':'#176f65',dorado:dark?'#fbbf24':'#92400e'};
+      return accessibleColor(diseno[choice.rdAccent],dark,fondo,fondo?SUELO_VISUAL:undefined);
+    }
     const defaults={calma:'#176f65',estudio:'#80582e',precision:'#1d4ed8',noche:'#406da6'};
     const colors={default:dark?'#8dcabd':defaults[choice.atmosphere],blue:dark?'#8cb4ff':'#1d4ed8',teal:dark?'#70e0cf':'#176f65',violet:dark?'#c7a6ff':'#6d28d9',custom:choice.custom};
     return accessibleColor(colors[choice.accent],dark,fondo,fondo?SUELO_VISUAL:undefined);
@@ -195,6 +211,8 @@
   function apply() {
     const dark=effectiveMode()==='dark',scheme=dark?'dark':'light',color=effectiveAccent(prefs,dark),channels=rgb(color),p=palette(prefs);
     root.dataset.cabinaView=prefs.view;
+    root.dataset.rdAccent=prefs.rdAccent;root.dataset.rdGlass=prefs.rdGlass;
+    root.dataset.rdDensity=prefs.rdDensity;root.dataset.rdMotion=prefs.rdMotion;
     root.dataset.cabinaTheme=scheme;root.dataset.cabinaAccent=prefs.accent;root.dataset.cabinaAtmosphere=prefs.atmosphere;
     if (VISUAL_THEMES[prefs.atmosphere]) root.dataset.cabinaVisualTheme=prefs.atmosphere;
     else delete root.dataset.cabinaVisualTheme;
@@ -218,7 +236,7 @@
     if(document.body)document.body.dataset.density=prefs.density;
     const metaColor=document.querySelector('meta[name="theme-color"]'),metaScheme=document.querySelector('meta[name="color-scheme"]');
     if(metaColor)metaColor.setAttribute('content',p.bg);if(metaScheme)metaScheme.setAttribute('content',scheme);
-    document.dispatchEvent(new CustomEvent('cabina:appearance',{detail:{density:prefs.density,view:prefs.view}}));
+    document.dispatchEvent(new CustomEvent('cabina:appearance',{detail:{density:prefs.density,view:prefs.view,rdAccent:prefs.rdAccent,rdGlass:prefs.rdGlass,rdDensity:prefs.rdDensity,rdMotion:prefs.rdMotion}}));
   }
   const dirty = () => JSON.stringify(draft)!==JSON.stringify(prefs);
   function render(message,error=false) {
@@ -227,6 +245,12 @@
     Object.entries(fields).forEach(([id,key])=>{const el=byId('cabAppearance'+id);if(el)el.value=draft[key];});
     document.querySelectorAll('[name="cabAtmosphere"]').forEach(el=>el.checked=el.value===draft.atmosphere);
     document.querySelectorAll('[name="cabAccent"]').forEach(el=>el.checked=el.value===draft.accent);
+    [['cabDesignAccent','rdAccent'],['cabDesignGlass','rdGlass'],['cabDesignDensity','rdDensity'],['cabDesignMotion','rdMotion']]
+      .forEach(([id,key])=>{const el=byId(id);if(el)el.value=prefs[key];});
+    document.querySelectorAll('[data-rd-view-option]').forEach(el=>{
+      const on=el.dataset.rdViewOption===prefs.view;
+      el.setAttribute('aria-pressed',String(on));el.classList.toggle('active',on);
+    });
     if(byId('cabAppearanceCustomField'))byId('cabAppearanceCustomField').hidden=draft.accent!=='custom';
     if(byId('cabAppearanceCancel'))byId('cabAppearanceCancel').disabled=!pending&&!conflict;
     if(byId('cabAppearanceApply'))byId('cabAppearanceApply').disabled=!pending||conflict;
@@ -258,6 +282,17 @@
     if(!persist(next))return false;
     const wasDirty=dirty();prefs=next;draft={...draft,view};apply();render(wasDirty?undefined:'Guardado en este dispositivo');return true;
   }
+  /* Diseño nuevo editable: aplica en vivo y persiste al instante, igual
+     que setView; cruzar Clásica↔Redesign no toca datos ni estado. */
+  function setDesign(partial) {
+    if(conflict||!partial||typeof partial!=='object')return false;
+    const next=parse({...prefs,...partial});
+    if(!persist(next))return false;
+    const wasDirty=dirty();prefs=next;
+    draft={...draft,rdAccent:next.rdAccent,rdGlass:next.rdGlass,rdDensity:next.rdDensity,rdMotion:next.rdMotion};
+    apply();render(wasDirty?undefined:'Guardado en este dispositivo');return true;
+  }
+  function resetDesign() { return setDesign({...RD_DEFAULTS}); }
   const FLOWS = [
     ['sesion','Sesión',['cabina','futuros','calendario']],
     ['revision','Revisión',['diario','historial','estudio','ideas']],
@@ -352,6 +387,48 @@
       select.addEventListener('change',()=>{if(!setView(select.value))select.value=prefs.view;});
       row.append(label,select);
       density.closest('.setting-row').after(row);
+      // Diseño nuevo editable + cruce de diseños con la activa marcada.
+      const wrap=document.createElement('div');wrap.id='cabDesignSettings';
+      const head=document.createElement('div');head.className='setting-row';
+      const headText=document.createElement('span');
+      headText.innerHTML='<strong>Diseño</strong><br><span class="hint">Cruza de diseño al instante; el Redesign se edita aquí y se guarda en este dispositivo.</span>';
+      const cross=document.createElement('div');cross.className='seg';cross.setAttribute('role','group');
+      cross.setAttribute('aria-label','Diseño activo');
+      [['clasica','Clásica'],['redesign','Redesign']].forEach(([value,text])=>{
+        const btn=document.createElement('button');btn.type='button';btn.className='btn';
+        btn.dataset.rdViewOption=value;btn.textContent=text;
+        btn.setAttribute('aria-pressed',String(prefs.view===value));
+        btn.addEventListener('click',()=>{setView(value);});
+        cross.append(btn);
+      });
+      head.append(headText,cross);wrap.append(head);
+      const controls=[
+        ['cabDesignAccent','Acento del diseño','rdAccent',[['lima','Lima'],['verde','Verde'],['dorado','Dorado']]],
+        ['cabDesignGlass','Intensidad de cristal','rdGlass',[['suave','Suave'],['normal','Normal'],['fuerte','Fuerte']]],
+        ['cabDesignDensity','Densidad del diseño','rdDensity',[['comoda','Cómoda'],['compacta','Compacta']]],
+        ['cabDesignMotion','Motion','rdMotion',[['completo','Completo'],['reducido','Reducido']]]
+      ];
+      controls.forEach(([id,label,key,options])=>{
+        const r=document.createElement('div');r.className='setting-row';
+        const l=document.createElement('label');l.htmlFor=id;l.textContent=label;
+        const sel=document.createElement('select');sel.id=id;
+        options.forEach(([value,text])=>{
+          const option=document.createElement('option');
+          option.value=value;option.textContent=text;sel.append(option);
+        });
+        sel.value=prefs[key];
+        sel.addEventListener('change',()=>{if(!setDesign({[key]:sel.value}))sel.value=prefs[key];});
+        r.append(l,sel);wrap.append(r);
+      });
+      const resetRow=document.createElement('div');resetRow.className='setting-row';
+      const resetText=document.createElement('span');
+      resetText.textContent='Restablecer diseño';
+      const reset=document.createElement('button');reset.type='button';
+      reset.id='cabDesignReset';reset.className='btn ghost';
+      reset.textContent='Restablecer diseño';
+      reset.addEventListener('click',()=>{resetDesign();});
+      resetRow.append(resetText,reset);wrap.append(resetRow);
+      row.after(wrap);
     }
   }
   function mount() {
@@ -374,5 +451,5 @@
     if(dirty()){conflict=true;render('La apariencia cambió en otra pestaña. Pulsa Cancelar para cargarla antes de editar.',true);return;}
     prefs=read();draft={...prefs};apply();render();
   });
-  Object.defineProperty(window,'CabinaAppearance',{value:Object.freeze({get:()=>({...prefs,effective:effectiveMode()}),setDensity,setView}),configurable:false,writable:false});
+  Object.defineProperty(window,'CabinaAppearance',{value:Object.freeze({get:()=>({...prefs,effective:effectiveMode()}),setDensity,setView,setDesign,resetDesign}),configurable:false,writable:false});
 })();
