@@ -6430,6 +6430,70 @@ html[data-cabina-view="redesign"] #tabnav > .tabbtn.flow-on {
 @media (min-width: 1280px) {
   .tab .lab-kpis, .tab .kpis { gap: var(--rd-space-3); }
 }
+
+/* ══ REDESIGN PR8 · ESCALA Z + SHEETS/MODALES UNIFICADOS ══════════════
+   Inventario previo: 28 z-index dispersos en index.html (0 en app.js):
+   -1, 1, 2, 3 (locales), 20/21 (rail), 30/32 (sticky/nav), 40, 45
+   (demobar), 50 (.ov), 60 (papelera), 65 (break-notice), 80 (dock),
+   100 (.ov móvil), 120 (sheet Más), 1000 (study-modal), 1100
+   (lightbox), 10050 (view-prefs). Riesgo real: papelera/break-notice
+   (60/65) quedaban BAJO el dock móvil (80) y view-prefs (10050)
+   por encima de todo sin criterio.
+   Escala única --rd-z-*: cada capa tiene un solo dueño y el orden es
+   nav < dock < sheet < modal < lightbox < toast. Solo CSS sobre el
+   DOM existente; sin hex nuevo; no toca cálculos, datos ni sync. */
+:root {
+  --rd-z-base: 0;
+  --rd-z-sticky: 30;
+  --rd-z-nav: 40;
+  --rd-z-dock: 80;
+  --rd-z-sheet: 120;
+  --rd-z-modal: 200;
+  --rd-z-lightbox: 300;
+  --rd-z-toast: 400;
+}
+/* Shell y navegación */
+.tabnav, #navGroupBar, #sectionNav { z-index: var(--rd-z-nav); }
+.demobar { z-index: var(--rd-z-sticky); }
+@media (max-width: 700px) {
+  .tabnav#tabnav { z-index: var(--rd-z-dock); }
+}
+/* Sheets: menú Más móvil */
+#mobileMoreOv { z-index: var(--rd-z-sheet); }
+/* Modales: editor, comandos, rápido, auth, guía, estudio, vista */
+.ov, .study-modal, .view-prefs { z-index: var(--rd-z-modal); }
+.lightbox { z-index: var(--rd-z-lightbox); }
+/* Toasts/avisos flotantes: siempre sobre modal y dock */
+.papelera, .break-notice { z-index: var(--rd-z-toast); }
+/* Presentación única de sheet/modal: superficie, borde, radio, sombra */
+#mobileMoreOv .mobile-more-sheet, .ov .ed, .ov .qk, .modal-card, .dialog,
+.view-prefs-dialog, .study-modal .study-card {
+  background: var(--rd-surface);
+  border: 1px solid var(--rd-border-strong);
+  border-radius: var(--rd-radius-lg);
+  box-shadow: var(--rd-shadow-2);
+  color: var(--rd-text);
+}
+.ov .ed, .modal-card, .dialog { max-width: min(720px, calc(100vw - 32px)); }
+.ov .qk { max-width: min(440px, calc(100vw - 32px)); }
+#mobileMoreOv .mobile-more-sheet { max-width: min(520px, calc(100vw - 24px)); }
+/* Asa de sheet en móvil + safe-area */
+@media (max-width: 700px) {
+  #mobileMoreOv .mobile-more-sheet, .ov .ed, .ov .qk {
+    border-radius: var(--rd-radius-lg) var(--rd-radius-lg) 0 0;
+    padding-bottom: calc(var(--rd-space-4) + env(safe-area-inset-bottom, 0px));
+  }
+  #mobileMoreOv .mobile-more-sheet::before, .ov .ed::before, .ov .qk::before {
+    content: ""; display: block; width: 44px; height: 5px;
+    margin: 0 auto var(--rd-space-3); border-radius: var(--rd-radius-pill);
+    background: var(--rd-border-strong);
+  }
+  .papelera, .break-notice {
+    bottom: calc(var(--mobile-nav-h, 68px) + env(safe-area-inset-bottom, 0px) + 12px);
+  }
+}
+.ov .ed button, .ov .qk button, #mobileMoreOv button,
+.view-prefs-dialog button, .lightbox-close { min-height: var(--rd-touch); }
 </style>
 </head>
 <body>
