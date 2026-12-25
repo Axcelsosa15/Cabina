@@ -46,6 +46,7 @@ y el repo es exactamente el tipo de sorpresa que rompe un sábado.
 | `20261225120000_trades_relacionales` | Fase 1: espejo `trades` + RLS + índices | **no — espera el sí del dueño** |
 | `20261225130000_cuentas_dias_disciplina` | Fase 2: espejos `accounts`/`days`/`lessons`/`ideas` + RLS + índices | **no — espera el sí del dueño** |
 | `20261225140000_vistas_analitica` | Fase 3: vistas `equity_diaria`/`expectancy_setup`/`expectancy_hora`/`resumen_mensual`/`cuentas_resumen` (security_invoker) | **no — espera el sí del dueño** |
+| `20261225150000_fase4_producto` | Fase 4: `preferences` + `client_errors` + bucket `capturas` reafirmado | **no — espera el sí del dueño** |
 
 ## Fase 1: espejo de trades
 
@@ -129,3 +130,69 @@ cuentas: quedan fuera a propósito.
 - La app sigue leyendo `cabina_docs`. Rollback de la fase:
   `drop view` de las 5 vistas (documentado en la migración); no pierde
   nada porque las vistas no guardan data.
+
+## Fase 4: producto respetable (preparada, sin encender)
+
+- **Preferencias multi-dispositivo**: `public.preferences`, una fila por
+  usuario (vista Clásica/Redesign, densidad, tema, texto) con checks que
+  espejan los valores de `appearance.js`, RLS forzada y sello
+  `updated_at` del servidor. La app sigue leyendo localStorage; el
+  cableado cliente es `preferencias-sync.js`, **apagado por defecto**
+  (`settings.meta.syncPreferencias === true` para encenderlo) y todavía
+  no cargado por `index.html` — `appearance.js` corre pre-paint con
+  contrato «sin red» y no se toca. Conflicto dos dispositivos: fusión a
+  tres bandas por campo (base/local/remoto); campos cambiados en un solo
+  lado se combinan, mismo campo distinto gana local y el conflicto se
+  devuelve, nunca se traga. Puerta antes de encender: migración
+  aplicada + prueba de conflicto con dos dispositivos reales sin pérdida.
+- **Observabilidad**: `public.client_errors` append-only (insert/select
+  propios, sin update/delete ni para el dueño), topes de longitud e
+  índice `(user_id, created_at desc)` para el panel de salud.
+  `observabilidad.js` captura `error`/`unhandledrejection` tras flag
+  apagado por defecto (`settings.meta.observabilidad === true`), con
+  dedupe, tope de 20 por sesión, ruta sin query y best-effort total.
+  Tampoco está cargado por `index.html` todavía.
+- **Capturas**: el bucket `capturas` ya existía desde
+  `20260930120000` (privado, políticas por carpeta `<user_id>/...`).
+  Fase 4 solo lo reafirma reaplicable en la migración; no hay paso de
+  dashboard. Lectura con URLs firmadas temporales del cliente
+  (`createSignedUrl('<user_id>/<id>', 3600)`), nunca URL pública.
+  Sacar las capturas del jsonb de `cabina_docs` es trabajo de app
+  aparte: la infraestructura ya lo permite.
+- **Importador CSV**: ya existía completo y no se creó otro —
+  mapeador de columnas (fecha/hora/instrumento/lado/contratos/entrada/
+  salida/comisión/P&L, más modo ejecuciones FIFO), vista previa de lo
+  que va a entrar (dry-run), filas rechazadas con motivo, cola de
+  revisión de importadas y deshacer la importación, en
+  `renderImportar()` de `app.js`. `test/fase4-producto.mjs` lo verifica
+  por aserciones para que no se duplique por accidente.
+- Prueba: `supabase/pruebas/fase4-producto.sql` (aislamiento en
+  preferences/client_errors/capturas, idempotencia, append-only,
+  bucket privado), cableada en `test/db.mjs` sección 9.
+- Rollback: `drop table public.preferences; drop function
+  public.preferences_sello(); drop table public.client_errors; drop
+  function public.client_errors_sello();` El bucket y sus políticas son
+  de septiembre y no se revierten. No pierde data de trading: la
+  apariencia sigue en localStorage.
+
+## Fase 5: inteligencia sobre data real (preparada, sin encender)
+
+- `inteligencia.js` (raíz, módulo puro sin red, no cargado por
+  `index.html`): recibe filas de `trades`/`days` y devuelve análisis
+  trazable — cada cifra lleva los `source_path` que la componen.
+  - **Coach de patrones**: fuga fuera de plan (sin setup o tag
+    `fuera-plan`), revenge (reentrada ≤30 min tras pérdida, mismo día
+    ET), franja horaria ET más costosa y checklist vs resultado.
+    Muestra mínima 3: con menos, no reporta patrón.
+  - **Monte Carlo**: muestreo con reemplazo de la distribución real de
+    R (10.000 caminos × 100 operaciones, semilla fija reproducible),
+    percentiles, drawdown y probabilidad de ruina por colchón en R.
+    Menos de 10 R cerradas: se niega a simular.
+  - **Recap @sesionabierta_**: láminas + caption solo con cifras
+    propias (PnL, R, disciplina, fuga más cara); ninguna cifra de
+    mercado inventada. Listo para publicar con el sí del dueño.
+- Prueba: `test/fase5-inteligencia.mjs` con fugas plantadas de cifra
+  conocida y evidencia exacta.
+- Puerta antes de encender: migraciones Fase 1–2 aplicadas y backfill
+  con paridad en la data real; el coach se alimenta de tablas, no de
+  documentos.

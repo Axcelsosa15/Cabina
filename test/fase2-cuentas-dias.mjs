@@ -18,7 +18,7 @@ console.log('\n═══ 1 · la migración declara las 4 tablas con RLS e índi
 const migs = readdirSync(join(raiz, 'supabase', 'migrations')).filter(f => f.endsWith('.sql')).sort();
 const mig = migs.find(f => f.endsWith('_cuentas_dias_disciplina.sql'));
 ok(!!mig, 'existe la migración de Fase 2', mig);
-ok(migs.indexOf(mig) === migs.length - 2, 'y va justo antes de la de Fase 3 (orden cronológico)', mig);
+ok(migs.indexOf(mig) + 1 === migs.findIndex(f => f.endsWith('_vistas_analitica.sql')), 'y va justo antes de la de Fase 3 (orden cronológico)', mig);
 const sql = mig ? readFileSync(join(raiz, 'supabase', 'migrations', mig), 'utf8') : '';
 for (const t of ['accounts', 'days', 'lessons', 'ideas']) {
   ok(sql.includes(`create table if not exists public.${t}`), `${t}: tabla reaplicable`);

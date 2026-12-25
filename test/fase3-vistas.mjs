@@ -17,7 +17,7 @@ console.log('\n═══ 1 · la migración declara las 5 vistas con security_in
 const migs = readdirSync(join(raiz, 'supabase', 'migrations')).filter(f => f.endsWith('.sql')).sort();
 const mig = migs.find(f => f.endsWith('_vistas_analitica.sql'));
 ok(!!mig, 'existe la migración de Fase 3', mig);
-ok(mig === migs[migs.length - 1], 'y es la última (test/db.mjs la aplica dos veces)', mig);
+ok(migs.indexOf(mig) + 1 === migs.findIndex(f => f.endsWith('_fase4_producto.sql')), 'y va justo antes de la de Fase 4 (orden cronológico)', mig);
 const sql = mig ? readFileSync(join(raiz, 'supabase', 'migrations', mig), 'utf8') : '';
 const vistas = ['equity_diaria', 'expectancy_setup', 'expectancy_hora', 'resumen_mensual', 'cuentas_resumen'];
 for (const v of vistas) {
