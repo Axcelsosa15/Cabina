@@ -18576,6 +18576,18 @@ function showTab(name) {
       take("Tesis", "◈", `${t.name || t.asset || "Tesis"} · ${t.asset || "sin activo"}`, t.status || "",
         hit("thesis", t.id), [t.name, t.asset, t.tesis, t.hipotesis, t.leccion, t.status, t.bias, t.horizonte]);
     });
+    coll("journal").items.forEach(j => {
+      take("Diario y lecciones", "✎", `${j.title || "Entrada sin título"} · ${j.date || "sin fecha"}`,
+        [j.mood, j.lesson ? "con lección" : ""].filter(Boolean).join(" · "),
+        () => { showTab("diario"); openJournal(j); },
+        [j.title, j.body, j.lesson, j.mood, j.date]);
+    });
+    coll("ideas").items.forEach(i => {
+      take("Ideas", "◰", i.name || "Idea sin nombre",
+        [i.category, i.status, i.market].filter(Boolean).join(" · "),
+        () => { showTab("ideas"); openIdea(i); },
+        [i.name, i.category, i.status, i.market, i.how, i.why, i.source, i.notes, i.next, i.risk]);
+    });
     coll("research").items.forEach(d => {
       if (d.type === "trade-review") return;
       const fecha = d.consultedAt || d.publishedAt;
