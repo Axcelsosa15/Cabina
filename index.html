@@ -7507,6 +7507,18 @@ html[data-cabina-view="redesign"] textarea:disabled{
   nav.tabnav#tabnav > .tabbtn[data-tab="futuros"] { flex-grow: 1.5; }
   nav.tabnav#tabnav > .tabbtn[data-tab="invest"] { flex-grow: 1.35; }
 }
+
+/* ══ INSIDE TOOLS MATEMÁTICAS · panel en Calculadora ══
+   Solo layout del panel nuevo: superficies, tarjetas y tipografía salen
+   del sistema existente (.panel/.qec/tokens), en Clásica y Redesign.
+   Suelos: controles ≥44px, texto ≥11px, cero hex nuevo. */
+#calcTools .calc-form input, #calcTools .calc-form select { min-height: 44px; }
+#calcTools .lab { font-size: 11px; }
+#calcTools .jactions .btn { min-height: 44px; }
+#itOrigen { font-size: 12px; line-height: 1.5; }
+#itTrace { font-size: 12px; line-height: 1.55; }
+#itTrace code { font-family: var(--font-mono); }
+@media (max-width: 560px) { #calcTools .calc-form { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -8708,6 +8720,7 @@ html[data-cabina-view="redesign"] textarea:disabled{
       <button data-v="classic" class="active">Interés compuesto</button>
       <button data-v="trading">Cuenta de trading</button>
       <button data-v="risk">Riesgo y drawdown</button>
+      <button data-v="tools">Herramientas</button>
     </div>
     <span class="sp"></span>
     <span class="mdmsg" id="calcHint" style="padding:0"></span>
@@ -8752,6 +8765,36 @@ html[data-cabina-view="redesign"] textarea:disabled{
         </details>
       </div>
     </div>
+  </div>
+
+  <!-- ---------- inside tools matemáticas ---------- -->
+  <div id="calcTools" hidden>
+    <section class="panel">
+      <header><h2>Herramientas matemáticas</h2><span class="meta" id="itMeta">fórmulas visibles · motores de QuantEngine</span></header>
+      <div class="body">
+        <p class="ui-status" id="itOrigen" role="status"></p>
+        <div class="jactions" style="margin:12px 0">
+          <button type="button" class="btn" id="itMine">Usar mis números del journal</button>
+          <button type="button" class="btn ghost" id="itClassic">Interés compuesto (vista Clásica)</button>
+        </div>
+        <div class="calc-form" id="itForm">
+          <div class="f"><label class="lab" for="it_wr">Win rate (%)</label><input type="number" id="it_wr" step="0.5" min="0.1" max="99.9" inputmode="decimal"></div>
+          <div class="f"><label class="lab" for="it_payoff">Payoff b (ganancia media ÷ pérdida media, en R)</label><input type="number" id="it_payoff" step="0.05" min="0.05" inputmode="decimal"></div>
+          <div class="f"><label class="lab" for="it_risk">Riesgo por operación ($)</label><input type="number" id="it_risk" step="5" min="1" inputmode="decimal"></div>
+          <div class="f"><label class="lab" for="it_cushion">Colchón hasta quemar la cuenta ($)</label><input type="number" id="it_cushion" step="50" min="1" inputmode="decimal"></div>
+          <div class="f"><label class="lab" for="it_target">Objetivo ($ · 0 = sin objetivo)</label><input type="number" id="it_target" step="50" min="0" inputmode="decimal"></div>
+          <div class="f"><label class="lab" for="it_horizon">Horizonte (operaciones)</label><input type="number" id="it_horizon" step="10" min="1" max="1000" inputmode="numeric"></div>
+          <div class="f"><label class="lab" for="it_streak">Racha perdedora a medir (pérdidas seguidas)</label><input type="number" id="it_streak" step="1" min="1" inputmode="numeric"></div>
+          <div class="f"><label class="lab" for="it_symbol">Contrato</label><select id="it_symbol"><option value="MNQ">MNQ</option><option value="MGC">MGC</option></select></div>
+          <div class="f"><label class="lab" for="it_stopTicks">Stop (ticks)</label><input type="number" id="it_stopTicks" step="1" min="1" inputmode="numeric"></div>
+          <div class="f"><label class="lab" for="it_vol">Volatilidad de referencia (puntos)</label><input type="number" id="it_vol" step="0.25" min="0.25" inputmode="decimal"></div>
+          <div class="f"><label class="lab" for="it_volMult">Multiplicador de volatilidad (×)</label><input type="number" id="it_volMult" step="0.1" min="0.1" inputmode="decimal"></div>
+          <div class="f"><label class="lab" for="it_buffer">Buffer sobre el stop (ticks)</label><input type="number" id="it_buffer" step="1" min="0" inputmode="numeric"></div>
+        </div>
+        <div id="itOut" style="margin-top:16px"></div>
+        <details class="ui-disclosure" style="margin-top:14px"><summary>Fórmulas e insumos utilizados</summary><div id="itTrace"></div></details>
+      </div>
+    </section>
   </div>
 
   <!-- ---------- riesgo y drawdown ---------- -->
@@ -9050,6 +9093,7 @@ html[data-cabina-view="redesign"] textarea:disabled{
 <script src="./semana-export.js"></script>
 <script src="./mes-export.js"></script>
 <script src="./trazabilidad.js"></script>
+<script src="./inside-tools.js"></script>
 <script src="./experience.js"></script>
 <script src="./labs.js"></script>
 <script src="./coach.js"></script>
