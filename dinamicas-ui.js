@@ -1,0 +1,505 @@
+/* CabinaDinamicasUI · «¿Puedo operar?» + tarjeta Dinámicas.
+ *
+ * Capa de interfaz SOLO: no calcula dinero, no escribe datos, no sincroniza.
+ * Si window.CabinaDinamicas (el motor, otro módulo) no existe, esta capa no
+ * inyecta nada: sin motor no hay veredicto que mostrar y un botón huérfano
+ * sería un Frankenstein. Si el motor existe pero no devuelve un veredicto
+ * reconocible, se muestra una estimación local transparente, etiquetada
+ * como tal, derivada de las reglas que el propio usuario guardó.
+ *
+ * Datos, en este orden, siempre de solo lectura:
+ *   1. Lo que la app exponga en window (CabinaData / CABINA_STATE), si existe.
+ *   2. La copia local `cabina-mnq:v1` ({ settings, days, trades, playbooks }).
+ * Con cuenta en la nube esa copia puede estar vacía o atrasada respecto a
+ * Supabase: la tarjeta lo dice y degrada a «sin datos», nunca inventa.
+ *
+ * Enganche (lo hace la integración, no este archivo): dos <script> antes de
+ * app.js, motor primero:
+ *   <script src="./dinamicas.js"></script>
+ *   <script src="./dinamicas-ui.js"></script>
+ * La inyección espera al DOM y reintenta unos segundos por si el motor
+ * cargara después; montar dos veces es no-op. API: CabinaDinamicasUI
+ * { VERSION, mount, unmount, refresh, open, close }.
+ *
+ * Estilo: tokens de la app (--surface/--line/--text/--accent…), sobrio en
+ * Clásica; en Redesign (html[data-cabina-view="redesign"]) la misma tarjeta
+ * pasa a glass translúcido. Sin colores propios salvo fallbacks de token.
+ */
+(function (root) {
+  'use strict';
+  const VERSION = '1.0.0';
+  const LS_KEY = 'cabina-mnq:v1';
+  const IDS = { style: 'cdinStyle', fab: 'cdinFab', panel: 'cdinPanel',
+    card: 'cdinCard', more: 'cdinMoreBtn' };
+  const FRANJAS = [
+    ['ahora', 'Ahora mismo'],
+    ['pre', 'Pre-apertura (antes de 9:30 ET)'],
+    ['apertura', 'Apertura (9:30–11:00 ET)'],
+    ['media-manana', 'Media mañana (11:00–12:00 ET)'],
+    ['mediodia', 'Mediodía (12:00–14:00 ET)'],
+    ['tarde', 'Tarde (14:00–16:00 ET)'],
+    ['cierre', 'Cierre / fuera de sesión'],
+  ];
+  // Métodos del motor que esta capa sabe llamar, en orden de preferencia.
+  const METODOS = ['puedeOperar', 'puedoOperar', 'veredicto', 'evaluar', 'evaluate',
+    'assess', 'decidir', 'check'];
+  const finite = x => typeof x === 'number' && Number.isFinite(x);
+  const obj = x => x && typeof x === 'object' && !Array.isArray(x) ? x : null;
+
+  /* ── Hora ET ──────────────────────────────────────────────────────────
+   * La ventana operativa y las fechas de operaciones viven en ET; el reloj
+   * del navegador puede estar en otra zona y no debe rejuzgar el día. */
+  function ahoraET(now) {
+    try {
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/New_York', year: 'numeric', month: '2-digit',
+        day: '2-digit', hour: '2-digit', minute: '2-digit',
+        hourCycle: 'h23', weekday: 'short',
+      }).formatToParts(now || new Date());
+      const p = {};
+      for (const part of parts) p[part.type] = part.value;
+      const dow = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 }[p.weekday];
+      return { fecha: p.year + '-' + p.month + '-' + p.day,
+        minutos: Number(p.hour) * 60 + Number(p.minute), dow };
+    } catch (e) { return null; }
+  }
+  function franjaDe(minutos) {
+    if (minutos < 570) return 'pre';
+    if (minutos < 660) return 'apertura';
+    if (minutos < 720) return 'media-manana';
+    if (minutos < 840) return 'mediodia';
+    if (minutos < 960) return 'tarde';
+    return 'cierre';
+  }
+
+  /* ── Lectura de datos (nunca escritura) ─────────────────────────────── */
+  let cacheRaw = null, cacheData = null;
+  function leerLocal() {
+    let raw = null;
+    try { raw = root.localStorage && root.localStorage.getItem(LS_KEY); }
+    catch (e) { return null; }
+    if (!raw) return null;
+    if (raw === cacheRaw) return cacheData;
+    try {
+      const parsed = obj(JSON.parse(raw));
+      cacheRaw = raw; cacheData = parsed;
+      return parsed;
+    } catch (e) { return null; }
+  }
+  function leerDatos() {
+    const expuesto = obj(root.CabinaData) || obj(root.CABINA_STATE);
+    if (expuesto && (expuesto.settings || expuesto.trades || expuesto.days))
+      return { datos: expuesto, fuente: 'window' };
+    const local = leerLocal();
+    if (local) return { datos: local, fuente: 'local' };
+    return { datos: null, fuente: 'ninguna' };
+  }
+  const lista = x => Array.isArray(x) ? x : obj(x) ? Object.values(x) : [];
+  function regla(settings, role) {
+    const rules = settings && Array.isArray(settings.rules) ? settings.rules : [];
+    const r = rules.find(x => x && x.role === role);
+    return r && finite(Number(r.value)) && Number(r.value) > 0 ? Number(r.value) : null;
+  }
+  /* Signo de una operación cerrada sin tocar el cálculo de dinero de la app:
+   * solo dirección × (salida − entrada). Sin salida no hay signo. */
+  function signo(t) {
+    if (!t || !finite(Number(t.entry)) || t.exit == null || !finite(Number(t.exit)))
+      return 0;
+    const d = Number(t.exit) - Number(t.entry);
+    if (d === 0) return 0;
+    return (t.direction === 'short' ? -d : d) > 0 ? 1 : -1;
+  }
+  function resumenHoy(datos, fecha) {
+    const trades = lista(datos && datos.trades)
+      .filter(t => t && t.date === fecha)
+      .sort((a, b) => String(a.time || '').localeCompare(String(b.time || '')));
+    let rachaPerdidas = 0;
+    for (let i = trades.length - 1; i >= 0; i--) {
+      const s = signo(trades[i]);
+      if (s < 0) rachaPerdidas++;
+      else if (s > 0) break;
+    }
+    return { operaciones: trades.length, rachaPerdidas,
+      cerradas: trades.filter(t => signo(t) !== 0).length };
+  }
+
+  /* ── Veredicto ────────────────────────────────────────────────────────
+   * Normaliza lo que devuelva el motor a { nivel, titulo, motivos, origen }
+   * con nivel ∈ si | precaucion | no | sindatos. Formas aceptadas: string,
+   * { ok|puede|permitido|allowed: bool } o { nivel|verdict|estado|decision }
+   * con sinónimos es/en; motivos en motivos|reasons|razones|detalle. */
+  function nivelDe(v) {
+    if (typeof v === 'boolean') return v ? 'si' : 'no';
+    const s = String(v == null ? '' : v).toLowerCase().trim();
+    if (['si', 'sí', 'ok', 'verde', 'permitido', 'allowed', 'go', 'operar'].includes(s)) return 'si';
+    if (['no', 'rojo', 'bloqueado', 'blocked', 'stop', 'no-operar', 'no operar'].includes(s)) return 'no';
+    if (['precaucion', 'precaución', 'warn', 'warning', 'amarillo', 'caution', 'cuidado'].includes(s)) return 'precaucion';
+    if (['sindatos', 'sin-datos', 'insufficient', 'unknown'].includes(s)) return 'sindatos';
+    return null;
+  }
+  const TITULOS = { si: 'Puedes operar', precaucion: 'Opera con precaución',
+    no: 'No operes', sindatos: 'Sin datos suficientes' };
+  function normaliza(raw) {
+    if (typeof raw === 'string' || typeof raw === 'boolean') {
+      const nivel = nivelDe(raw);
+      return nivel ? { nivel, titulo: TITULOS[nivel], motivos: [] } : null;
+    }
+    const r = obj(raw);
+    if (!r) return null;
+    let nivel = nivelDe(r.nivel != null ? r.nivel
+      : r.verdict != null ? r.verdict
+      : r.estado != null ? r.estado : r.decision);
+    if (!nivel) {
+      const bool = [r.ok, r.puede, r.permitido, r.allowed].find(x => typeof x === 'boolean');
+      nivel = nivelDe(bool);
+    }
+    if (!nivel) return null;
+    const motivosRaw = r.mensajes || r.motivos || r.reasons || r.razones || r.detalle || r.detail;
+    const motivos = (Array.isArray(motivosRaw) ? motivosRaw : motivosRaw ? [motivosRaw] : [])
+      .map(m => typeof m === 'string' ? m
+        : obj(m) ? String(m.texto || m.text || m.motivo || m.reason || '') : '')
+      .filter(Boolean).slice(0, 6);
+    return { nivel,
+      titulo: String(r.titulo || r.title || r.mensaje || TITULOS[nivel]).slice(0, 120),
+      motivos };
+  }
+  function veredictoMotor(ctx) {
+    const motor = obj(root.CabinaDinamicas);
+    if (!motor) return null;
+    for (const nombre of METODOS) {
+      if (typeof motor[nombre] !== 'function') continue;
+      try {
+        const v = normaliza(motor[nombre](ctx));
+        if (v) return Object.assign(v, { origen: 'motor' });
+      } catch (e) { /* un motor que lanza no debe romper la cabina */ }
+      return null; // método presente pero sin veredicto útil: no probar otros
+    }
+    return null;
+  }
+  /* Estimación local de reserva: solo reglas que el usuario ya guardó
+   * (pérdida máxima, pérdidas seguidas, ventana) y conteos de hoy. No
+   * estima PnL ni sustituye al motor; se etiqueta como estimación. */
+  function veredictoLocal(ctx) {
+    const { datos, riesgo, setupId, franja, et } = ctx;
+    if (!datos || (!datos.settings && !datos.trades))
+      return { nivel: 'sindatos', titulo: TITULOS.sindatos, origen: 'local',
+        motivos: ['No hay copia local de tus datos en este navegador. ' +
+          'Con cuenta en la nube, Dinámicas necesita que la app exponga los datos.'] };
+    const motivos = [];
+    let nivel = 'si';
+    const sube = n => { if (n === 'no' || nivel !== 'no') nivel = n; };
+    const maxLoss = regla(datos.settings, 'maxLoss');
+    const maxLosses = regla(datos.settings, 'maxLosses');
+    const hoy = resumenHoy(datos, et ? et.fecha : '');
+    if (maxLosses && hoy.rachaPerdidas >= maxLosses) {
+      sube('no');
+      motivos.push('Llevas ' + hoy.rachaPerdidas + ' pérdidas seguidas hoy; ' +
+        'tu regla cierra el día en ' + maxLosses + '.');
+    }
+    if (riesgo != null && maxLoss) {
+      if (riesgo > maxLoss) {
+        sube('no');
+        motivos.push('El riesgo ($' + riesgo + ') supera tu pérdida máxima ' +
+          'del día ($' + maxLoss + ').');
+      } else if (riesgo > maxLoss / 2) {
+        sube('precaucion');
+        motivos.push('El riesgo es más de la mitad de tu pérdida máxima ' +
+          'del día ($' + maxLoss + '): una pérdida deja poco margen.');
+      }
+    } else if (riesgo == null) {
+      sube('precaucion');
+      motivos.push('Escribe el riesgo en dólares para juzgar el tamaño.');
+    }
+    const win = datos.settings && obj(datos.settings.window);
+    if (win && finite(Number(win.start)) && finite(Number(win.end)) && et) {
+      const franjaReal = franja === 'ahora' ? franjaDe(et.minutos) : franja;
+      const dentro = Array.isArray(win.days) && win.days.includes(et.dow) &&
+        et.minutos >= Number(win.start) && et.minutos < Number(win.end);
+      if (franja === 'ahora' && !dentro) {
+        sube('precaucion');
+        motivos.push('Ahora estás fuera de tu ventana operativa guardada.');
+      } else if (franjaReal === 'cierre' || franjaReal === 'pre') {
+        sube('precaucion');
+        motivos.push('Esa franja está fuera de la sesión principal.');
+      }
+    }
+    if (!setupId) {
+      sube('precaucion');
+      motivos.push('Sin setup elegido: si no sabes qué buscas, no hay operación.');
+    }
+    if (hoy.operaciones > 0)
+      motivos.push('Hoy llevas ' + hoy.operaciones + ' operación(es) registrada(s)' +
+        (hoy.rachaPerdidas ? ', racha de ' + hoy.rachaPerdidas + ' pérdida(s).' : '.'));
+    if (!motivos.length)
+      motivos.push('Nada en tus reglas guardadas bloquea esta operación.');
+    return { nivel, titulo: TITULOS[nivel], motivos, origen: 'local' };
+  }
+  function evaluar(entrada) {
+    const { datos, fuente } = leerDatos();
+    const et = ahoraET();
+    const ctx = {
+      riesgo: entrada.riesgo, risk: entrada.riesgo,
+      setupId: entrada.setupId || null, setup: entrada.setupId || null,
+      franja: entrada.franja, band: entrada.franja,
+      fechaET: et ? et.fecha : null, minutosET: et ? et.minutos : null,
+      ahora: new Date().toISOString(),
+      settings: datos ? datos.settings || null : null,
+      days: datos ? datos.days || null : null,
+      trades: datos ? datos.trades || null : null,
+      playbooks: datos ? datos.playbooks || null : null,
+      fuente, datos, et,
+      franjaHora: et ? Math.floor(et.minutos / 60) : null,
+      snapshot: (root.CabinaDinamicas && typeof root.CabinaDinamicas.snapshot === 'function' && datos) ? root.CabinaDinamicas.snapshot({ settings: datos.settings, days: datos.days, trades: datos.trades }) : null,
+    };
+    return { veredicto: veredictoMotor(ctx) || veredictoLocal(ctx), fuente, et };
+  }
+
+  /* ── Estilos: tokens de la app; glass solo en Redesign ──────────────── */
+  const CSS = `
+.cdin-fab{position:fixed;right:16px;bottom:calc(env(safe-area-inset-bottom,0px) + 88px);
+  z-index:var(--rd-z-dock,80);min-height:48px;min-width:44px;padding:0 18px;
+  border-radius:999px;border:1px solid var(--line-strong,var(--line,#2c3442));
+  background:var(--surface,#12161d);color:var(--text,#e8ecf2);
+  font:600 14px/1 var(--font-ui,system-ui,sans-serif);cursor:pointer;
+  box-shadow:0 8px 24px rgba(0,0,0,.28)}
+.cdin-fab:hover{border-color:var(--accent,#4fb3a0)}
+.cdin-panel{position:fixed;right:16px;bottom:calc(env(safe-area-inset-bottom,0px) + 148px);
+  z-index:var(--rd-z-sheet,120);width:min(360px,calc(100vw - 32px));
+  max-height:min(72vh,640px);overflow:auto;padding:16px;border-radius:14px;
+  border:1px solid var(--line,#1e2531);background:var(--surface,#12161d);
+  color:var(--text,#e8ecf2);font:400 14px/1.45 var(--font-ui,system-ui,sans-serif);
+  box-shadow:0 16px 40px rgba(0,0,0,.32)}
+.cdin-panel[hidden]{display:none}
+.cdin-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.cdin-head h2{margin:0;font-size:16px}
+.cdin-close{min-width:44px;min-height:44px;border:0;border-radius:10px;
+  background:transparent;color:var(--muted,#a2aab9);font-size:20px;cursor:pointer}
+.cdin-field{display:grid;gap:6px;margin-top:12px}
+.cdin-field label{font-size:12px;font-weight:600;color:var(--muted,#a2aab9)}
+.cdin-field input,.cdin-field select{min-height:44px;width:100%;box-sizing:border-box;
+  padding:0 12px;border-radius:var(--control-radius,8px);
+  border:1px solid var(--control-border,var(--line-strong,#2c3442));
+  background:var(--control-bg,var(--surface-2,#181d26));
+  color:var(--control-text,var(--text,#e8ecf2));font:inherit}
+.cdin-verdict{margin-top:16px;padding:12px;border-radius:12px;
+  border:1px solid var(--line,#1e2531);background:var(--surface-2,#181d26)}
+.cdin-verdict[data-nivel="si"]{border-color:var(--positive,#5bc489);
+  background:var(--good-soft,rgba(91,196,137,.13))}
+.cdin-verdict[data-nivel="precaucion"]{border-color:var(--warning,#e0a458);
+  background:var(--warn-soft,rgba(224,164,88,.15))}
+.cdin-verdict[data-nivel="no"]{border-color:var(--negative,#e26959);
+  background:var(--bad-soft,rgba(224,96,79,.13))}
+.cdin-verdict h3{margin:0 0 6px;font-size:15px}
+.cdin-verdict ul{margin:0;padding-left:18px;color:var(--muted,#a2aab9);font-size:13px}
+.cdin-origen{margin:10px 0 0;font-size:11px;color:var(--dim,var(--muted,#848ea1))}
+.cdin-card{margin-top:16px;padding:16px;border-radius:14px;
+  border:1px solid var(--line,#1e2531);background:var(--surface,#12161d);
+  color:var(--text,#e8ecf2);font:400 14px/1.45 var(--font-ui,system-ui,sans-serif)}
+.cdin-card h2{margin:0 0 6px;font-size:16px}
+.cdin-card p{margin:0 0 12px;color:var(--muted,#a2aab9)}
+.cdin-open{min-height:44px;padding:0 16px;border-radius:10px;cursor:pointer;
+  border:1px solid var(--accent,#4fb3a0);background:var(--accent-soft,rgba(79,179,160,.13));
+  color:var(--text,#e8ecf2);font:600 14px/1 var(--font-ui,system-ui,sans-serif)}
+.cdin-fab:focus-visible,.cdin-close:focus-visible,.cdin-open:focus-visible,
+.cdin-field input:focus-visible,.cdin-field select:focus-visible{
+  outline:2px solid var(--accent,#4fb3a0);outline-offset:2px}
+html[data-cabina-view="redesign"] .cdin-fab,
+html[data-cabina-view="redesign"] .cdin-panel,
+html[data-cabina-view="redesign"] .cdin-card{
+  background:color-mix(in srgb,var(--surface,#12161d) 72%,transparent);
+  -webkit-backdrop-filter:blur(18px) saturate(160%);
+  backdrop-filter:blur(18px) saturate(160%);border-radius:18px;
+  box-shadow:0 18px 44px rgba(0,0,0,.30)}
+html[data-cabina-view="redesign"] .cdin-verdict{border-radius:16px}
+@media (min-width:900px){.cdin-fab{bottom:24px}.cdin-panel{bottom:84px}}
+@media (prefers-reduced-motion:reduce){
+  .cdin-fab,.cdin-panel,.cdin-card{transition:none!important;animation:none!important}}`;
+
+  /* ── DOM ────────────────────────────────────────────────────────────── */
+  let els = null, ultimoFoco = null, temporizador = null;
+  const doc = () => root.document;
+  function el(tag, cls, texto) {
+    const n = doc().createElement(tag);
+    if (cls) n.className = cls;
+    if (texto != null) n.textContent = texto;
+    return n;
+  }
+  function campo(id, etiqueta, control) {
+    const wrap = el('div', 'cdin-field');
+    const label = el('label', null, etiqueta);
+    label.htmlFor = id;
+    control.id = id;
+    wrap.append(label, control);
+    return wrap;
+  }
+  function construir() {
+    const d = doc();
+    const style = el('style'); style.id = IDS.style; style.textContent = CSS;
+
+    const fab = el('button', 'cdin-fab', '¿Puedo operar?');
+    fab.id = IDS.fab; fab.type = 'button';
+    fab.setAttribute('aria-haspopup', 'dialog');
+    fab.setAttribute('aria-expanded', 'false');
+    fab.setAttribute('aria-controls', IDS.panel);
+
+    const panel = el('section', 'cdin-panel');
+    panel.id = IDS.panel; panel.hidden = true;
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-labelledby', 'cdinTitle');
+    const head = el('div', 'cdin-head');
+    const title = el('h2', null, '¿Puedo operar?'); title.id = 'cdinTitle';
+    const close = el('button', 'cdin-close', '×');
+    close.type = 'button'; close.setAttribute('aria-label', 'Cerrar Dinámicas');
+    head.append(title, close);
+
+    const riesgo = el('input');
+    riesgo.type = 'number'; riesgo.min = '0'; riesgo.step = 'any';
+    riesgo.inputMode = 'decimal'; riesgo.placeholder = 'Ej. 50';
+    const setup = el('select');
+    const franja = el('select');
+    for (const [valor, texto] of FRANJAS) {
+      const o = el('option', null, texto); o.value = valor; franja.append(o);
+    }
+    const verdict = el('div', 'cdin-verdict');
+    verdict.setAttribute('role', 'status');
+    verdict.setAttribute('aria-live', 'polite');
+    const vTitle = el('h3'); const vList = el('ul'); const vOrigen = el('p', 'cdin-origen');
+    verdict.append(vTitle, vList, vOrigen);
+    panel.append(head,
+      campo('cdinRiesgo', 'Riesgo de esta operación (USD)', riesgo),
+      campo('cdinSetup', 'Setup', setup),
+      campo('cdinFranja', 'Franja', franja),
+      verdict);
+
+    fab.addEventListener('click', () => panel.hidden ? open() : closePanel());
+    close.addEventListener('click', closePanel);
+    panel.addEventListener('keydown', e => {
+      if (e.key === 'Escape') { e.stopPropagation(); closePanel(); }
+    });
+    for (const control of [riesgo, setup, franja])
+      control.addEventListener('input', programarRefresh),
+      control.addEventListener('change', programarRefresh);
+
+    d.head.append(style);
+    d.body.append(fab, panel);
+    els = { style, fab, panel, riesgo, setup, franja, verdict, vTitle, vList, vOrigen };
+    inyectarEnAjustesYMas();
+    refresh();
+  }
+  /* Tarjeta en Ajustes y acceso en Más: anclas existentes, sin tocar su
+   * navegación. Si un ancla no está (otra vista/versión), se omite esa
+   * pieza y queda el botón flotante; nunca se fuerza el DOM ajeno. */
+  function inyectarEnAjustesYMas() {
+    const d = doc();
+    const shell = d.querySelector('.tab[data-tab="ajustes"] .settings-shell');
+    if (shell && !d.getElementById(IDS.card)) {
+      const card = el('section', 'cdin-card'); card.id = IDS.card;
+      const h = el('h2', null, 'Dinámicas');
+      const p = el('p', null, 'Antes de entrar: riesgo, setup y franja ' +
+        'contra tus reglas guardadas y lo que llevas hoy.');
+      const btn = el('button', 'cdin-open', '¿Puedo operar?');
+      btn.type = 'button'; btn.addEventListener('click', open);
+      card.append(h, p, btn);
+      shell.append(card);
+    }
+    const grid = d.querySelector('#mobileMoreOv .mobile-more-grid');
+    if (grid && !d.getElementById(IDS.more)) {
+      const btn = el('button', null, 'Dinámicas');
+      btn.id = IDS.more; btn.type = 'button';
+      btn.addEventListener('click', () => {
+        const cerrar = d.querySelector('#mobileMoreOv [data-mobile-more-close]');
+        if (cerrar) cerrar.click();
+        open();
+      });
+      grid.append(btn);
+    }
+  }
+  function poblarSetups(datos) {
+    const actual = els.setup.value;
+    const playbooks = lista(datos && datos.playbooks)
+      .filter(p => p && p.id && (p.name || p.title)).slice(0, 60);
+    els.setup.replaceChildren();
+    const sin = el('option', null, 'Sin setup / otro'); sin.value = '';
+    els.setup.append(sin);
+    for (const p of playbooks) {
+      const o = el('option', null, String(p.name || p.title));
+      o.value = String(p.id);
+      els.setup.append(o);
+    }
+    if ([...els.setup.options].some(o => o.value === actual)) els.setup.value = actual;
+  }
+  function refresh() {
+    if (!els) return null;
+    const { datos } = leerDatos();
+    poblarSetups(datos);
+    const riesgoRaw = els.riesgo.value.trim();
+    const riesgo = riesgoRaw === '' ? null : Number(riesgoRaw);
+    const { veredicto, fuente } = evaluar({
+      riesgo: finite(riesgo) && riesgo >= 0 ? riesgo : null,
+      setupId: els.setup.value || null,
+      franja: els.franja.value || 'ahora',
+    });
+    els.verdict.dataset.nivel = veredicto.nivel;
+    els.vTitle.textContent = veredicto.titulo;
+    els.vList.replaceChildren(...veredicto.motivos.map(m => el('li', null, m)));
+    els.vOrigen.textContent =
+      (veredicto.origen === 'motor' ? 'Veredicto del motor Dinámicas'
+        : 'Estimación local desde tus reglas guardadas (el motor no devolvió veredicto)') +
+      ' · datos: ' + (fuente === 'window' ? 'expuestos por la app'
+        : fuente === 'local' ? 'copia local de este navegador'
+        : 'sin copia local en este navegador') +
+      '. No guarda ni sincroniza nada.';
+    return veredicto;
+  }
+  function programarRefresh() {
+    clearTimeout(temporizador);
+    temporizador = setTimeout(refresh, 120);
+  }
+  function open() {
+    if (!els) return;
+    ultimoFoco = doc().activeElement;
+    els.panel.hidden = false;
+    els.fab.setAttribute('aria-expanded', 'true');
+    refresh();
+    els.riesgo.focus();
+  }
+  function closePanel() {
+    if (!els) return;
+    els.panel.hidden = true;
+    els.fab.setAttribute('aria-expanded', 'false');
+    if (ultimoFoco && ultimoFoco.focus) ultimoFoco.focus();
+    else els.fab.focus();
+  }
+  function mount() {
+    if (els || !doc() || !doc().body) return !!els;
+    if (!obj(root.CabinaDinamicas)) return false;
+    construir();
+    return true;
+  }
+  function unmount() {
+    if (!els) return;
+    for (const id of Object.values(IDS)) {
+      const n = doc().getElementById(id);
+      if (n) n.remove();
+    }
+    els = null;
+  }
+  /* Arranque: espera DOM + motor (por si el orden de scripts cambia), con
+   * tope; si el motor nunca llega, no se inyecta nada. */
+  function arranque() {
+    if (mount()) return;
+    let intentos = 0;
+    const reloj = setInterval(() => {
+      if (mount() || ++intentos >= 20) clearInterval(reloj);
+    }, 250);
+  }
+  if (typeof root.document !== 'undefined') {
+    if (root.document.readyState === 'loading')
+      root.document.addEventListener('DOMContentLoaded', arranque);
+    else arranque();
+  }
+  root.CabinaDinamicasUI = Object.freeze({
+    VERSION, mount, unmount, refresh, open, close: closePanel,
+    _evaluar: evaluar, _normaliza: normaliza,
+  });
+})(typeof globalThis !== 'undefined' ? globalThis : window);
