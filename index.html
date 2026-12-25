@@ -7253,6 +7253,260 @@ html[data-cabina-view="redesign"][data-rd-motion="reducido"] .seg button:active{
   html[data-cabina-view="redesign"] .chip,
   html[data-cabina-view="redesign"] .editbtn,
   html[data-cabina-view="redesign"] .tabbtn{transition:none !important}}
+/* ══ PULIDO · cierre del sistema y fluidez uniforme ═════════════════
+   Lo que quedaba con estilo propio entra al mismo sistema: el deck de
+   Inicio, los campos y piezas internas de Estudio, las filas jr-cards
+   del journal móvil y el marco de las previews de temas. Fluidez con
+   un solo easing/duración (--rd-motion/--rd-ease) en entradas de
+   pestaña y hojas, y estados focus/hover/pressed/disabled uniformes.
+   El arte de cada preview de tema NO se unifica: su paleta propia es
+   su función; se unifica el marco. Gráficos SVG/canvas quedan fuera.
+   Cero hex nuevo; Clásica no se toca. */
+/* Deck: el diseño vivo es la tira de navegación unificada (fondo
+   transparente y radio 0 con !important en la capa de navegación; la
+   hero oscura antigua es CSS muerto bajo ella). No se pelea con esa
+   decisión: la tira hereda divisor, acento y textos del sistema.
+   En claro manda además la capa correctiva @scope de Bitácora (con
+   !important: deck sin borde, chips de Estudio en --surface-2): estas
+   reglas gobiernan en oscuro y donde aquella no llega. */
+html[data-cabina-view="redesign"] .tab[data-tab] .deck{
+  border-bottom:1px solid var(--rd-border)}
+html[data-cabina-view="redesign"] .tab[data-tab] .deck-n{
+  color:var(--rd-accent);font-size:max(var(--rd-t-xs),11px)}
+html[data-cabina-view="redesign"] .tab[data-tab] .deck-t{color:var(--rd-text)}
+html[data-cabina-view="redesign"] .tab[data-tab] .deck-stage{
+  background:var(--rd-solid-bg);border:1px solid var(--rd-solid-border);
+  color:var(--rd-text-2);font-size:max(var(--rd-t-xs),11px)}
+html[data-cabina-view="redesign"] .tab[data-tab] .deck-parts{color:var(--rd-text-2)}
+html[data-cabina-view="redesign"] .deck-bar{background:var(--rd-border)}
+html[data-cabina-view="redesign"] .deck-bar>span{
+  background:var(--rd-accent);
+  transition:width var(--rd-motion) var(--rd-ease)}
+/* Estudio: piezas internas al sistema (buscador, filtros, etiquetas,
+   estados, stat, flash, campos y bordes del diálogo). */
+html[data-cabina-view="redesign"] .study-stat,
+html[data-cabina-view="redesign"] .study-flash{
+  background:var(--rd-glass-bg-soft);
+  border:1px solid var(--rd-glass-border);
+  border-radius:var(--rd-radius-card);box-shadow:var(--rd-glass-shadow);
+  color:var(--rd-text)}
+html[data-cabina-view="redesign"] .study-searchrow{
+  background:var(--rd-solid-bg);border:1px solid var(--rd-solid-border);
+  border-radius:var(--rd-radius-control);
+  transition:border-color var(--rd-motion-fast) var(--rd-ease),
+    box-shadow var(--rd-motion-fast) var(--rd-ease)}
+html[data-cabina-view="redesign"] .study-searchrow:focus-within{
+  border-color:var(--rd-accent);box-shadow:var(--rd-focus)}
+html[data-cabina-view="redesign"] .study-searchrow input{color:var(--rd-text)}
+html[data-cabina-view="redesign"] .study-shortcut{
+  background:var(--rd-solid-bg);border:1px solid var(--rd-solid-border);
+  border-radius:var(--rd-radius-sm);color:var(--rd-text-2);
+  font-size:max(var(--rd-t-xs),11px)}
+html[data-cabina-view="redesign"] .study-filter{
+  background:var(--rd-solid-bg);border:1px solid var(--rd-solid-border);
+  border-radius:var(--rd-radius-control);color:var(--rd-text-2);
+  font-size:max(var(--rd-t-xs),11px);min-height:var(--rd-touch);
+  transition:border-color var(--rd-motion-fast) var(--rd-ease),
+    background var(--rd-motion-fast) var(--rd-ease)}
+html[data-cabina-view="redesign"] .study-filter[aria-pressed="true"]{
+  background:var(--rd-pos-soft);border-color:var(--rd-pos);color:var(--rd-pos)}
+html[data-cabina-view="redesign"] .study-tag{
+  background:var(--rd-solid-bg);border:1px solid var(--rd-solid-border);
+  border-radius:var(--rd-radius-pill);color:var(--rd-text-2);
+  font-size:max(var(--rd-t-xs),11px)}
+html[data-cabina-view="redesign"] .study-state{
+  background:var(--rd-pos-soft);border:1px solid var(--rd-pos);
+  border-radius:var(--rd-radius-pill);color:var(--rd-pos);
+  font-size:max(var(--rd-t-xs),11px)}
+html[data-cabina-view="redesign"] .study-state.progressing{
+  background:var(--rd-warn-soft);border-color:var(--rd-warn);color:var(--rd-warn)}
+html[data-cabina-view="redesign"] .study-state.mastered{
+  background:var(--rd-solid-bg);border-color:var(--rd-solid-border);
+  color:var(--rd-text-2)}
+html[data-cabina-view="redesign"] .study-kind{
+  color:var(--rd-info);font-size:max(var(--rd-t-xs),11px)}
+html[data-cabina-view="redesign"] .study-kicker{
+  color:var(--rd-accent);font-size:max(var(--rd-t-xs),11px)}
+html[data-cabina-view="redesign"] .study-step i{
+  background:var(--rd-pos-soft);border:1px solid var(--rd-pos);
+  border-radius:var(--rd-radius-sm);color:var(--rd-pos);
+  font-size:max(var(--rd-t-xs),11px)}
+html[data-cabina-view="redesign"] .study-progress{
+  background:var(--rd-border);border-radius:var(--rd-radius-pill)}
+html[data-cabina-view="redesign"] .study-progress span{
+  background:var(--rd-accent);
+  transition:width var(--rd-motion) var(--rd-ease)}
+html[data-cabina-view="redesign"] .study-card-foot{
+  border-top:1px solid var(--rd-border);color:var(--rd-text-2);
+  font-size:max(var(--rd-t-xs),11px)}
+html[data-cabina-view="redesign"] .study-card-foot a{color:var(--rd-accent)}
+html[data-cabina-view="redesign"] .study-card-foot button{
+  color:var(--rd-text-2);font-size:max(var(--rd-t-xs),11px)}
+html[data-cabina-view="redesign"] .study-field label{
+  color:var(--rd-text-2);font-size:max(var(--rd-t-xs),11px)}
+html[data-cabina-view="redesign"] .study-field input,
+html[data-cabina-view="redesign"] .study-field textarea,
+html[data-cabina-view="redesign"] .study-field select{
+  border:1px solid var(--rd-solid-border);
+  border-radius:var(--rd-radius-control);color:var(--rd-text);
+  font-size:var(--rd-t-sm);min-height:var(--rd-touch)}
+html[data-cabina-view="redesign"] .study-field textarea{min-height:76px}
+html[data-cabina-view="redesign"] .study-field input:focus,
+html[data-cabina-view="redesign"] .study-field textarea:focus,
+html[data-cabina-view="redesign"] .study-field select:focus{
+  border-color:var(--rd-accent);box-shadow:var(--rd-focus);outline:none}
+html[data-cabina-view="redesign"] .study-dialog-head{
+  border-bottom:1px solid var(--rd-glass-border)}
+html[data-cabina-view="redesign"] .study-dialog-foot{
+  border-top:1px solid var(--rd-glass-border)}
+/* Journal móvil: filas jr-cards con superficie y divisor del sistema. */
+@media (max-width:700px){
+  html[data-cabina-view="redesign"] #jrTable table.jr-cards tr[data-id]{
+    background:var(--rd-glass-bg-soft);
+    border-top:1px solid var(--rd-glass-border)}
+  html[data-cabina-view="redesign"] #jrTable .jr-dia{
+    background:var(--rd-solid-bg);
+    border-bottom:1px solid var(--rd-solid-border);color:var(--rd-text-2)}
+  html[data-cabina-view="redesign"] #jrTable .jr-dia>span:first-child>b{
+    color:var(--rd-text)}
+  html[data-cabina-view="redesign"] #jrTable .jr-total{color:var(--rd-text-2)}
+  html[data-cabina-view="redesign"] #jrTable .jr-marcas i{background:var(--rd-accent)}
+  html[data-cabina-view="redesign"] #jrTable .jr-fila:focus-visible{
+    outline:2px solid var(--rd-accent);outline-offset:-2px;
+    box-shadow:var(--rd-focus)}
+  html[data-cabina-view="redesign"] #jrTable table.jr-cards tr.sel[data-id]{
+    background:color-mix(in srgb,var(--rd-accent) 14%,var(--rd-surface))}}
+/* Previews de temas: el marco entra al sistema; el arte conserva la
+   paleta de cada tema porque esa es su función de preview. */
+html[data-cabina-view="redesign"] .cab-theme-art{
+  border-radius:var(--rd-radius-sm)}
+html[data-cabina-view="redesign"] .cab-theme-card:has(input:checked){
+  border-color:var(--rd-accent);
+  box-shadow:0 0 0 1px var(--rd-accent),var(--rd-glass-shadow)}
+html[data-cabina-view="redesign"] .cab-theme-card .atmosphere-name{
+  color:var(--rd-text);font-size:max(var(--rd-t-xs),11px)}
+html[data-cabina-view="redesign"] .cab-theme-card .atmosphere-check{
+  color:var(--rd-accent)}
+/* Fluidez: un solo easing/duración en entradas de pestaña y hojas.
+   La entrada viva de paneles es rd-design-rise (capa de diseño, .45s
+   con su propio easing): se conserva el keyframe y se re-temporiza a
+   los tokens --rd-motion/--rd-ease, igual que la tarjeta de traza y
+   el revelado de Estudio. La animación vive en .tab.active (al
+   cambiar de pestaña), no en el contenido: repintar datos dentro de
+   la pestaña no la reinicia. */
+html[data-cabina-view="redesign"][data-rd-motion="completo"] .tab.active section.panel,
+html[data-cabina-view="redesign"][data-rd-motion="completo"] .tab.active .settings-page,
+html[data-cabina-view="redesign"][data-rd-motion="completo"] .traza-card{
+  animation-duration:var(--rd-motion);
+  animation-timing-function:var(--rd-ease)}
+html[data-cabina-view="redesign"] .study-grid,
+html[data-cabina-view="redesign"] .study-bottom{
+  animation-duration:var(--rd-motion);
+  animation-timing-function:var(--rd-ease)}
+html[data-cabina-view="redesign"] #tabnav .tabbtn::after{
+  transition:transform var(--rd-motion) var(--rd-ease),
+    opacity var(--rd-motion-fast) var(--rd-ease)}
+html[data-cabina-view="redesign"] .modal-card,
+html[data-cabina-view="redesign"] .dialog,
+html[data-cabina-view="redesign"] .mobile-more-sheet,
+html[data-cabina-view="redesign"] .menu,
+html[data-cabina-view="redesign"] .study-dialog{overscroll-behavior:contain}
+@media (prefers-reduced-motion:no-preference){
+  html[data-cabina-view="redesign"][data-rd-motion="completo"]{
+    scroll-behavior:smooth}}
+html[data-cabina-view="redesign"][data-rd-motion="reducido"] .section-tab:active{
+  transform:none}
+/* Estados uniformes: hover, foco, pressed y disabled en todo control. */
+@media (hover:hover){
+  html[data-cabina-view="redesign"] .btn:not(.primary):not(:disabled):hover,
+  html[data-cabina-view="redesign"] .editbtn:not(:disabled):hover,
+  html[data-cabina-view="redesign"] .seg:not(:disabled):hover,
+  html[data-cabina-view="redesign"] .section-tab:hover,
+  html[data-cabina-view="redesign"] .tabbtn:hover,
+  html[data-cabina-view="redesign"] .cab-theme-card:hover,
+  html[data-cabina-view="redesign"] .study-filter:hover{
+    border-color:color-mix(in srgb,var(--rd-accent) 55%,var(--rd-border))}}
+html[data-cabina-view="redesign"] .btn:focus-visible,
+html[data-cabina-view="redesign"] .editbtn:focus-visible,
+html[data-cabina-view="redesign"] .seg:focus-visible,
+html[data-cabina-view="redesign"] .section-tab:focus-visible,
+html[data-cabina-view="redesign"] .study-filter:focus-visible{
+  outline:2px solid var(--rd-accent);outline-offset:2px;
+  box-shadow:var(--rd-focus)}
+html[data-cabina-view="redesign"] .section-tab:active{
+  transform:scale(.98)}
+html[data-cabina-view="redesign"] .btn:disabled,
+html[data-cabina-view="redesign"] .editbtn:disabled,
+html[data-cabina-view="redesign"] .chip:disabled,
+html[data-cabina-view="redesign"] .seg:disabled,
+html[data-cabina-view="redesign"] .section-tab:disabled,
+html[data-cabina-view="redesign"] .study-filter:disabled,
+html[data-cabina-view="redesign"] input:disabled,
+html[data-cabina-view="redesign"] select:disabled,
+html[data-cabina-view="redesign"] textarea:disabled{
+  opacity:.55;cursor:not-allowed}
+@media (prefers-reduced-motion:reduce){
+  html[data-cabina-view="redesign"]{scroll-behavior:auto}
+  html[data-cabina-view="redesign"] .tab.active>.panel,
+  html[data-cabina-view="redesign"] .tab.active>.study-shell,
+  html[data-cabina-view="redesign"] .tab.active>.deck,
+  html[data-cabina-view="redesign"] .study-grid,
+  html[data-cabina-view="redesign"] .study-bottom,
+  html[data-cabina-view="redesign"] .deck-bar>span,
+  html[data-cabina-view="redesign"] .study-progress span,
+  html[data-cabina-view="redesign"] .study-searchrow,
+  html[data-cabina-view="redesign"] .study-filter{
+    animation:none !important;transition:none !important}
+  html[data-cabina-view="redesign"] .section-tab:active{transform:none}}
+
+/* ══ SIDEBAR UI · correcciones medidas (25 dic) ══
+   Evidencia Chromium 390/768/1024/1440, Clásica y Redesign:
+   1) Rail ≥1100px: pestañas 42px y toggle 32px (< suelo 44px).
+   2) Rail Redesign: 16 pestañas + 4 cabeceras = 967px de scroll en
+      900px de alto; «Ajustes» nacía bajo el pliegue (y Calculadora
+      cortada) pese al sticky heredado, porque margin-top:auto en la
+      columna flex lo empujaba fuera del scrollport.
+   3) Franja 701–1099px Clásica: la fila de pestañas desbordaba
+      (scrollWidth 772 > 719 a 768px) y «Ajustes» quedaba escondida
+      tras scroll horizontal sin affordance.
+   4) Rail contraído: contador 9px (< suelo 11px) pegado al borde.
+   Solo presentación, tokens existentes, cero hex nuevo. */
+@media (min-width: 1100px) {
+  nav.tabnav#tabnav > .tabbtn[data-tab] { min-height: 44px; }
+  #sidebarToggle { width: 44px; height: 44px; top: 12px; left: calc(var(--rail) - 56px); }
+  html[data-sidebar-collapsed="true"] #sidebarToggle { left: 14px; }
+  /* Ajustes siempre visible al fondo del rail, en ambas vistas y a
+     cualquier altura: sticky real sin margin-top:auto que lo expulse. */
+  nav.tabnav#tabnav > .tabbtn[data-tab="ajustes"] { flex: none; }
+  @media (max-height: 919px) {
+    nav.tabnav#tabnav > .tabbtn[data-tab="ajustes"] {
+      position: sticky; bottom: 0; z-index: 2;
+      background: var(--surface); border-top: 1px solid var(--line);
+      box-shadow: 0 -10px 14px -10px var(--surface);
+    }
+  }
+  /* Cabeceras de grupo compactas: el rail Redesign respira sin
+     empujar Sistema fuera de pantallas de 800–900px. */
+  html[data-cabina-view="redesign"] #tabnav > .rd-flow-section { margin: 6px 10px 2px; }
+  html[data-cabina-view="redesign"] nav.tabnav#tabnav {
+    padding-top: calc(var(--rail-header-height) + 4px); padding-bottom: 10px; gap: 1px;
+  }
+  html[data-cabina-view="redesign"] nav.tabnav#tabnav > .tabbtn[data-tab="ajustes"] { margin-top: 6px; }
+  html[data-sidebar-collapsed="true"] #tabnav .tabbtn .n {
+    font-size: 11px; top: 2px; right: 2px; min-width: 16px;
+  }
+}
+@media (min-width: 701px) and (max-width: 1099px) {
+  /* Las 8 pestañas clásicas caben sin scroll horizontal: reparten el
+     ancho y el contador no empuja la etiqueta fuera. */
+  nav.tabnav#tabnav > .tabbtn[data-tab] {
+    flex: 1 1 0; min-width: 0; padding-inline: 4px; font-size: 12.5px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  nav.tabnav#tabnav > .tabbtn[data-tab] .n { margin-left: 4px; }
+  nav.tabnav#tabnav > .tabbtn[data-tab="futuros"] { flex-grow: 1.5; }
+  nav.tabnav#tabnav > .tabbtn[data-tab="invest"] { flex-grow: 1.35; }
+}
 </style>
 </head>
 <body>
