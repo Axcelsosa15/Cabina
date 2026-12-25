@@ -6546,6 +6546,121 @@ html[data-cabina-view="redesign"] #tabnav > .tabbtn.flow-on {
   }
   .btn:active, .editbtn:active { transform: none; }
 }
+
+/* ══ REDESIGN PR10 · COSTURAS DE COHERENCIA ═══════════════════════════
+   Las 6 costuras de la auditoría de coherencia (40 combinaciones
+   medidas), cerradas en una capa: navegación duplicada en Redesign,
+   gated rojo sólido, radio/sombra de panel que no mandaban, segunda
+   tipografía fuera de la escala PR2, Ajustes sin patrón panel y rail
+   desktop casi vacío en Redesign. Solo CSS sobre el DOM existente
+   (+ cabeceras de flujo inyectadas por appearance.js): cero hex nuevo,
+   sin tocar cálculos, datos ni sync. */
+
+/* 1 · Redesign: el flujo ya nombra las pestañas; la subnav de sección
+   duplicaba esa navegación (36–78px medidos en Operaciones/Analítica).
+   Clásica la conserva intacta. */
+html[data-cabina-view="redesign"] #sectionNav { display: none !important; }
+
+/* 2 · Fuera de protocolo ≠ peligro: warn-soft con tinta warn (AA sobre
+   el soft en ambos temas) y etiqueta explícita. El ⚠ ya lo pone
+   paintGateButtons(); aquí solo cambia el tono y se nombra la causa. */
+.btn.primary.gated, #ftNew.gated, #qtGo.gated {
+  background: var(--rd-warn-soft) !important;
+  background-image: none !important;
+  color: var(--rd-warn) !important;
+  border-color: var(--rd-warn) !important;
+  box-shadow: inset 0 0 0 1px var(--rd-warn);
+  white-space: normal;
+}
+.btn.primary.gated::after, #ftNew.gated::after, #qtGo.gated::after {
+  content: " · completa la preparación";
+  font-size: var(--rd-t-sm); font-weight: 600;
+}
+
+/* 3 · El token de panel manda de verdad: especificidad por encima de
+   .tab:not([data-tab="estudio"]) .panel (la regla que pisaba a PR1,
+   medida por CDP) y sombra con !important porque el tema claro la
+   fijaba así a --sh-1. Radio y sombra iguales en claro/oscuro; el
+   acento superior de Diario/gráficos se conserva compuesto. */
+.tab:not([data-tab="estudio"]) section.panel,
+.tab[data-tab="estudio"] section.panel {
+  border-radius: var(--rd-radius-card);
+  box-shadow: var(--rd-shadow-card) !important;
+}
+.tab #panelJournal {
+  box-shadow: inset 0 3px 0 var(--rd-accent), var(--rd-shadow-card) !important;
+}
+.tab .cab-futures-charts-primary .panel {
+  box-shadow: inset 0 2px 0 var(--rd-accent), var(--rd-shadow-card) !important;
+}
+
+/* 4 · Tipografía a la escala PR2 (11/12.5/14/16/20/28): cuerpo y
+   summary 15→14, hints 13→12.5, cifras .fig héroe 28, .qv 22→20
+   (el héroe del metric-overview sigue a 28 por PR5), títulos de card
+   15→16 y Ajustes entero a la escala con botones ≥44px. Los inputs
+   conservan 16px en móvil (anti-zoom iOS, deliberado). */
+body { font-size: var(--appearance-body, var(--rd-t-md)); }
+summary { font-size: var(--appearance-body, var(--rd-t-md)); }
+.hint, .help, .edsec-h { font-size: var(--appearance-meta, var(--rd-t-sm)); }
+.tab[data-tab] .acc-figs .v { font-size: var(--rd-t-2xl); }
+.tab[data-tab] .qec .qv { font-size: var(--rd-t-xl); }
+.tab[data-tab] .cards .card .ch h3 { font-size: var(--rd-t-lg); }
+.settings-shell { font-size: var(--appearance-body, var(--rd-t-md)); }
+.settings-shell h2 { font-size: var(--rd-t-lg); }
+.settings-tabs button { font-size: var(--appearance-body, var(--rd-t-md)); min-height: var(--rd-touch); padding-block: 10px; }
+.setting-row { font-size: var(--appearance-body, var(--rd-t-md)); }
+.settings-details summary { font-size: var(--appearance-body, var(--rd-t-md)); min-height: var(--rd-touch); }
+.settings-shell .btn { font-size: var(--appearance-body, var(--rd-t-md)); min-height: var(--rd-touch); padding-block: 10px; }
+/* Filas con botones: la etiqueta ocupa su línea y los botones comparten
+   la siguiente a ancho útil, sin partir el texto en 3 líneas (60–79px
+   medidos) ni bajar del suelo táctil. */
+.setting-row:has(.btn) { flex-wrap: wrap; }
+.setting-row:has(.btn) > :first-child { flex: 1 1 100%; }
+.setting-row > .btn { flex: 1 1 200px; }
+.setting-row > .settings-inline-actions { flex: 1 1 100%; }
+.setting-row > .settings-inline-actions > .btn { flex: 1 1 140px; }
+.atmosphere-name { font-size: var(--appearance-body, var(--rd-t-md)); }
+
+/* 5 · Ajustes con patrón panel: cada página de ajustes y el panel de
+   actualización son la misma tarjeta que el resto de la app. */
+.settings-page, #panelActualizacion {
+  background: var(--rd-surface);
+  border: 1px solid var(--rd-border);
+  border-radius: var(--rd-radius-card);
+  box-shadow: var(--rd-shadow-card);
+  color: var(--rd-text);
+  padding: var(--rd-density-panel);
+  margin-bottom: var(--rd-space-5);
+}
+.settings-page[hidden] { display: none; }
+
+/* 6 · Rail desktop Redesign (≥1100px, donde nace el rail): los 4
+   flujos viven como grupos del rail — cabecera + sus pestañas, las 16
+   visibles y reordenadas por flujo vía --rd-rail-order (appearance.js)
+   — y el flowNav superior se retira. Móvil y franja media sin cambio:
+   ahí el shell de flujo sigue mandando. */
+.rd-flow-section { display: none; }
+@media (min-width: 1100px) {
+  html[data-cabina-view="redesign"] .cab-flow-nav { display: none; }
+  html[data-cabina-view="redesign"] nav.tabnav#tabnav { top: 0; }
+  html[data-cabina-view="redesign"] nav.tabnav#tabnav[data-active-flow] > .tabbtn[data-tab][data-flow-group] {
+    display: flex !important;
+    order: var(--rd-rail-order, 0);
+  }
+  html[data-cabina-view="redesign"] #tabnav > .rd-flow-section {
+    display: block; flex: none; order: var(--rd-rail-order, 0);
+    margin: 18px 10px 6px; padding: 0;
+    color: var(--rd-text-2); font: 600 var(--rd-t-xs)/1.3 var(--rd-font);
+    letter-spacing: .12em; text-transform: uppercase;
+  }
+  html[data-cabina-view="redesign"] #tabnav > .rd-flow-section:first-of-type { margin-top: 0; }
+  /* Rail contraído: la cabecera de flujo se vuelve separador, como las
+     secciones clásicas. */
+  html[data-sidebar-collapsed="true"][data-cabina-view="redesign"] #tabnav > .rd-flow-section {
+    height: 1px; margin: 10px 8px; padding: 0; overflow: hidden;
+    color: transparent; background: var(--rd-border); font-size: 0;
+  }
+}
 </style>
 </head>
 <body>

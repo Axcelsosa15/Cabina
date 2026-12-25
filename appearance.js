@@ -111,7 +111,9 @@
      no aqui, sale en rojo. */
   const SEMANTICOS = Object.freeze({'--dim':'#848EA1','--info':'#6E9BD8','--positive':'#5BC489','--negative':'#E26959','--warning':'#E0A458'});
   const FONTS = { system: 'Geist, "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif', humanist: 'Geist, "IBM Plex Sans", "Avenir Next", "Trebuchet MS", sans-serif', serif: 'Georgia, "Times New Roman", serif' };
-  const TEXT = { small: [14,12,12.5], normal: [15,12.5,13], large: [17,14,14.5] };
+  // PR10: la preferencia de texto vive en la escala PR2 (11/12.5/14/16):
+  // normal ya no es la segunda tipografía de 15px que midió la auditoría.
+  const TEXT = { small: [12.5,11,11], normal: [14,12.5,12.5], large: [16,14,14] };
   const DENSITIES = new Set(['compact','balanced','comfortable']);
   const VIEWS = new Set(['clasica','redesign']);
   const parse = value => {
@@ -269,6 +271,21 @@
     FLOWS.forEach(([flow,,tabs])=>tabs.forEach(tab=>{flowOf[tab]=flow;}));
     nav.querySelectorAll('.tabbtn[data-tab]').forEach(btn=>{
       if(flowOf[btn.dataset.tab])btn.dataset.flowGroup=flowOf[btn.dataset.tab];
+    });
+    // PR10 · rail desktop Redesign: cabecera por flujo dentro del rail y
+    // orden de rail por flujo (la capa CSS solo lo aplica ≥1100px en
+    // Redesign; en Clásica y móvil estas cabeceras no se muestran).
+    let railOrder=0;
+    FLOWS.forEach(([flow,label,tabs])=>{
+      const head=document.createElement('h2');
+      head.className='rd-flow-section';head.dataset.flow=flow;
+      head.textContent=label;
+      head.style.setProperty('--rd-rail-order',String(railOrder++));
+      nav.append(head);
+      tabs.forEach(tab=>{
+        const btn=nav.querySelector(`.tabbtn[data-tab="${tab}"]`);
+        if(btn)btn.style.setProperty('--rd-rail-order',String(railOrder++));
+      });
     });
     const bar=document.createElement('nav');
     bar.id='flowNav';bar.className='cab-flow-nav';
