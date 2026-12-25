@@ -244,7 +244,20 @@ console.log('\n═══ 8 · VISTAS (Fase 3): security_invoker aisla y la anal�
   }
 }
 
-console.log('\n═══ 9 · LO QUE ESTO NO DEMUESTRA ═══');
+console.log('\n═══ 9 · FASE 4: preferencias, errores append-only y capturas ═══');
+{
+  const b = baseMigrada('cabina_fase4');
+  const got = b.err ? null : corre('fase4-producto.sql', b.db);
+  const esperado = 'A_prefs=1 B_lee_prefs=0 B_modifica_prefs=0 B_escribe_como_A_bloqueado=true B_lee_errores=0 B_lee_captura_de_A=0 B_sube_en_carpeta_de_A_bloqueado=true prefs_idempotente=1 prefs_vista=redesign prefs_invalida_bloqueada=true A_errores=1 A_no_edita_errores=true A_no_borra_errores=true error_largo_bloqueado=true anonimo_bloqueado=true bucket_privado=true A_intacto=2';
+  ok(got === esperado, 'fase4-producto.sql da exactamente lo esperado',
+     got === esperado ? 'las diecisiete cifras' : (got || b.err || 'sin RESULTADO'));
+  if (got && got !== esperado) {
+    const e = esperado.split(' '), g = got.split(' ');
+    e.forEach((x, i) => { if (g[i] !== x) console.log(`       esperado ${x}  obtenido ${g[i]}`); });
+  }
+}
+
+console.log('\n═══ 10 · LO QUE ESTO NO DEMUESTRA ═══');
 console.log('  — UNKNOWN  que el proyecto Supabase real tenga estas migraciones aplicadas');
 console.log('  — UNKNOWN  que el auth.uid() de GoTrue se comporte como el sustituto del arnés');
 console.log('  — UNKNOWN  que PostgREST devuelva [] en un PATCH condicional con 0 filas');
