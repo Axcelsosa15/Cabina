@@ -27,10 +27,22 @@ try {
     const p = await ctx.newPage();
     await p.goto(base);
     await arrancada(p, null);
+    /* Navegación móvil real (Clásica): dock con cabina/futuros/edge/
+       calendario + «Más» (cuentas/invest/estudio/ajustes); el resto vive
+       en #sectionNav dentro de su sección padre (SECCIONES en app.js).
+       La versión anterior buscaba todo en «Más» y se colgaba en diario. */
+    const PADRE = { historial: 'futuros', diario: 'futuros', estadisticas: 'edge',
+      correlaciones: 'edge', insights: 'edge', playbook: 'estudio', ideas: 'estudio', calc: 'estudio' };
     async function ir(tab) {
-      if (await p.locator(`#tabnav [data-tab="${tab}"]`).isVisible().catch(() => false)) await p.locator(`#tabnav [data-tab="${tab}"]`).click();
-      else { await p.locator('#mobileMoreBtn').click(); await p.locator(`#mobileMoreOv [data-mobile-more-tab="${tab}"]`).click(); }
+      const destino = PADRE[tab] || tab;
+      if (await p.locator(`#tabnav [data-tab="${destino}"]`).isVisible().catch(() => false))
+        await p.locator(`#tabnav [data-tab="${destino}"]`).click();
+      else { await p.locator('#mobileMoreBtn').click(); await p.locator(`#mobileMoreOv [data-mobile-more-tab="${destino}"]`).click(); }
       await quieto(p);
+      if (PADRE[tab]) {
+        await p.locator(`#sectionNav [data-section-tab="${tab}"]`).click();
+        await quieto(p);
+      }
       await p.waitForTimeout(650); // la animación de entrada escala la pestaña
     }
     await ir('ajustes');

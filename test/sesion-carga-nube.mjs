@@ -9,16 +9,22 @@ const origin = 'http://127.0.0.1:' + server.address().port;
 const browser = await chromium.launch();
 
 try {
-  for (const [delay, timesOut, hasSettings] of [[700, false, false], [700, false, true], [2000, true, true]]) {
+  /* Retraso 4000 con vencimiento simulado 8000, y no 700/1200: con 700 la
+     lectura lenta terminaba ANTES del clic en Reintentar (las aserciones
+     previas tardan más que eso en máquina cargada) y el reintento lanzaba
+     una segunda lectura legítima; la aserción «una sola lectura» medía
+     entonces una carrera, no el comportamiento. La lectura tiene que
+     seguir en curso al hacer clic y vencer después de responder. */
+  for (const [delay, vence, timesOut, hasSettings] of [[4000, 8000, false, false], [4000, 8000, false, true], [2000, 1200, true, true]]) {
     const context = await browser.newContext();
     const cloud = nubeDoble();
     const uid = await cloud.conSesion(context, 'sesion@ejemplo.com');
     if (hasSettings) cloud.siembra(uid, 'settings/main', { accounts: [{ id: 'a1', name: 'Cuenta de prueba' }] });
     cloud.e.retraso['settings/main'] = delay;
-    await context.addInitScript(() => {
+    await context.addInitScript(vence => {
       const set = window.setTimeout.bind(window);
-      window.setTimeout = (fn, ms, ...args) => set(fn, ms === 30000 ? 1200 : ms, ...args);
-    });
+      window.setTimeout = (fn, ms, ...args) => set(fn, ms === 30000 ? vence : ms, ...args);
+    }, vence);
     const page = await context.newPage();
     await page.goto(origin + '/#cabina');
     const settingsReads = () => cloud.e.pedidas.filter(r => r.m === 'GET' && r.ruta.includes('path=eq.settings%2Fmain')).length;
