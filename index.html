@@ -5924,6 +5924,130 @@ nav.tabnav#tabnav > .tabbtn.tabbtn-child[data-tab],
 }
 .settings-shell .settings-heading h1 { font: 700 clamp(22px, 2.25vw, 28px)/1.17 var(--font-ui); letter-spacing: -.035em; }
 
+/* ══ REDESIGN PR1 · TOKENS SEMÁNTICOS ÚNICOS ══════════════════════════════
+   Capa de tokens del redesign: un solo vocabulario (--rd-*) para superficie,
+   borde, texto, estado, radio, sombra, espaciado y tipografía. Cada token
+   es ALIAS del sistema vigente (claro Bitácora / oscuro), así el aspecto no
+   cambia de golpe y el tema oscuro entra solo por los alias. Regla de la
+   capa: prohibido hex nuevo; todo color nace de un token existente.
+   Las superficies principales de abajo ya consumen --rd-*; el resto migra
+   pantalla por pantalla en los PR siguientes. */
+:root {
+  --rd-bg: var(--bg);
+  --rd-surface: var(--surface);
+  --rd-surface-2: var(--surface-2);
+  --rd-surface-3: var(--surface-3);
+  --rd-border: var(--line);
+  --rd-border-strong: var(--line-strong);
+  --rd-text: var(--text);
+  --rd-text-2: var(--muted);
+  --rd-text-3: var(--dim);
+  --rd-accent: var(--accent);
+  --rd-accent-ink: var(--accent-ink);
+  --rd-accent-soft: var(--accent-soft);
+  --rd-pos: var(--positive);
+  --rd-neg: var(--negative);
+  --rd-warn: var(--warning);
+  --rd-info: var(--info);
+  --rd-pos-soft: var(--good-soft);
+  --rd-neg-soft: var(--bad-soft);
+  --rd-warn-soft: var(--warn-soft);
+  --rd-control-bg: var(--control-bg);
+  --rd-control-border: var(--control-border);
+  --rd-control-text: var(--control-text);
+  --rd-radius-sm: var(--r-sm);
+  --rd-radius-md: var(--r-md);
+  --rd-radius-lg: var(--r-lg);
+  --rd-radius-pill: var(--r-pill);
+  --rd-radius-card: var(--cab-card-radius);
+  --rd-radius-control: var(--cab-control-radius);
+  --rd-shadow-1: var(--sh-1);
+  --rd-shadow-2: var(--sh-2);
+  --rd-shadow-card: var(--cab-shadow-card);
+  --rd-focus: var(--cab-focus);
+  --rd-space-1: var(--s1);
+  --rd-space-2: var(--s2);
+  --rd-space-3: var(--s3);
+  --rd-space-4: var(--s4);
+  --rd-space-5: var(--s5);
+  --rd-space-6: var(--s6);
+  --rd-font: var(--font-ui);
+  --rd-font-mono: var(--font-mono);
+  --rd-t-display: var(--t-display);
+  --rd-t-primary: var(--t-primary);
+  --rd-t-body: var(--t-body);
+  --rd-t-section: var(--t-section);
+  --rd-t-meta: max(var(--t-meta), 11px);
+  --rd-motion-fast: var(--mo-fast);
+  --rd-motion: var(--mo);
+  --rd-ease: var(--ease);
+  --rd-touch: 44px;
+}
+/* Superficies principales migradas a --rd-* (mismo aspecto, un vocabulario). */
+section.panel {
+  background: var(--rd-surface);
+  border: 1px solid var(--rd-border);
+  border-radius: var(--rd-radius-card);
+  box-shadow: var(--rd-shadow-card);
+  color: var(--rd-text);
+}
+.panel > header { border-bottom: 1px solid var(--rd-border); }
+.panel > header .meta { color: var(--rd-text-2); font-size: var(--rd-t-meta); }
+.card {
+  background: var(--rd-surface-2);
+  border: 1px solid var(--rd-border);
+  border-radius: var(--rd-radius-md);
+  box-shadow: var(--rd-shadow-1);
+  color: var(--rd-text);
+}
+.btn, .editbtn {
+  background: var(--rd-surface-2);
+  border: 1px solid var(--rd-border-strong);
+  border-radius: var(--rd-radius-control);
+  color: var(--rd-text);
+  transition: background var(--rd-motion-fast) var(--rd-ease),
+    border-color var(--rd-motion-fast) var(--rd-ease),
+    transform var(--rd-motion-fast) var(--rd-ease);
+}
+.btn.primary {
+  background: var(--rd-accent);
+  border-color: var(--rd-accent);
+  color: var(--rd-accent-ink);
+}
+.btn.danger { color: var(--rd-neg); border-color: var(--rd-neg); background: var(--rd-neg-soft); }
+.chip, .pill, .seschip {
+  background: var(--rd-surface-2);
+  border: 1px solid var(--rd-border-strong);
+  border-radius: var(--rd-radius-pill);
+  color: var(--rd-text-2);
+  font-size: var(--rd-t-meta);
+}
+.chip.active, .pill.live { background: var(--rd-pos-soft); border-color: var(--rd-pos); color: var(--rd-pos); }
+.tabnav, .cab-nav-groups {
+  background: var(--rd-surface);
+  border-bottom: 1px solid var(--rd-border);
+}
+.tabbtn, .cab-nav-group { color: var(--rd-text-2); border-radius: var(--rd-radius-sm); }
+.tabbtn:hover, .cab-nav-group:hover { color: var(--rd-text); background: var(--rd-surface-2); }
+.tabbtn.active, .cab-nav-group[aria-pressed="true"] {
+  color: var(--rd-accent);
+  background: var(--rd-accent-soft);
+}
+.mobile-more-sheet, .modal-card, .dialog, [role="dialog"] {
+  background: var(--rd-surface);
+  border: 1px solid var(--rd-border-strong);
+  border-radius: var(--rd-radius-lg);
+  box-shadow: var(--rd-shadow-2);
+  color: var(--rd-text);
+}
+:focus-visible { outline: 2px solid var(--rd-accent); outline-offset: 2px; box-shadow: var(--rd-focus); }
+@media (max-width: 760px), (pointer: coarse) {
+  .btn, .editbtn, .chip, .pill, .seschip, .tabbtn, .cab-nav-group { min-height: var(--rd-touch); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn, .editbtn { transition: none; }
+}
+
 </style>
 </head>
 <body>
