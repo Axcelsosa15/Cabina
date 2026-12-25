@@ -22,7 +22,10 @@ async function recorre(nombre, init) {
   const errores = [];
   const peticiones = [];
   page.on('pageerror', e => errores.push(e.message));
-  page.on('console', msg => { if (msg.type() === 'error') errores.push(msg.text()); });
+  /* El texto del error de recurso no trae la URL; la trae location(). Sin
+     esto, el fallo de la fuente de Google (ruido declarado arriba) contaba
+     como error de consola en entornos con proxy. */
+  page.on('console', msg => { if (msg.type() === 'error' && !ruido(msg.location()?.url)) errores.push(msg.text()); });
   page.on('requestfailed', req => { if (!ruido(req.url())) peticiones.push(req.url() + ' ' + (req.failure()?.errorText || '')); });
   page.on('response', res => {
     const u = res.url();
@@ -45,7 +48,7 @@ try {
   const page = await ctx.newPage();
   const errores = [];
   page.on('pageerror', e => errores.push(e.message));
-  page.on('console', msg => { if (msg.type() === 'error' && !/fonts\.googleapis|fonts\.gstatic/i.test(msg.text())) errores.push(msg.text()); });
+  page.on('console', msg => { if (msg.type() === 'error' && !ruido(msg.location()?.url)) errores.push(msg.text()); });
   await page.goto(base, { waitUntil: 'load' });
   await page.waitForFunction(() => typeof window.FUT !== 'undefined');
   await page.locator('#tabnav .tabbtn[data-tab="futuros"]').click();
@@ -72,7 +75,7 @@ try {
   const mp = await movil.newPage();
   const mErr = [];
   mp.on('pageerror', e => mErr.push(e.message));
-  mp.on('console', msg => { if (msg.type() === 'error' && !/fonts\.googleapis|fonts\.gstatic/i.test(msg.text())) mErr.push(msg.text()); });
+  mp.on('console', msg => { if (msg.type() === 'error' && !ruido(msg.location()?.url)) mErr.push(msg.text()); });
   await mp.goto(base + '#cuentas', { waitUntil: 'load' });
   await mp.waitForFunction(() => document.querySelector('.tab.active')?.dataset.tab === 'cuentas');
   await mp.locator('[data-open-account]').click();

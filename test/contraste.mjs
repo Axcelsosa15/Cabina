@@ -102,7 +102,16 @@ for (const tema of ['light', 'dark', 'midnight', 'navy', 'forest']) {
        un punto intermedio que no está en ninguna hoja. Ya pasó en sistema.mjs. */
     await pag.waitForTimeout(350);
     const r = await pag.evaluate(() => {
-      const P = c => { const m = String(c).match(/[\d.]+/g); return m ? { r: +m[0], g: +m[1], b: +m[2], a: m.length > 3 ? +m[3] : 1 } : null; };
+      /* color-mix computa como `color(srgb 0.92 0.78 0.59)`: canales 0–1,
+         no 0–255. Sin esto el parser leía rgb(1,1,1) y condenaba texto
+         perfectamente legible. */
+      const P = c => {
+        const s = String(c);
+        const m = s.match(/[\d.]+/g);
+        if (!m) return null;
+        if (s.startsWith('color(')) return { r: +m[0] * 255, g: +m[1] * 255, b: +m[2] * 255, a: m.length > 3 ? +m[3] : 1 };
+        return { r: +m[0], g: +m[1], b: +m[2], a: m.length > 3 ? +m[3] : 1 };
+      };
       const L = ch => ch.map(v => v / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)
         .reduce((a, v, i) => a + [.2126, .7152, .0722][i] * v, 0);
       /* ¿hay un degradado entre este texto y el primer fondo opaco? */
