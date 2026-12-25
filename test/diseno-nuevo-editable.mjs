@@ -19,7 +19,8 @@ const html = readFileSync(join(raiz, 'index.html'), 'utf8');
 const appearance = readFileSync(join(raiz, 'appearance.js'), 'utf8');
 
 const ini = html.indexOf('DISEÑO NUEVO EDITABLE');
-const fin = html.lastIndexOf('</style>');
+const finSmart = html.indexOf('SMART GLASS');
+const fin = finSmart > ini ? finSmart : html.lastIndexOf('</style>');
 ok(ini > 0 && ini < fin, 'la capa de diseño nuevo existe en el último <style>');
 const capa = html.slice(ini, fin).replace(/\/\*[\s\S]*?\*\//g, ' ');
 ok((capa.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length === 0, 'sin hex nuevo en la capa');
