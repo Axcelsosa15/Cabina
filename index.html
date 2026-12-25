@@ -6494,6 +6494,58 @@ html[data-cabina-view="redesign"] #tabnav > .tabbtn.flow-on {
 }
 .ov .ed button, .ov .qk button, #mobileMoreOv button,
 .view-prefs-dialog button, .lightbox-close { min-height: var(--rd-touch); }
+
+/* ══ REDESIGN PR9 · PRESUPUESTO DE RENDIMIENTO Y MOTION ═══════════════
+   Cierre del plan. Inventario previo: 76 declaraciones transition y 8
+   keyframes dispersos, duraciones sueltas (.12s-.45s) junto a la escala
+   --mo-* (120/180/240ms) que PR1 ya aliasó a --rd-motion-*. Presupuesto:
+   toda animación de la capa usa tokens --rd-motion y --rd-ease y solo
+   anima transform/opacity (compositor, sin layout ni paint); el color
+   cambia instantáneo, que en sesión se lee mejor que un fundido.
+   content-visibility se probó en paneles y se retiró: rompía tres
+   suites reales (ver nota junto a contain).
+   prefers-reduced-motion: apagado total y explícito en esta capa,
+   además del global ya existente. Sin hex nuevo; no toca cálculos,
+   datos ni sync. */
+:root {
+  --rd-motion-slow: var(--mo-slow);
+  --rd-ease-out: cubic-bezier(.22, .61, .36, 1);
+}
+/* Entradas de pantalla y vista: una sola duración/easing del sistema.
+   Los keyframes existentes (rise/cabina-tab-in) ya solo animan
+   transform/opacity; aquí solo se unifica su reloj. */
+@media (prefers-reduced-motion: no-preference) {
+  .tab.active { animation-duration: var(--rd-motion-slow); animation-timing-function: var(--rd-ease-out); }
+  .ftview.active { animation-duration: var(--rd-motion); animation-timing-function: var(--rd-ease-out); }
+  /* Interactivos: solo transform/opacity en la capa redesign. */
+  .btn, .editbtn, .tabbtn, .cab-flow-btn, .chip, .pill {
+    transition: transform var(--rd-motion-fast) var(--rd-ease),
+      opacity var(--rd-motion-fast) var(--rd-ease);
+  }
+  .btn:active, .editbtn:active { transform: scale(.98); }
+  /* Sheets/modales: entrada por transform/opacity con el reloj único. */
+  #mobileMoreOv .mobile-more-sheet, .ov .ed, .ov .qk {
+    transition: transform var(--rd-motion) var(--rd-ease-out),
+      opacity var(--rd-motion) var(--rd-ease-out);
+  }
+}
+/* Contención de estilo en paneles: contadores y citas no se filtran
+   entre paneles. content-visibility:auto se probó aquí y se retiró
+   con evidencia: rompía demo-aislamiento, disciplina-ui y
+   resumen-cuadricula (paneles fuera de pantalla sin renderizar =
+   medidas y textos que la app y las suites necesitan reales). El
+   presupuesto de este PR es motion sin layout, no render diferido. */
+.tab section.panel { contain: style; }
+/* Reduced-motion total en la capa: sin animación ni transición, y el
+   contenido nunca depende de una animación para aparecer. */
+@media (prefers-reduced-motion: reduce) {
+  .tab.active, .ftview.active { animation: none !important; }
+  .btn, .editbtn, .tabbtn, .cab-flow-btn, .chip, .pill,
+  #mobileMoreOv .mobile-more-sheet, .ov .ed, .ov .qk {
+    transition: none !important;
+  }
+  .btn:active, .editbtn:active { transform: none; }
+}
 </style>
 </head>
 <body>
