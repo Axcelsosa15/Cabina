@@ -17,7 +17,8 @@ const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
 const html = readFileSync(join(raiz, 'index.html'), 'utf8');
 
 const ini = html.indexOf('/* ══ SMART GLASS');
-const fin = html.lastIndexOf('</style>');
+const finSidebar = html.indexOf('/* ══ SIDEBAR UI');
+const fin = finSidebar > ini ? finSidebar : html.lastIndexOf('</style>');
 ok(ini > 0 && ini < fin, 'la capa smart glass existe en el último <style>');
 const capa = html.slice(ini, fin).replace(/\/\*[\s\S]*?\*\//g, ' ');
 ok((capa.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length === 0, 'sin hex nuevo en la capa');
@@ -28,7 +29,10 @@ const fuera = selectores.flatMap(s => s.split(',').map(x => x.trim()))
 ok(fuera.length === 0, 'smart glass solo bajo vista Redesign', fuera.join(' · ') || `${selectores.length} reglas`);
 const superficies = ['section.panel', '.acct', '.cu-card', '.errcat', '.coach-card',
   '.insight-card', '.study-card', '.journal-entry', '.kpis>div', '.metric',
-  '.chip', '.btn', '.sesbar', '.menu', '.cmd', 'table.t th'];
+  '.chip', '.btn', '.sesbar', '.menu', '.cmd', 'table.t th',
+  '.deck', '.study-stat', '.study-flash', '.study-searchrow', '.study-filter',
+  '.study-tag', '.study-state', '.study-field input', '.jr-dia',
+  '.cab-theme-art', '.section-tab:active', '.btn:disabled'];
 const unificadas = superficies.filter(sel => capa.includes(sel));
 ok(unificadas.length === superficies.length,
   `superficies unificadas en la capa (${unificadas.length}/${superficies.length})`,
@@ -140,6 +144,138 @@ for (const [nombre, prefs] of [
   const c = await mide('.cu-card');
   ok(c && c.contraste >= 4.5, `tema ${nombre}: tarjeta de cuenta contraste AA`, c && c.contraste.toFixed(2));
 }
+
+/* Pulido: deck = tira de navegación unificada; en Redesign su divisor
+   y su título heredan los tokens del sistema (la hero oscura antigua
+   es CSS muerto bajo la capa de navegación, no se resucita). */
+await ir('cabina');
+const deck = await pag.evaluate(() => {
+  const d = document.querySelector('.tab[data-tab="cabina"] .deck');
+  if (!d) return null;
+  const tmp = document.createElement('div');
+  tmp.style.color = 'var(--rd-text)';
+  document.body.appendChild(tmp);
+  const esperado = getComputedStyle(tmp).color;
+  tmp.remove();
+  const cs = getComputedStyle(d);
+  const t = d.querySelector('.deck-t');
+  return { fondo: cs.backgroundColor, radio: cs.borderTopLeftRadius,
+    titulo: t ? parseFloat(getComputedStyle(t).fontSize) : 0,
+    colorT: t ? getComputedStyle(t).color : '', esperado };
+});
+ok(deck && deck.fondo === 'rgba(0, 0, 0, 0)' && deck.radio === '0px',
+  'deck: tira de navegación intacta (sin caja de cristal encima)',
+  deck && `${deck.fondo} · r=${deck.radio}`);
+ok(deck && deck.colorT === deck.esperado && deck.titulo >= 11,
+  'deck: título con el token --rd-text y ≥11px',
+  deck && `${deck.colorT} · ${deck.titulo}px`);
+
+/* Pulido: Estudio — buscador sólido, filtros ≥44px/≥11px, stat cristal. */
+await ir('estudio');
+const busca = await mide('.study-searchrow');
+ok(busca && !busca.blur.includes('blur') && parseFloat(busca.radio) > 0,
+  'estudio: buscador sólido del sistema', busca && (busca.blur || 'sin blur'));
+const filtro = await mide('.study-filter');
+ok(filtro && filtro.alto >= 43.99, 'estudio: filtro ≥44px', filtro && `${filtro.alto.toFixed(2)}px`);
+ok(filtro && filtro.fuente >= 11, 'estudio: filtro texto ≥11px', filtro && `${filtro.fuente}px`);
+const tarjeta = await mide('.study-card');
+ok(tarjeta && parseFloat(tarjeta.radio) > 0 && tarjeta.contraste >= 4.5,
+  'estudio: tarjeta con radio del sistema y contraste AA',
+  tarjeta && `r=${tarjeta.radio} · ${tarjeta.contraste.toFixed(2)}`);
+const tag = await mide('.study-tag');
+if (tag) ok(tag.fuente >= 11, 'estudio: etiqueta ≥11px', `${tag.fuente}px`);
+
+/* Pulido: journal móvil — fila jr-cards con superficie del sistema. */
+await ir('futuros');
+const jr = await pag.evaluate(() => {
+  const tr = [...document.querySelectorAll('#jrTable table.jr-cards tr[data-id]')]
+    .find(e => e.getBoundingClientRect().height > 0);
+  if (!tr) return null;
+  const cs = getComputedStyle(tr);
+  const dia = document.querySelector('#jrTable .jr-dia');
+  return { bg: cs.backgroundColor, borde: cs.borderTopWidth,
+    diaBg: dia ? getComputedStyle(dia).backgroundColor : '' };
+});
+ok(jr && jr.bg !== 'rgba(0, 0, 0, 0)' && jr.bg !== 'transparent',
+  'journal móvil: fila jr-card con superficie del sistema', jr && jr.bg);
+ok(jr && jr.diaBg !== 'rgba(0, 0, 0, 0)' && jr.diaBg !== 'transparent',
+  'journal móvil: cabecera de día sólida', jr && jr.diaBg);
+
+/* Pulido: preview de tema — marco del sistema, arte con su paleta. */
+await ir('ajustes');
+const prev = await pag.evaluate(() => {
+  const art = document.querySelector('.cab-theme-card .cab-theme-art');
+  if (!art) return null;
+  return { arte: getComputedStyle(art).backgroundColor,
+    radio: getComputedStyle(art).borderTopLeftRadius };
+});
+ok(prev && prev.arte === 'rgb(11, 11, 12)',
+  'preview de tema: el arte conserva su paleta propia', prev && prev.arte);
+ok(prev && parseFloat(prev.radio) > 0,
+  'preview de tema: arte con radio del sistema', prev && `r=${prev.radio}`);
+/* Al elegir una tarjeta, el anillo de selección es el del sistema. */
+await pag.locator('.cab-theme-card').first().click();
+await pag.waitForTimeout(250);
+const anillo = await pag.evaluate(() => {
+  const c = document.querySelector('.cab-theme-card:has(input:checked)');
+  if (!c) return null;
+  const tmp = document.createElement('div');
+  tmp.style.border = '1px solid var(--rd-accent)';
+  document.body.appendChild(tmp);
+  const acento = getComputedStyle(tmp).borderTopColor;
+  tmp.remove();
+  const cs = getComputedStyle(c);
+  return { borde: cs.borderTopColor, acento, sombra: cs.boxShadow };
+});
+ok(anillo && anillo.borde === anillo.acento && anillo.sombra !== 'none',
+  'preview de tema: selección con acento y anillo del sistema',
+  anillo && `${anillo.borde} · ${anillo.sombra.slice(0, 40)}`);
+await pag.reload();
+await pag.waitForFunction(() => typeof window.FUT !== 'undefined', null, { timeout: 20000 });
+
+/* Pulido: fluidez — la entrada de pestaña usa el token único de motion
+   y el estado disabled es uniforme. */
+await ir('cuentas');
+const motion = await pag.evaluate(() => {
+  const p = document.querySelector('.tab.active section.panel');
+  if (!p) return null;
+  const cs = getComputedStyle(p);
+  const btn = document.querySelector('.tab.active .btn:not(:disabled)');
+  let dis = null;
+  if (btn) { btn.disabled = true; const b = getComputedStyle(btn);
+    dis = { op: b.opacity, cur: b.cursor }; btn.disabled = false; }
+  return { nombre: cs.animationName, dur: cs.animationDuration,
+    ease: cs.animationTimingFunction, dis };
+});
+ok(motion && motion.nombre === 'rd-design-rise' && motion.dur === '0.18s',
+  'fluidez: entrada de pestaña re-temporizada al token --rd-motion',
+  motion && `${motion.nombre} · ${motion.dur}`);
+ok(motion && motion.ease.includes('cubic-bezier(0.2, 0.8, 0.2, 1)'),
+  'fluidez: easing único --rd-ease', motion && motion.ease);
+ok(motion && motion.dis && motion.dis.op === '0.55' && motion.dis.cur === 'not-allowed',
+  'estados: disabled uniforme (opacidad y cursor)',
+  motion && motion.dis && `${motion.dis.op} · ${motion.dis.cur}`);
+
+/* Pulido: prefers-reduced-motion apaga la entrada y el scroll suave. */
+const ctxRM = await b.newContext({ viewport: { width: 390, height: 844 },
+  hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+const pagRM = await ctxRM.newPage();
+await pagRM.goto(BASE);
+await pagRM.evaluate(t => {
+  localStorage.setItem('cabina-mnq:v1', t);
+  localStorage.setItem('cabina-appearance:v1', JSON.stringify(
+    { mode: 'light', view: 'redesign', rdBackground: 'aurora' }));
+}, SEMILLA);
+await pagRM.reload();
+await pagRM.waitForFunction(() => typeof window.FUT !== 'undefined', null, { timeout: 20000 });
+const rm = await pagRM.evaluate(() => {
+  const p = document.querySelector('.tab.active section.panel');
+  return { anim: p ? getComputedStyle(p).animationName : 'sin panel',
+    scroll: getComputedStyle(document.documentElement).scrollBehavior };
+});
+ok(rm.anim === 'none' && rm.scroll === 'auto',
+  'fluidez: reduced-motion sin entrada ni scroll suave', `${rm.anim} · ${rm.scroll}`);
+await ctxRM.close();
 
 /* Clásica intacta: sin cristal en la tarjeta de cuenta. */
 await pag.evaluate(() => localStorage.setItem('cabina-appearance:v1',
