@@ -1,0 +1,10 @@
+node_modules/
+package-lock.json
+engine/QuantEngine.bundle.js
+*.png
+*.jpg
+*.jpeg
+*.webp
+og.png
+cabina-semana-*.md
+cabina-copia-*.json
