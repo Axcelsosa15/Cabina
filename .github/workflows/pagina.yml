@@ -83,6 +83,7 @@ jobs:
           cp semana-export.js sitio/semana-export.js
           cp mes-export.js sitio/mes-export.js
           cp trazabilidad.js sitio/trazabilidad.js
+          cp inside-tools.js sitio/inside-tools.js
           cp experience.js sitio/experience.js
           cp labs.js sitio/labs.js
           cp coach.js sitio/coach.js
