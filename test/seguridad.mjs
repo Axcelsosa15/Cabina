@@ -144,7 +144,7 @@ ok(hosts.every(h => /(^|\.)fonts\.googleapis\.com$|(^|\.)fonts\.gstatic\.com$/.t
   const ajenos = srcs.filter(u => /^(https?:)?\/\//i.test(u));
   ok(ajenos.length === 0, 'ningún <script src> de otro origen: no se carga codigo de terceros',
      ajenos.length ? ajenos.join(' | ') : `${srcs.length} script(s), todos del propio sitio: ${srcs.join(' ') || 'ninguno'}`);
-  ok(JSON.stringify(srcs) === JSON.stringify(['./appearance.js', './discipline.js', './session-break.js', './backup-reminder.js', './session-state.js', './trade-date.js', './semana-export.js', './mes-export.js', './trazabilidad.js', './inside-tools.js', './experience.js', './labs.js', './coach.js', './inteligencia.js', './playbook-ema.js', './app.js']),
+  ok(JSON.stringify(srcs) === JSON.stringify(['./appearance.js', './discipline.js', './session-break.js', './backup-reminder.js', './session-state.js', './trade-date.js', './semana-export.js', './mes-export.js', './trazabilidad.js', './inside-tools.js', './experience.js', './labs.js', './coach.js', './inteligencia.js', './playbook-ema.js', './dinamicas.js', './dinamicas-ui.js', './app.js']),
      'sólo módulos locales: apariencia, disciplina, pausas, copia, sesión, trade date, semana, guía, coach y aplicación', srcs.join(' · '));
   ok(documento.indexOf('<script src="./appearance.js">') < documento.indexOf('<style>'),
      'el bootstrap del tema está antes de la primera hoja CSS');
