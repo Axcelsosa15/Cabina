@@ -6661,6 +6661,51 @@ summary { font-size: var(--appearance-body, var(--rd-t-md)); }
     color: transparent; background: var(--rd-border); font-size: 0;
   }
 }
+
+/* ══ COMPUERTA EN VERDE · costuras medidas por las suites (25 dic) ═══
+   sistema: los paneles de gráficos de Futuros conservaban --r-md (10px)
+   contra --rd-radius-card (14px) del resto, y «Cuentas prop» vive fuera
+   de .tab, así que el título PR5 no lo alcanzaba (15px contra 16px).
+   vacios: el héroe PR5 (primer tile) pisaba el guión sin-dato con peso
+   800 y etiqueta en acento; un vacío no es una cifra héroe.
+   lectura-visual: PR6 puso flex-wrap en la demobar móvil y el aviso
+   pasó a tres filas (122px); vuelve a una fila con ellipsis.
+   contraste: en temas visuales (midnight/navy/forest) la tinta warn
+   del gated, la subpestaña activa del playbook y su contador caían
+   bajo AA sobre su fondo suave; se aclaran hacia blanco solo ahí. */
+.tab[data-tab="futuros"] .cab-futures-charts-primary .panel {
+  border-radius: var(--rd-radius-card);
+}
+#panelAccts > header h2 { font-size: var(--rd-t-lg); }
+.tab[data-tab] .tile.sin-dato .v,
+.tab[data-tab] .tiles > .tile.sin-dato .v,
+.tab[data-tab] .metric-overview > .tile.sin-dato .v,
+.tab[data-tab] .metric-group details .tile.sin-dato .v {
+  font-weight: 400; color: var(--dim); letter-spacing: 0;
+}
+/* La etiqueta héroe en acento rompía «la etiqueta no se tocó»: con dato
+   o sin él, toda etiqueta de tile computa el mismo color. */
+.tab[data-tab] .tiles > .tile:first-child .lab,
+.tab[data-tab] .kpis > div:first-child .k,
+.tab[data-tab] .lab-kpis > .lab-kpi:first-child .k {
+  color: var(--rd-text-2);
+}
+@media (max-width: 700px) {
+  .demobar { flex-wrap: nowrap; padding-block: 6px; }
+  .demobar > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+html[data-cabina-visual-theme] .btn.primary.gated,
+html[data-cabina-visual-theme] #ftNew.gated,
+html[data-cabina-visual-theme] #qtGo.gated {
+  color: color-mix(in srgb, var(--rd-warn) 62%, white) !important;
+}
+html[data-cabina-visual-theme] #pbNav .tabbtn.active {
+  color: color-mix(in srgb, var(--accent) 58%, white);
+}
+#pbNav .tabbtn.active .n { color: var(--muted); }
+html[data-cabina-visual-theme] #pbNav .tabbtn.active .n {
+  color: color-mix(in srgb, var(--muted) 45%, white);
+}
 </style>
 </head>
 <body>
