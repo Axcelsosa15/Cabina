@@ -6425,7 +6425,7 @@ function showTab(name) {
     const margen = !m ? "" : m.ok ? `<div><dt>Margen estimado</dt><dd id="sesMargen">${money(m.restante)} <small>de ${money(m.tope)} · según lo registrado</small></dd></div>`
       : `<div><dt>Margen estimado</dt><dd id="sesMargen" class="dim">no calculable <small>${esc(m.por)}</small></dd></div>`;
     const resumen = `<dl class="sesbar-res" id="sesResumen">
-      <div><dt>P&amp;L neto registrado</dt><dd id="sesPnl">${r.cerradas ? (r.pnl > 0 ? "+" : "") + money(r.pnl) : "—"}${r.sinFee ? ` <small>${plu(r.sinFee, "operación", "operaciones")} sin comisión anotada</small>` : ""}</dd></div>
+      <div><dt>P&amp;L neto registrado</dt><dd id="sesPnl">${r.cerradas ? `<button type="button" class="traza-cifra" data-traza="hoy" title="Ver composición exacta">${(r.pnl > 0 ? "+" : "") + money(r.pnl)}</button>` : "—"}${r.sinFee ? ` <small>${plu(r.sinFee, "operación", "operaciones")} sin comisión anotada</small>` : ""}</dd></div>
       <div><dt>Operaciones</dt><dd id="sesOps">${r.n}${r.abiertas ? ` <small>${plu(r.abiertas, "abierta", "abiertas")}</small>` : ""}</dd></div>${margen}
       <div><dt>Desglose</dt><dd><button type="button" class="btn sm ghost" data-ses-act="desglose">Ver operaciones del día</button></dd></div></dl>`;
 
@@ -12210,7 +12210,7 @@ function showTab(name) {
       b.classList.toggle("active", on); b.setAttribute("aria-pressed", String(on));
     });
     if ($("ftResult") && $("ftResult").value !== (ft.result || "")) $("ftResult").value = ft.result || "";
-    const list = futFiltered(); const s = futStats(list);
+    const list = futFiltered(); const s = futStats(list); trazaUltimaLista = list;
     const pfTxt = s.pf == null ? "—" : s.pf.toFixed(2);
     const wl = s.avgWin != null && s.avgLoss ? (s.avgWin / s.avgLoss).toFixed(2) : "—";
     const tot = s.closed || 1;
@@ -12236,11 +12236,11 @@ function showTab(name) {
        la cuenta prop — ahí el umbral no lo inventó nadie, lo firmó la firma.
        Estar por debajo no es «bueno»: es estar dentro, y eso no se celebra. */
     $("ftTiles").innerHTML = `
-      <div class="tile"><span class="lab">P&amp;L neto</span><div class="v ${s.pnl > 0 ? "good" : s.pnl < 0 ? "bad" : ""}">${s.closed ? money(s.pnl) : "—"}</div><div class="s">${plu(s.n, "operación", "operaciones")} · ${plu(s.closed, "cerrada", "cerradas")}</div></div>
-      <div class="tile"><span class="lab">Profit factor</span><div class="v">${pfTxt}</div><div class="s">${s.pfRazon ? esc(s.pfRazon) : "ganado ÷ perdido"}</div></div>
+      <div class="tile"><span class="lab">P&amp;L neto</span><div class="v ${s.pnl > 0 ? "good" : s.pnl < 0 ? "bad" : ""}">${s.closed ? `<button type="button" class="traza-cifra" data-traza="filtrado" title="Ver composición exacta">${money(s.pnl)}</button>` : "—"}</div><div class="s">${plu(s.n, "operación", "operaciones")} · ${plu(s.closed, "cerrada", "cerradas")}</div></div>
+      <div class="tile"><span class="lab">Profit factor</span><div class="v"><button type="button" class="traza-cifra" data-traza="pf" title="Ver fórmula e insumos">${pfTxt}</button></div><div class="s">${s.pfRazon ? esc(s.pfRazon) : "ganado ÷ perdido"}</div></div>
       <div class="tile"><span class="lab">Win rate</span><div class="v">${s.wr == null ? "—" : pct(s.wr)}</div><div class="bar3"><i style="width:${s.wins / tot * 100}%;background:var(--good)"></i><i style="width:${s.be / tot * 100}%;background:var(--dim)"></i><i style="width:${s.losses / tot * 100}%;background:var(--bad)"></i></div><div class="s">${s.wins} W · ${s.be} BE · ${s.losses} L</div></div>
       <div class="tile"><span class="lab">Ganancia / pérdida media</span><div class="v dual"><span class="pos">${s.avgWin != null ? money(s.avgWin) : "—"}</span> <span style="color:var(--dim)">/</span> <span class="neg">${s.avgLoss != null ? money(-s.avgLoss) : "—"}</span></div><div class="s">ratio ${wl}</div></div>
-      <div class="tile"><span class="lab">Expectativa</span><div class="v ${s.expect == null ? "" : s.expect > 0 ? "good" : "bad"}">${s.expect == null ? "—" : money(s.expect)}</div><div class="s">${s.avgR == null ? "por operación" : (s.avgR >= 0 ? "+" : "") + s.avgR.toFixed(2) + "R por operación"}</div></div>
+      <div class="tile"><span class="lab">Expectativa</span><div class="v ${s.expect == null ? "" : s.expect > 0 ? "good" : "bad"}">${s.expect == null ? "—" : `<button type="button" class="traza-cifra" data-traza="expectancy" title="Ver fórmula e insumos">${money(s.expect)}</button>`}</div><div class="s">${s.avgR == null ? "por operación" : (s.avgR >= 0 ? "+" : "") + s.avgR.toFixed(2) + "R por operación"}</div></div>
 
       
       <div class="tile"><span class="lab">Días verdes</span><div class="v">${s.dayWr == null ? "—" : pct(s.dayWr)}</div><div class="s">${s.greenDays} de ${s.days} · protocolo ${s.proto == null ? "—" : pct(s.proto)}</div></div>
@@ -13183,7 +13183,7 @@ function showTab(name) {
     if (!$("cuTabla")) return;
     renderCuCaja();
     renderCuTabla(todas);
-    renderCuPatron();
+    renderCuPatron(); renderTrazaSimulador();
     renderCuAutopsias();
     $("cuTablePanel").hidden = todas.length === 0;
     $("cuAnalysis").hidden = !todas.some(a => estadoDe(a) === "quemada");
@@ -20238,6 +20238,115 @@ function showTab(name) {
     bkExporting = false; btn.disabled = false; btn.textContent = $("bkRetry").hidden ? "Descargar copia" : "Reintentar";
   });
   $("bkRetry").addEventListener("click", () => { openSettingsDialog("settingsExport"); $("bkExport").click(); });
+  /* TRAZABILIDAD DE CADA CENTAVO + SIMULADOR DE ESCENARIOS.
+     Tocar una cifra clave abre su composición exacta desde los datos
+     reales (tradesOf/tradeCalc, el mismo pnlEff de las pantallas) con
+     suma verificable al centavo y drill-down a la operación. Modelo
+     puro en trazabilidad.js; aquí sólo presentación. Sólo lectura:
+     no muta estado, no escribe localStorage ni toca sync. El simulador
+     reutiliza QE.simularParametrico; no hay un segundo Monte Carlo. */
+  let trazaUltimaLista = [];
+  function trazaTrades() {
+    return tradesOf("futuros").map(t => ({
+      id: t.id, date: t.date, time: t.time, instrument: t.instrument,
+      direction: t.direction, accountId: t.accountId,
+      cuenta: acctLabel(t.accountId) || "", pnlEff: t.pnlEff, rReal: t.rReal,
+      setup: t.setupId && coll("playbooks").get(t.setupId) ? coll("playbooks").get(t.setupId).name : "",
+    }));
+  }
+  function trazaSheet() {
+    let el = $("trazaSheet");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "trazaSheet"; el.className = "traza-sheet"; el.hidden = true;
+      el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true");
+      el.setAttribute("aria-label", "Composición exacta de la cifra");
+      document.body.appendChild(el);
+      el.addEventListener("click", ev => {
+        if (ev.target === el || ev.target.closest("[data-traza-cerrar]")) { el.hidden = true; return; }
+        const ir = ev.target.closest("[data-traza-trade]");
+        if (ir) {
+          const t = coll("trades").get(ir.dataset.trazaTrade);
+          el.hidden = true;
+          if (t) openTrade(Object.assign({}, t));
+        }
+      });
+      document.addEventListener("keydown", ev => { if (ev.key === "Escape" && !el.hidden) el.hidden = true; });
+    }
+    return el;
+  }
+  function trazaAbrir(titulo, comp, derivada) {
+    const el = trazaSheet();
+    const fila = l => `<tr><td>${esc(l.fecha)}${l.hora ? " " + esc(l.hora) : ""}</td>
+      <td>${esc(l.instrumento)} ${esc(l.direccion)}${l.setup ? ` <small>${esc(l.setup)}</small>` : ""}</td>
+      <td>${esc(l.cuenta || "sin cuenta")}</td>
+      <td class="r ${l.monto > 0 ? "pos" : l.monto < 0 ? "neg" : ""}">${money(l.monto, 2)}</td>
+      <td>${l.id ? `<button type="button" class="btn sm ghost traza-ir" data-traza-trade="${esc(l.id)}">Ir</button>` : ""}</td></tr>`;
+    const sub = (arr, k) => arr.map(x => `<li><span>${esc(x[k])} · ${x.n} op.</span><b class="${x.monto > 0 ? "pos" : x.monto < 0 ? "neg" : ""}">${money(x.monto, 2)}</b></li>`).join("");
+    el.innerHTML = `<div class="traza-card">
+      <header><h3>${esc(titulo)}</h3>
+      <button type="button" class="btn sm ghost" data-traza-cerrar aria-label="Cerrar composición">Cerrar</button></header>
+      ${derivada ? `<p class="traza-formula">${esc(derivada.formula)}${derivada.nota ? " · " + esc(derivada.nota) : ""}</p>` : ""}
+      <p class="traza-total">${money(comp.total, 2)} <small>${comp.n} operaciones${comp.sinPnl ? ` · ${comp.sinPnl} sin resultado, no suman` : ""} · suma verificada, diferencia ${money(comp.diferenciaCentavos / 100, 2)}</small></p>
+      <div class="traza-subs"><div><h4>Por cuenta</h4><ul>${sub(comp.porCuenta, "cuenta")}</ul></div>
+      <div><h4>Por fecha</h4><ul>${sub(comp.porFecha, "fecha")}</ul></div></div>
+      <div class="traza-tabla"><table class="t"><thead><tr><th>Fecha</th><th>Operación</th><th>Cuenta</th><th class="r">Monto</th><th></th></tr></thead>
+      <tbody>${comp.lineas.map(fila).join("") || '<tr><td colspan="5">Sin operaciones en esta ventana.</td></tr>'}</tbody></table></div>
+    </div>`;
+    el.hidden = false;
+    const c = el.querySelector("[data-traza-cerrar]"); if (c) c.focus();
+  }
+  document.addEventListener("click", ev => {
+    const b = ev.target.closest && ev.target.closest("[data-traza]");
+    if (!b || typeof CabinaTraza === "undefined") return;
+    const tipo = b.dataset.traza, hoy = etNow().date;
+    if (tipo === "hoy" || tipo === "semana" || tipo === "mes") {
+      const v = CabinaTraza.ventana(tipo, hoy);
+      trazaAbrir("Composición · " + v.etiqueta,
+        CabinaTraza.composicion(trazaTrades(), { desde: v.desde, hasta: v.hasta }));
+    } else if (tipo === "filtrado" || tipo === "pf" || tipo === "expectancy") {
+      const ids = new Set((trazaUltimaLista || []).map(t => t.id));
+      const comp = CabinaTraza.composicion(trazaTrades().filter(t => ids.has(t.id)), {});
+      const d = CabinaTraza.derivadas(comp);
+      if (tipo === "filtrado") trazaAbrir("Composición · P&L neto filtrado", comp);
+      else if (tipo === "pf") trazaAbrir("Profit factor · fórmula e insumos", comp, d.profitFactor);
+      else trazaAbrir("Expectativa · fórmula e insumos", comp, d.expectancy);
+    }
+  });
+  /* Simulador de escenarios en Cuentas: parámetros editables y tres
+     escenarios comparables sobre el Monte Carlo paramétrico del motor. */
+  const trazaSim = { riesgo: 150, acierto: 45, payoffR: 2, operaciones: 100, colchon: 2000, objetivo: 3000 };
+  function renderTrazaSimulador() {
+    const host = $("cuSimulador"); if (!host || typeof CabinaTraza === "undefined") return;
+    const campo = (k, lab, min, max, step) => `<label class="traza-campo"><span>${lab}</span>
+      <input type="number" data-traza-sim="${k}" value="${trazaSim[k]}" min="${min}" max="${max}" step="${step}" inputmode="decimal"></label>`;
+    const res = CabinaTraza.escenarios(
+      (typeof QE !== "undefined" && QE.simularParametrico) || null, trazaSim);
+    const cuerpo = res.error
+      ? `<p class="ui-status warn">${esc(res.error)}</p>`
+      : `<div class="traza-esc">${res.escenarios.map(e => `<article class="traza-esc-card">
+          <h4>${esc(e.nombre)} · riesgo ${money(e.riesgo)}</h4>
+          ${e.error ? `<p class="ui-status warn">${esc(e.error)}</p>` : `<ul>
+            <li><span>P(ruina)</span><b>${pctFine(e.pRuina)}</b></li>
+            <li><span>P(objetivo)</span><b>${e.pObjetivo == null ? "—" : pctFine(e.pObjetivo)}</b></li>
+            <li><span>Mediana</span><b class="${e.mediana > 0 ? "pos" : e.mediana < 0 ? "neg" : ""}">${money(e.mediana)}</b></li>
+            <li><span>p05 – p95</span><b>${money(e.p05)} a ${money(e.p95)}</b></li>
+            <li><span>Esperanza/op.</span><b>${money(e.esperanzaPorOp, 2)}</b></li></ul>`}
+        </article>`).join("")}</div>
+        <p class="hint">Modelo paramétrico del motor (ganancia fija R, pérdida fija 1): una hipótesis con tus parámetros, no una medición de tu distribución real.</p>`;
+    host.innerHTML = `<div class="traza-sim-campos">
+      ${campo("riesgo", "Riesgo por op. $", 1, 10000, 5)}${campo("acierto", "Acierto %", 1, 99, 1)}
+      ${campo("payoffR", "Payoff R", 0.1, 20, 0.1)}${campo("operaciones", "Operaciones", 1, 2000, 10)}
+      ${campo("colchon", "Colchón $", 1, 100000, 100)}${campo("objetivo", "Objetivo $", 0, 100000, 100)}
+      </div>${cuerpo}`;
+    host.querySelectorAll("[data-traza-sim]").forEach(inp => {
+      inp.addEventListener("change", () => {
+        const v = Number(inp.value);
+        if (Number.isFinite(v)) { trazaSim[inp.dataset.trazaSim] = v; renderTrazaSimulador(); }
+      });
+    });
+  }
+
   /* EXPORTAR SEMANA PARA AGENTE. Un Markdown (lunes-domingo civil ET) para
      análisis fuera de Cabina y para la bóveda Obsidian: resumen, tabla,
      días y el crudo de la semana en JSON, sin capturas ni ajustes. Sólo

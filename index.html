@@ -6716,6 +6716,48 @@ html[data-cabina-visual-theme] #pbNav .tabbtn.active .n {
 #panelCoach .coach-ev summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-size:12.5px}
 #panelCoach .coach-ev p{font-size:11.5px}
 #panelCoach .btn{min-height:44px}
+
+/* Trazabilidad de cada centavo + simulador (capa aditiva).
+   Cifras tocables con subrayado sutil, hoja de composición y tarjetas
+   de escenario. Suelos: toques >=44px, texto >=11px, números tabulares. */
+.traza-cifra{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;
+  text-decoration:underline dotted;text-underline-offset:3px;min-height:44px;
+  display:inline-flex;align-items:center;font-variant-numeric:tabular-nums}
+.traza-cifra:focus-visible{outline:3px solid var(--rd-accent,var(--accent,#2e7d4f));outline-offset:2px}
+.traza-sheet{position:fixed;inset:0;z-index:1200;background:rgba(10,14,12,.45);
+  display:flex;align-items:flex-end;justify-content:center}
+.traza-sheet[hidden]{display:none}
+.traza-card{background:var(--rd-surface,var(--card,#fff));color:var(--rd-text,var(--ink,#14201a));
+  width:min(720px,100%);max-height:88dvh;overflow:auto;border-radius:18px 18px 0 0;
+  padding:18px;font-variant-numeric:tabular-nums;
+  transition:transform .28s cubic-bezier(.22,1,.36,1),opacity .28s}
+@media (min-width:760px){.traza-sheet{align-items:center}.traza-card{border-radius:18px}}
+.traza-card header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.traza-card h3{margin:0;font-size:17px}
+.traza-total{font-size:26px;font-weight:700;margin:10px 0}
+.traza-total small{font-size:11.5px;font-weight:400;opacity:.75}
+.traza-formula{font-size:12.5px;opacity:.85}
+.traza-subs{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media (max-width:560px){.traza-subs{grid-template-columns:1fr}}
+.traza-subs h4{margin:8px 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.traza-subs ul{list-style:none;margin:0;padding:0}
+.traza-subs li{display:flex;justify-content:space-between;gap:10px;padding:7px 0;
+  border-bottom:1px solid var(--rd-border,rgba(20,32,26,.12));font-size:13px}
+.traza-tabla{overflow-x:auto;margin-top:12px}
+.traza-tabla td,.traza-tabla th{font-size:12.5px;white-space:nowrap}
+.traza-ir{min-height:44px;min-width:44px}
+.traza-sim-campos{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:14px}
+.traza-campo{display:flex;flex-direction:column;gap:4px;font-size:12px}
+.traza-campo input{min-height:44px;font-size:14px;font-variant-numeric:tabular-nums}
+.traza-esc{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+.traza-esc-card{border:1px solid var(--rd-border,rgba(20,32,26,.14));border-radius:14px;padding:14px;
+  background:var(--rd-surface-2,transparent)}
+.traza-esc-card h4{margin:0 0 8px;font-size:14px}
+.traza-esc-card ul{list-style:none;margin:0;padding:0}
+.traza-esc-card li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;font-size:13px;
+  border-bottom:1px solid var(--rd-border,rgba(20,32,26,.1))}
+.traza-esc-card li:last-child{border-bottom:0}
+@media (prefers-reduced-motion:reduce){.traza-card{transition:none}}
 </style>
 </head>
 <body>
@@ -7609,6 +7651,10 @@ html[data-cabina-visual-theme] #pbNav .tabbtn.active .n {
       <header><h2>Cuentas registradas</h2><span class="meta" id="cuTablaMeta"></span></header>
       <div class="body"><div id="cuTabla" class="cu-list"></div><div id="cuTablaNota"></div></div>
     </section>
+    <section class="panel" id="cuSimPanel">
+      <header><h2>Simulador de escenarios</h2><span class="meta">Monte Carlo paramétrico · 4.000 caminos</span></header>
+      <div class="body" id="cuSimulador"></div>
+    </section>
     <details class="ui-disclosure" id="cuAnalysis"><summary>Revisar cuentas quemadas</summary>
     <section class="panel" data-view-key="cuentas:panel:lo-que-se-repite-entre-tus-quemadas">
       <header><h2>Patrones de pérdidas</h2><span class="meta" id="cuPatronMeta"></span></header>
@@ -8252,6 +8298,7 @@ html[data-cabina-visual-theme] #pbNav .tabbtn.active .n {
 <script src="./trade-date.js"></script>
 <script src="./semana-export.js"></script>
 <script src="./mes-export.js"></script>
+<script src="./trazabilidad.js"></script>
 <script src="./experience.js"></script>
 <script src="./labs.js"></script>
 <script src="./coach.js"></script>
