@@ -1348,6 +1348,7 @@
     "Equilibrada": "Balanced", "Aplicar": "Apply", "Datos y respaldos": "Data and backups",
     "Exportar copia": "Export backup", "Incluir capturas": "Include screenshots",
     "Exportar semana para agente": "Export week for agent",
+    "Exportar recap del mes": "Export monthly recap", "Mes del recap": "Recap month",
     "Restaurar una copia": "Restore backup", "Abrir demo": "Open demo", "Salir de demo": "Exit demo",
     "Explorar la demo": "Explore demo", "Entrar en demo": "Enter demo", "Opciones avanzadas": "Advanced options",
     "Opciones de respaldo": "Backup options", "Qué se traduce": "What gets translated",
@@ -20205,6 +20206,55 @@ function showTab(name) {
       bkSay(err && err.code === "backup_source_unavailable"
         ? "no se pudo preparar la semana: la base no respondió y un recap a medias sería peor que ninguno."
         : "no se pudo exportar la semana.", true);
+    }
+    btn.disabled = false;
+  });
+  /* RECAP MENSUAL (#162). Mismo patrón y misma fuente que la semana: modelo
+     puro en mes-export.js, pnlEff/rReal del motor, señales de senalesDe,
+     sólo lectura y sin contar como respaldo. El mes se elige en el diálogo
+     (por defecto el actual civil ET) para poder cerrar diciembre aunque ya
+     haya empezado enero; un mes futuro no se ofrece (max). */
+  const bkMesInput = $("bkMesInput");
+  if (bkMesInput) { bkMesInput.value = etNow().date.slice(0, 7); bkMesInput.max = bkMesInput.value; }
+  $("bkMes").addEventListener("click", async function () {
+    if (state.demo || typeof CabinaMes === "undefined") return;
+    const btn = this; btn.disabled = true;
+    try {
+      const dias = await allDayDocs();
+      if (state.day && state.day.date) {
+        const i = dias.findIndex(d => d.date === state.day.date);
+        if (i >= 0) dias[i] = clone(state.day); else dias.push(clone(state.day));
+      }
+      const todas = tradesOf("futuros");
+      const prev = previasPorDia(todas);
+      const crudos = new Map(coll("trades").items.map(t => [t.id, t]));
+      const cuentas = state.settings.accounts || [];
+      const nombreCuenta = id => { const a = cuentas.find(x => x.id === id); return a ? (a.name || a.firm || "") : ""; };
+      const salida = CabinaMes.build({
+        mes: (bkMesInput && bkMesInput.value) || etNow().date.slice(0, 7),
+        hoy: etNow().date,
+        generado: new Date().toISOString(),
+        trades: todas.map(t => ({
+          date: t.date, time: t.time, instrument: t.instrument, direction: t.direction,
+          contratos: t.contratos, entry: t.entry, exit: t.exit,
+          pnlEff: t.pnlEff, rReal: t.rReal,
+          setup: t.setupId && coll("playbooks").get(t.setupId) ? coll("playbooks").get(t.setupId).name : "",
+          cuenta: nombreCuenta(t.accountId),
+          senales: senalesDe(t, prev.get(t.id)).map(k => SENAL[k] ? SENAL[k].t : k),
+          tags: t.tags, notes: t.notes,
+          crudo: clone(crudos.get(t.id) || {}),
+        })),
+        days: dias,
+        checksDef: (state.settings.checks || []).map(c => ({ id: c.id, t: c.t })),
+        cuentas: cuentas.map(a => ({ id: a.id, nombre: a.name || a.firm || "", tamano: a.size })),
+      });
+      if (!salida) { bkSay("elige un mes válido para el recap.", true); btn.disabled = false; return; }
+      descarga(salida.filename, salida.markdown, "text/markdown");
+      bkSay(`Recap descargado · ${salida.filename} · ${plu(salida.resumen.trades, "operación", "operaciones")} · ${bkSize(salida.markdown)}.`);
+    } catch (err) {
+      bkSay(err && err.code === "backup_source_unavailable"
+        ? "no se pudo preparar el recap: la base no respondió y un recap a medias sería peor que ninguno."
+        : "no se pudo exportar el recap del mes.", true);
     }
     btn.disabled = false;
   });

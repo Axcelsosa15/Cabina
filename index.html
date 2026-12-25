@@ -7315,6 +7315,9 @@ html[data-cabina-visual-theme] #pbNav .tabbtn.active .n {
     <p class="settings-status" id="bkExportStatus" role="status" aria-live="polite"></p><button type="button" class="btn primary" id="bkExport">Descargar copia</button>
     <p class="settings-meta">Semana para tu agente: un Markdown de esta semana (lunes a domingo) con resumen, operaciones, días y datos crudos en JSON, sin capturas. Listo para tu bóveda de Obsidian o para pegárselo a un agente.</p>
     <button type="button" class="btn" id="bkSemana">Exportar semana para agente</button>
+    <p class="settings-meta">Recap del mes: cierra el mes en un Markdown con PnL/R, expectancy por setup y franja, reglas rotas, checklist contra resultado, comparación con el mes anterior y la fuga principal con evidencia. Elige el mes; por defecto, el actual.</p>
+    <label class="setting-row" for="bkMesInput"><span>Mes del recap</span><input type="month" id="bkMesInput"></label>
+    <button type="button" class="btn" id="bkMes">Exportar recap del mes</button>
   </dialog>
   <dialog class="settings-dialog" id="settingsImport"><div class="dialog-heading"><h2>Restaurar una copia</h2><button type="button" class="btn ghost" data-settings-close>Cancelar</button></div>
     <fieldset id="bkModes"><legend>Cómo importar</legend><label><input type="radio" name="bkmode" value="replace" checked> Reemplazar todos los datos locales</label><label><input type="radio" name="bkmode" value="merge"> Fusionar por identificador</label></fieldset>
@@ -8234,6 +8237,7 @@ html[data-cabina-visual-theme] #pbNav .tabbtn.active .n {
 <script src="./session-state.js"></script>
 <script src="./trade-date.js"></script>
 <script src="./semana-export.js"></script>
+<script src="./mes-export.js"></script>
 <script src="./experience.js"></script>
 <script src="./labs.js"></script>
 <script src="./coach.js"></script>
