@@ -5630,7 +5630,7 @@ function showTab(name) {
     const figs = `<div class="acc-figs">
       <div class="fig">
         <span class="lab">Balance</span>
-        <div class="v">${g.size ? money(g.balance) : "—"}</div>
+        <div class="v">${g.size ? `<button type="button" class="traza-cifra" data-traza="balance" data-traza-cuenta="${esc(a.id)}" title="Ver composición exacta del balance" aria-label="Balance de ${esc(a.name || "la cuenta")}: ver composición exacta">${money(g.balance)}</button>` : "—"}</div>
         <div class="s">${g.size ? `${sig(delta)} sobre ${money(g.size)}${deltaPct == null ? "" : ` · ${(deltaPct >= 0 ? "+" : "") + (deltaPct * 100).toFixed(2)}%`}` : "pon el tamaño en los ajustes"}</div>
       </div>
       <div class="fig">
@@ -12211,6 +12211,17 @@ function showTab(name) {
     });
     if ($("ftResult") && $("ftResult").value !== (ft.result || "")) $("ftResult").value = ft.result || "";
     const list = futFiltered(); const s = futStats(list); trazaUltimaLista = list;
+    /* Semana/mes sobre la MISMA lista filtrada que el P&L neto tocable:
+       la cifra y su composición comparten alcance por construcción. */
+    const trazaVent = tipo => {
+      if (typeof CabinaTraza === "undefined") return null;
+      const v = CabinaTraza.ventana(tipo, etNow().date);
+      return v && CabinaTraza.composicion(
+        list.map(t => ({ id: t.id, date: t.date, accountId: t.accountId, pnlEff: t.pnlEff })),
+        { desde: v.desde, hasta: v.hasta });
+    };
+    const trazaSem = trazaVent("semana"), trazaMes = trazaVent("mes");
+    const trazaTile = (lab, tipo, comp) => comp ? `<div class="tile"><span class="lab">${lab}</span><div class="v ${comp.total > 0 ? "good" : comp.total < 0 ? "bad" : ""}">${comp.n ? `<button type="button" class="traza-cifra" data-traza="${tipo}" data-traza-alcance="filtrado" title="Ver composición exacta">${money(comp.total)}</button>` : "—"}</div><div class="s">${plu(comp.n, "operación cerrada", "operaciones cerradas")} · alcance del filtro</div></div>` : "";
     const pfTxt = s.pf == null ? "—" : s.pf.toFixed(2);
     const wl = s.avgWin != null && s.avgLoss ? (s.avgWin / s.avgLoss).toFixed(2) : "—";
     const tot = s.closed || 1;
@@ -12247,6 +12258,8 @@ function showTab(name) {
       <div class="tile"><span class="lab">Máx. drawdown</span><div class="v ${s.maxDD < 0 ? "bad" : ""}">${s.closed ? money(s.maxDD) : "—"}</div><div class="s">peor caída desde un máximo</div></div>
       <div class="tile"><span class="lab">R acumulada</span><div class="v ${s.totalR > 0 ? "good" : s.totalR < 0 ? "bad" : ""}">${s.closed ? (s.totalR >= 0 ? "+" : "") + s.totalR.toFixed(1) + "R" : "—"}</div><div class="s">${s.avgR == null ? "sin stops registrados" : "media " + (s.avgR >= 0 ? "+" : "") + s.avgR.toFixed(2) + "R"}</div></div>
       <div class="tile"><span class="lab">Mejor / peor día</span><div class="v dual"><span class="pos">${s.bestDay != null ? money(s.bestDay) : "—"}</span> <span style="color:var(--dim)">/</span> <span class="neg">${s.worstDay != null ? money(s.worstDay) : "—"}</span></div><div class="s">${plu(s.days, "día operado", "días operados")}</div></div>
+      ${trazaTile("P&amp;L semana", "semana", trazaSem)}
+      ${trazaTile("P&amp;L mes", "mes", trazaMes)}
       <div class="tile"><span class="lab">Concentración</span><div class="v ${s.bestShare != null && cons && s.bestShare > cons.L ? "bad" : ""}">${s.bestShare == null ? "—" : pct(s.bestShare)}</div><div class="s">${cons ? `mejor día ÷ ganancia · límite ${pct(cons.L)}` : "mejor día ÷ ganancia total"}</div></div>`;
     groupMetrics("ftTiles", [0, 4, 6], ".tile", "Más métricas");
     $("ftSampleNote").textContent = s.closed < 20 ? `Muestra insuficiente: ${plu(s.closed, "operación cerrada", "operaciones cerradas")}. Aún no permite evaluar una ventaja.` : `${plu(s.closed, "operación cerrada", "operaciones cerradas")} · P&L neto`;
@@ -13247,6 +13260,7 @@ function showTab(name) {
       const saludTxt = !h ? "—" : h.score == null ? "sin medir" : h.score + "%";
       const colchon = ev && ev.dd && ev.dd.ok ? money(ev.dd.buffer) : null;
       const cajaCls = c.caja > 0 ? "good" : c.caja < 0 ? "bad" : "dim";
+      const gBal = a ? acctAgg(a) : null;
       /* Fechas reales van en <b>; «sin dato» (CU_SIN) no: `.cu-card-meta b`
          pinta texto primario y taparía el `.dim` del hueco. */
       const metaDato = v => v ? `<b>${esc(v)}</b>` : CU_SIN;
@@ -13267,6 +13281,7 @@ function showTab(name) {
           <span class="mono ${colchon == null ? "dim" : (ev.dd.buffer <= 0 ? "bad" : "")}">colchón ${colchon == null ? "sin dato" : colchon}</span>
         </div>
         <div class="kpis cu-card-kpis">
+          ${kpi("Balance", gBal && gBal.size ? `<button type="button" class="traza-cifra" data-traza="balance" data-traza-cuenta="${esc(c.id)}" title="Ver composición exacta del balance" aria-label="Balance de ${esc(c.nombre)}: ver composición exacta">${money(gBal.balance)}</button>` : "—", gBal && gBal.size ? "" : "dim", gBal && gBal.size ? "toca: composición" : "sin tamaño")}
           ${kpi("Costó", c.fees ? money(c.fees) : "—", c.fees ? "bad" : "dim", c.fees ? "evaluación y resets" : "sin dato")}
           ${kpi("Cobrado", c.payouts ? money(c.payouts) : "—", c.payouts ? "good" : "dim", c.payouts ? "retiros" : "ningún retiro")}
           ${kpi("Neto", c.fees || c.payouts ? money(c.caja) : "—", c.fees || c.payouts ? cajaCls : "dim", c.fees || c.payouts ? "cobrado − pagado" : "sin dato")}
@@ -13360,10 +13375,12 @@ function showTab(name) {
     FUT.setSelectedAccount(id); goTo("futuros", { account: id, view: "diario" });
   }
   $("cuTabla").addEventListener("click", e => {
+    if (e.target.closest("[data-traza]")) return; // la cifra abre su composición, no el journal
     const card = e.target.closest("[data-cu]"); if (!card) return;
     cuAbreOps(card.dataset.cu);
   });
   $("cuTabla").addEventListener("keydown", e => {
+    if (e.target.closest && e.target.closest("[data-traza]")) return;
     if (e.key !== "Enter" && e.key !== " ") return;
     const card = e.target.closest("[data-cu]"); if (!card) return;
     e.preventDefault();
@@ -20310,14 +20327,50 @@ function showTab(name) {
     el.hidden = false;
     const c = el.querySelector("[data-traza-cerrar]"); if (c) c.focus();
   }
+  function trazaAbrirBalance(titulo, bal, comp, mostrado) {
+    const el = trazaSheet();
+    const fila = l => `<tr><td>${esc(l.fecha)}${l.hora ? " " + esc(l.hora) : ""}</td>
+      <td>${esc(l.instrumento)} ${esc(l.direccion)}${l.setup ? ` <small>${esc(l.setup)}</small>` : ""}</td>
+      <td>${esc(l.cuenta || "sin cuenta")}</td>
+      <td class="r ${l.monto > 0 ? "pos" : l.monto < 0 ? "neg" : ""}">${money(l.monto, 2)}</td>
+      <td>${l.id ? `<button type="button" class="btn sm ghost traza-ir" data-traza-trade="${esc(l.id)}">Ir</button>` : ""}</td></tr>`;
+    const term = t => `<li><span>${esc(t.concepto)}</span><b class="${t.monto > 0 ? "pos" : t.monto < 0 ? "neg" : ""}">${money(t.monto, 2)}</b></li>`;
+    const difCent = bal.totalCentavos - (CabinaTraza.aCentavos(mostrado) || 0);
+    el.innerHTML = `<div class="traza-card">
+      <header><h3>${esc(titulo)}</h3>
+      <button type="button" class="btn sm ghost" data-traza-cerrar aria-label="Cerrar composición">Cerrar</button></header>
+      <p class="traza-total">${money(bal.total, 2)} <small>balance en tarjeta ${money(mostrado, 2)} · diferencia ${money(difCent / 100, 2)}${comp.sinPnl ? ` · ${comp.sinPnl} sin resultado, no suman` : ""}</small></p>
+      <div class="traza-subs"><div><h4>Composición del balance</h4><ul>${bal.terminos.map(term).join("")}${bal.informativo.map(term).join("")}</ul></div>
+      <div><h4>Movimientos</h4><ul>${bal.movimientos.map(m => `<li><span>${esc(m.fecha || "sin fecha")} · ${esc(m.concepto)}${m.nota ? ` · ${esc(m.nota)}` : ""}${m.enBalance ? "" : " · fuera del balance"}</span><b class="${m.monto > 0 ? "pos" : m.monto < 0 ? "neg" : ""}">${money(m.monto, 2)}</b></li>`).join("") || "<li><span>Sin movimientos apuntados</span><b>—</b></li>"}</ul></div></div>
+      <div class="traza-tabla"><table class="t"><thead><tr><th>Fecha</th><th>Operación</th><th>Cuenta</th><th class="r">Monto</th><th></th></tr></thead>
+      <tbody>${comp.lineas.map(fila).join("") || '<tr><td colspan="5">Sin operaciones en esta cuenta.</td></tr>'}</tbody></table></div>
+    </div>`;
+    el.hidden = false;
+    const c = el.querySelector("[data-traza-cerrar]"); if (c) c.focus();
+  }
   document.addEventListener("click", ev => {
     const b = ev.target.closest && ev.target.closest("[data-traza]");
     if (!b || typeof CabinaTraza === "undefined") return;
     const tipo = b.dataset.traza, hoy = etNow().date;
-    if (tipo === "hoy" || tipo === "semana" || tipo === "mes") {
+    if (tipo === "balance") {
+      const a = (state.settings.accounts || []).find(x => x.id === b.dataset.trazaCuenta);
+      if (!a) return;
+      const g = acctAgg(a);
+      const comp = CabinaTraza.composicion(trazaTrades(), { cuentaId: a.id });
+      /* Mismos insumos que pinta la tarjeta (acctAgg): tamaño + previa +
+         journal + depósitos − payouts. Las fees no salen del saldo de la
+         firma, así que van como informativo, no restando en silencio. */
+      const bal = CabinaTraza.composicionBalance(
+        { size: g.size, base: g.base, deposits: g.deposits, payouts: g.payouts,
+          fees: g.fees, feesEnBalance: false, movimientos: a.ledger || [] }, comp);
+      trazaAbrirBalance("Balance · " + (a.name || a.firm || "cuenta"), bal, comp, g.balance);
+    } else if (tipo === "hoy" || tipo === "semana" || tipo === "mes") {
       const v = CabinaTraza.ventana(tipo, hoy);
-      trazaAbrir("Composición · " + v.etiqueta,
-        CabinaTraza.composicion(trazaTrades(), { desde: v.desde, hasta: v.hasta }));
+      const alcance = b.dataset.trazaAlcance === "filtrado"
+        ? trazaTrades().filter(t => new Set((trazaUltimaLista || []).map(x => x.id)).has(t.id))
+        : trazaTrades();
+      trazaAbrir("Composición · " + v.etiqueta + (b.dataset.trazaAlcance === "filtrado" ? " · alcance del filtro" : ""),
+        CabinaTraza.composicion(alcance, { desde: v.desde, hasta: v.hasta }));
     } else if (tipo === "filtrado" || tipo === "pf" || tipo === "expectancy") {
       const ids = new Set((trazaUltimaLista || []).map(t => t.id));
       const comp = CabinaTraza.composicion(trazaTrades().filter(t => ids.has(t.id)), {});
