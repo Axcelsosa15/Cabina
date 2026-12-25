@@ -44,6 +44,7 @@ y el repo es exactamente el tipo de sorpresa que rompe un sábado.
 | `20260930120000_capturas_por_usuario` | bucket `capturas` + políticas | sí |
 | `20261007010000_cabina_docs_version_occ` | `version` OCC + trigger sello | sí |
 | `20261225120000_trades_relacionales` | Fase 1: espejo `trades` + RLS + índices | **no — espera el sí del dueño** |
+| `20261225130000_cuentas_dias_disciplina` | Fase 2: espejos `accounts`/`days`/`lessons`/`ideas` + RLS + índices | **no — espera el sí del dueño** |
 
 ## Fase 1: espejo de trades
 
@@ -74,3 +75,33 @@ Diseño para cuando se haga, en su propio PR:
   escritura del documento no espera ni depende del espejo.
 - Antes de encender el flag: migración aplicada, backfill con paridad
   `cuadra=true` en la data real, y una semana de espejo comparado.
+
+## Fase 2: cuentas, días y disciplina
+
+Mapeo real verificado por grep (25 dic 2026), no el supuesto del plan:
+
+| Documento | Tabla | Nota |
+|---|---|---|
+| `settings/main` `.accounts[]` | `public.accounts` | las cuentas prop no son colección; `source_path = settings/main#accounts/<id>` |
+| `days/<fecha>` | `public.days` | checklist/niveles/pre-sesiones viajan en jsonb |
+| `journal/<id>` | `public.lessons` | no existe colección lessons: la lección es el campo `lesson` de la entrada de diario |
+| `ideas/<id>` | `public.ideas` | campos de IDEA_FIELDS tal cual |
+
+`risk/` y `scenarios/` son escenarios guardados de calculadora, no
+cuentas: quedan fuera a propósito.
+
+- Llenado: `node supabase/backfill-fase2.mjs` (dry-run por defecto;
+  `--apply` escribe). Idempotente por `(user_id, source_path)`. Puerta de
+  la fase: paridad de conteo en las 4 tablas y de suma al centavo en
+  `days.resultado` y `accounts.size`, en la data real.
+- Prueba: `supabase/pruebas/cuentas-dias.sql` (aislamiento en las 4
+  tablas, idempotencia, paridad), cableada en `test/db.mjs`.
+- Rollback: `drop table public.accounts, public.days, public.lessons,
+  public.ideas;` + sus funciones sello. No pierde nada: la fuente sigue
+  siendo `cabina_docs`.
+- Doble escritura: mismo diseño que Fase 1, **no cableada**. Flag apagado
+  por defecto, espejo best-effort tras escritura confirmada del documento
+  (`settings/main` re-espeja sus cuentas; `days/`, `journal/`, `ideas/`
+  por ruta), backfill idempotente como red de reparación. Antes de
+  encenderla: migración aplicada, backfill con paridad en la data real y
+  una semana de espejo comparado.
