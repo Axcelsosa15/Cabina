@@ -16066,22 +16066,24 @@ function showTab(name) {
     classic: "Crecimiento de lo que aportas y dejas quieto.",
     trading: "Qué queda si retiras parte de la ganancia cada mes. Un escenario, no un plan.",
     risk: "Cuánto puedes arriesgar hoy sin quemar la cuenta, con tus números reales.",
+    tools: "Kelly, racha, ruina, sizing por ticks y drawdown esperado, con la fórmula a la vista.",
   };
   function setCalcView(v) {
-    cc.view = (v === "risk" || v === "trading") ? v : "classic";
-    if (cc.view !== "risk") cc.mode = cc.view;
+    cc.view = (v === "risk" || v === "trading" || v === "tools") ? v : "classic";
+    if (cc.view !== "risk" && cc.view !== "tools") cc.mode = cc.view;
     $("calcSeg").querySelectorAll("button").forEach(x => {
       const active = x.dataset.v === cc.view;
       x.classList.toggle("active", active);
       x.setAttribute("aria-pressed", String(active));
     });
-    $("calcProj").hidden = cc.view === "risk";
+    $("calcProj").hidden = cc.view === "risk" || cc.view === "tools";
     $("calcRisk").hidden = cc.view !== "risk";
+    $("calcTools").hidden = cc.view !== "tools";
     $("calcHint").textContent = CALC_HINTS[cc.view] || "";
     $("ccTitle").textContent = cc.mode === "classic" ? "Interés compuesto" : "Cuenta de trading";
     $("ccMode").textContent = cc.mode === "classic" ? "modo clásico" : "retiros mensuales";
     $("ccForm").querySelectorAll("[data-m]").forEach(f => { f.hidden = f.dataset.m !== cc.mode; });
-    if (cc.view === "risk") renderRisk(); else renderCalc();
+    if (cc.view === "risk") renderRisk(); else if (cc.view === "tools") renderInsideTools(); else renderCalc();
   }
   $("calcSeg").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; setCalcView(b.dataset.v); });
   $("ccForm").addEventListener("input", () => renderCalc());
@@ -16192,6 +16194,92 @@ function showTab(name) {
     $("cc_p").value = s.p; $("cc_c").value = s.c; $("cc_r").value = s.r; $("cc_f").value = s.f; $("cc_rm").value = s.rm; $("cc_w").value = s.w; $("cc_y").value = s.y; $("cc_i").value = s.i;
     setCalcView(s.mode === "trading" ? "trading" : "classic");
   });
+
+  /* =============================== INSIDE TOOLS MATEMÁTICAS ===============================
+     Panel editable en Calculadora. No hay un segundo motor: Kelly/break-even/
+     expectancy salen de las fórmulas cerradas de CabinaInsideTools, y racha,
+     ruina, drawdown y sizing llaman a QE (probabilidadDeRacha,
+     simularParametrico, rng/cuantil, dimensionar/resolveContract). Los
+     valores viven sólo en memoria: no se guardan en settings ni se sincronizan. */
+  const it = { listo: false, origen: "" };
+  function itDefaults() {
+    const P = mxP();
+    const c = mxCalc(FUT.filtered({}), P);
+    const spec = QE.resolveContract(P.instr === "MGC" ? "MGC" : "MNQ");
+    const tick = spec.ok ? spec.value.tickSize : 0.25;
+    const stopTicks = Math.max(1, Math.round((Number(P.stop) || 20) / tick));
+    const riesgo = c.riesgoMedio > 0 ? Math.round(c.riesgoMedio) : (Number(P.riesgo) > 0 ? Number(P.riesgo) : 150);
+    const base = {
+      wr: c.p != null ? Math.round(c.p * 1000) / 10 : 45,
+      payoff: c.b != null ? Math.round(c.b * 100) / 100 : 1.5,
+      risk: riesgo,
+      cushion: riesgo * 10,
+      target: 0,
+      horizon: 100,
+      streak: 5,
+      symbol: spec.ok ? spec.value.symbol : "MNQ",
+      stopTicks,
+      vol: Math.max(tick, stopTicks * tick),
+      volMult: 1,
+      buffer: 0,
+    };
+    it.origen = c.N > 0
+      ? `${state.demo ? "Datos semilla de la demo" : "Tus números del journal"}: ${c.N} operaciones cerradas · win rate ${mxPct(c.p)} · payoff ${c.b == null ? "—" : c.b.toFixed(2)} (W ${money(c.W || 0)} ÷ L ${money(c.L || 0)}) · riesgo medio ${c.riesgoMedio ? money(c.riesgoMedio) : "sin stop medible"}. El colchón arranca como escenario editable de 10× el riesgo: no sale de ninguna cuenta.`
+      : "Sin operaciones cerradas en el journal: los valores iniciales son un escenario editable (win rate 45%, payoff 1.5, riesgo $150), no tus datos. Nada se calcula como si fueran reales.";
+    return base;
+  }
+  function itSet(v) {
+    const ids = { wr: "it_wr", payoff: "it_payoff", risk: "it_risk", cushion: "it_cushion", target: "it_target", horizon: "it_horizon", streak: "it_streak", symbol: "it_symbol", stopTicks: "it_stopTicks", vol: "it_vol", volMult: "it_volMult", buffer: "it_buffer" };
+    for (const [k, id] of Object.entries(ids)) { const el = $(id); if (el && v[k] != null) el.value = v[k]; }
+  }
+  function itInputs() {
+    const n = id => { const v = num($(id).value); return v == null ? NaN : v; };
+    return { winRate: n("it_wr"), payoffR: n("it_payoff"), riskUSD: n("it_risk"), cushionUSD: n("it_cushion"),
+      targetUSD: n("it_target"), horizon: n("it_horizon"), streak: n("it_streak"), symbol: $("it_symbol").value,
+      stopTicks: n("it_stopTicks"), volatilidadPuntos: n("it_vol"), multiplicador: n("it_volMult"), bufferTicks: n("it_buffer") };
+  }
+  function renderInsideTools() {
+    const T = window.CabinaInsideTools;
+    if (!T) { $("itOut").innerHTML = `<div class="qnote bad">El módulo de herramientas no cargó: no se inventa ningún número.</div>`; return; }
+    if (!it.listo) { itSet(itDefaults()); it.listo = true; }
+    $("itOrigen").textContent = it.origen;
+    const x = itInputs();
+    const v = T.ventaja(x);
+    const specRes = QE.resolveContract(x.symbol);
+    const stopVol = specRes.ok ? T.stopPorVolatilidad(specRes.value, x) : { error: "contrato desconocido" };
+    const tamFijo = T.tamanio(QE.dimensionar, QE.resolveContract, x);
+    const tamVol = stopVol.error ? { error: stopVol.error }
+      : T.tamanio(QE.dimensionar, QE.resolveContract, Object.assign({}, x, { stopTicks: stopVol.ticks }));
+    const rach = T.rachas(QE.probabilidadDeRacha, Object.assign({}, x, { lengths: [3, 5, x.streak, 8, 10] }));
+    const ruin = T.ruina(QE.simularParametrico, x);
+    const dd = T.drawdownEsperado(QE, Object.assign({}, x, { caminos: 4000 }));
+    const pct = z => z == null || !Number.isFinite(z) ? "—" : (z * 100).toFixed(1) + "%";
+    const r2 = z => z == null || !Number.isFinite(z) ? "—" : (z >= 0 ? "+" : "") + z.toFixed(2) + "R";
+    const card = (label, valor, cls, sub) => `<div class="qec"><span class="qk">${esc(label)}</span><div class="qv ${cls || ""}">${valor}</div><div class="qs">${sub}</div></div>`;
+    const err = e => `<div class="qnote bad">${esc(e)}</div>`;
+    $("itOut").innerHTML = `
+      <div class="qeg">
+        ${v.error ? "" : card("Kelly completo", pct(v.kellyCompleto), v.kellyCompleto > 0 ? "" : "bad", `f* = p − (1−p)/b = ${pct(v.p)} − ${pct(v.q)}/${v.payoffR.toFixed(2)} · sólo referencia: el tamaño lo limitan tu riesgo y la cuenta`)}
+        ${v.error ? "" : card("Medio Kelly", pct(v.kellyMedio), "", "f*/2 · la fracción que el motor ya usa como referencia prudente con muestra sólida")}
+        ${v.error ? "" : card("Expectancy", r2(v.expectancyR), v.expectancyR > 0 ? "good" : "bad", `E[R] = p·b − (1−p) · ${money(v.expectancyUSD)} por operación a ${money(x.riskUSD)} de riesgo`)}
+        ${v.error ? "" : card("Win rate de break-even", pct(v.breakEvenWinRate), v.p > v.breakEvenWinRate ? "good" : "bad", `pBE = 1/(1+b) · tu p ${pct(v.p)} está ${v.p > v.breakEvenWinRate ? "por encima" : "por debajo"}`)}
+        ${ruin.error ? "" : card("Riesgo de ruina", pct(ruin.pRuina), ruin.pRuina > 0.2 ? "bad" : ruin.pRuina > 0.08 ? "warn" : "good", `QE.simularParametrico · colchón ${money(x.cushionUSD)} = ${(x.cushionUSD / x.riskUSD).toFixed(1)}R · ${x.horizon} operaciones${ruin.pObjetivo != null ? ` · pasar: ${pct(ruin.pObjetivo)}` : ""}`)}
+        ${dd.error ? "" : card("Drawdown esperado", money(dd.mediaUSD), "bad", `media del máximo pico−valle en ${x.horizon} ops · mediana ${money(dd.medianaUSD)} · p90 ${money(dd.p90USD)} · Monte Carlo sembrado, 4.000 caminos`)}
+        ${tamFijo.error ? "" : card(`Tamaño · stop fijo (${esc(x.symbol)})`, `${tamFijo.contratos} contratos`, tamFijo.contratos ? "" : "bad", `${x.stopTicks} ticks × ${money(tamFijo.tickValue)} + comisión ${money(tamFijo.comisionPorContrato)} · riesgo real ${money(tamFijo.riesgoReal)} de ${money(x.riskUSD)}`)}
+        ${tamVol.error ? "" : card("Tamaño · stop por volatilidad", `${tamVol.contratos} contratos`, tamVol.contratos ? "" : "bad", `stop ${stopVol.ticks} ticks (${stopVol.puntos} pts = volatilidad ${x.volatilidadPuntos} × ${x.multiplicador} + buffer ${x.bufferTicks}) · riesgo real ${money(tamVol.riesgoReal)}`)}
+      </div>
+      ${v.error ? err(v.error) : ""}${ruin.error ? err(ruin.error) : ""}${dd.error ? err(dd.error) : ""}${tamFijo.error ? err(tamFijo.error) : ""}
+      ${rach.error ? err(rach.error) : `<div class="twrap" style="margin-top:14px"><table class="t"><thead><tr><th>Racha perdedora</th><th class="r">Probabilidad en ${rach.horizon} operaciones</th></tr></thead><tbody>${rach.filas.map(f => `<tr><td>${f.perdidasSeguidas} seguidas</td><td class="r"><strong>${pct(f.probabilidad)}</strong></td></tr>`).join("")}</tbody></table></div>`}
+      <p class="note-p" style="margin-top:12px">Kelly no dimensiona la posición: los contratos salen del riesgo fijo y de la rejilla del contrato. Ruina y drawdown esperado usan el modelo binomial de QE (ganancia fija payoffR, pérdida fija 1R); tu distribución real tiene colas y ya tiene su Monte Carlo por remuestreo en Analítica.</p>`;
+    $("itTrace").innerHTML = `<p><code>p=${v.error ? "—" : pct(v.p)} · b=${v.error ? "—" : v.payoffR.toFixed(2)} · riesgo=${money(x.riskUSD)} · colchón=${money(x.cushionUSD)} · objetivo=${money(x.targetUSD)} · horizonte=${x.horizon} ops · contrato=${esc(x.symbol)} (${specRes.ok ? `${specRes.value.tickSize} pts/tick · ${money(specRes.value.tickValue)}/tick` : "sin spec"})</code></p>
+      <p>Kelly <code>f* = p − (1−p)/b</code> · Break-even <code>pBE = 1/(1+b)</code> · Expectancy <code>E[R] = p·b − (1−p)</code> · Racha: programación dinámica exacta de QE · Ruina: <code>QE.simularParametrico</code> · Drawdown: media de máximos por camino con <code>QE.rng</code> sembrado · Tamaño: <code>QE.dimensionar</code> sobre la rejilla de ticks, comisión descontada del presupuesto.</p>
+      <p>${esc(it.origen)}</p>`;
+    $("itMeta").textContent = state.demo ? "datos semilla de la demo" : "defaults del journal · todo editable";
+  }
+  $("itForm").addEventListener("input", () => renderInsideTools());
+  $("itForm").addEventListener("change", () => renderInsideTools());
+  $("itMine").addEventListener("click", () => { itSet(itDefaults()); renderInsideTools(); });
+  $("itClassic").addEventListener("click", () => setCalcView("classic"));
 
   /* =============================== CONTROL DE RIESGO · DRAWDOWN ===============================
      Responde las preguntas que de verdad queman cuentas prop:
