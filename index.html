@@ -6104,6 +6104,75 @@ table.t td, table.t th { padding-block: calc(var(--rd-density-table) / 2); }
   .seg button, summary { min-height: var(--rd-touch); }
 }
 
+/* ══ REDESIGN PR3 · NAVEGACIÓN POR FLUJO ════════════════════════════════
+   Sesión / Revisión / Análisis / Sistema como shell persistente sobre las
+   16 pestañas de siempre: los .tabbtn originales siguen siendo la única
+   fuente de cambio de pestaña (showTab/hash intactos). Vista Clásica =
+   navegación actual intacta (grupos Operar/Analizar/… y todas las
+   pestañas visibles); Redesign oculta esa barra, muestra el flujo y
+   filtra #tabnav a las pestañas del flujo activo. La preferencia vive en
+   cabina-appearance:v1 (campo view, local de este navegador): sin
+   backend nuevo y sin tocar sync — si algún día debe viajar entre
+   dispositivos, va en el documento de preferencias de cabina_docs. */
+.cab-flow-nav { display: none; }
+html[data-cabina-view="redesign"] .cab-nav-groups { display: none !important; }
+html[data-cabina-view="redesign"] .cab-flow-nav {
+  display: flex; align-items: stretch; gap: var(--rd-space-2);
+  position: sticky; top: 0; z-index: 32;
+  padding: var(--rd-space-2) 0;
+  background: var(--rd-surface);
+  border-bottom: 1px solid var(--rd-border);
+}
+.cab-flow-btn {
+  flex: 1 1 0; min-height: var(--rd-touch); min-width: 0;
+  padding: var(--rd-space-2) var(--rd-space-3);
+  border: 1px solid transparent; border-radius: var(--rd-radius-md);
+  background: transparent; color: var(--rd-text-2);
+  font: 600 var(--rd-t-sm)/1.3 var(--rd-font); cursor: pointer;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  transition: color var(--rd-motion-fast) var(--rd-ease),
+    background var(--rd-motion-fast) var(--rd-ease),
+    border-color var(--rd-motion-fast) var(--rd-ease);
+}
+.cab-flow-btn:hover { background: var(--rd-surface-2); color: var(--rd-text); }
+.cab-flow-btn[aria-pressed="true"] {
+  background: var(--rd-accent-soft); color: var(--rd-accent);
+  border-color: var(--rd-border-strong);
+  box-shadow: inset 0 -2px 0 var(--rd-accent);
+}
+.cab-flow-btn:focus-visible { outline: 2px solid var(--rd-accent); outline-offset: -2px; }
+/* En Redesign, #tabnav muestra solo el flujo activo (el botón «Más» móvil
+   y las 16 pestañas siguen alcanzables cambiando de flujo). */
+html[data-cabina-view="redesign"] nav.tabnav#tabnav[data-active-flow="sesion"] > .tabbtn[data-tab]:not([data-flow-group="sesion"]),
+html[data-cabina-view="redesign"] nav.tabnav#tabnav[data-active-flow="revision"] > .tabbtn[data-tab]:not([data-flow-group="revision"]),
+html[data-cabina-view="redesign"] nav.tabnav#tabnav[data-active-flow="analisis"] > .tabbtn[data-tab]:not([data-flow-group="analisis"]),
+html[data-cabina-view="redesign"] nav.tabnav#tabnav[data-active-flow="sistema"] > .tabbtn[data-tab]:not([data-flow-group="sistema"]) { display: none !important; }
+html[data-cabina-view="redesign"] #tabnav > .sidebar-section { display: none !important; }
+/* Las pestañas «hijas» viven ocultas en Clásica (8 destinos + subnav de
+   sección); en Redesign el flujo las enseña directamente en #tabnav. */
+html[data-cabina-view="redesign"] #tabnav > .tabbtn[data-flow-group],
+html[data-cabina-view="redesign"] nav.tabnav#tabnav > .tabbtn.tabbtn-child[data-flow-group] { display: flex !important; }
+html[data-cabina-view="redesign"] #tabnav > .tabbtn.flow-on {
+  color: var(--rd-accent); background: var(--rd-accent-soft);
+}
+@media (min-width: 701px) {
+  html[data-cabina-view="redesign"] nav.tabnav#tabnav { top: 60px; }
+}
+@media (max-width: 700px) {
+  /* El dock inferior pasa a ser las pestañas del flujo activo (3–5):
+     se neutraliza la lista clásica que ocultaba 12 pestañas y el botón
+     «Más» sobra, porque todo se alcanza cambiando de flujo arriba. */
+  html[data-cabina-view="redesign"] #tabnav .tabbtn[data-flow-group] {
+    display: flex !important; flex: 1 1 0; min-width: 0; order: 0;
+  }
+  html[data-cabina-view="redesign"] #tabnav #mobileMoreBtn { display: none !important; }
+  html[data-cabina-view="redesign"] #tabnav .tabbtn[data-tab="historial"]::before { content: "↺"; }
+  html[data-cabina-view="redesign"] #tabnav .tabbtn[data-tab="ajustes"]::before { content: "⚙"; }
+  html[data-cabina-view="redesign"] #tabnav .tabbtn[data-tab="historial"]::after { content: "Historial"; }
+  html[data-cabina-view="redesign"] #tabnav .tabbtn[data-tab="ajustes"]::after { content: "Ajustes"; }
+}
+@media (prefers-reduced-motion: reduce) { .cab-flow-btn { transition: none; } }
+
 </style>
 </head>
 <body>
