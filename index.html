@@ -6706,6 +6706,16 @@ html[data-cabina-visual-theme] #pbNav .tabbtn.active {
 html[data-cabina-visual-theme] #pbNav .tabbtn.active .n {
   color: color-mix(in srgb, var(--muted) 45%, white);
 }
+
+/* Coach explicable (#160): tokens --rd-*, suelos 44px/11.5px */
+#panelCoach .coach-card{border:1px solid var(--rd-line,var(--line));border-radius:var(--rd-radius-card,14px);background:var(--rd-surface,var(--surface));padding:14px 16px}
+#panelCoach .coach-card h3{margin:0 0 4px;font-size:var(--rd-t-body,14px)}
+#panelCoach .coach-card p{margin:0 0 6px;font-size:12.5px;line-height:1.5;color:var(--muted)}
+#panelCoach .coach-cost{font-weight:700;color:var(--rd-text,var(--text))}
+#panelCoach .coach-accion{color:var(--rd-text,var(--text))}
+#panelCoach .coach-ev summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-size:12.5px}
+#panelCoach .coach-ev p{font-size:11.5px}
+#panelCoach .btn{min-height:44px}
 </style>
 </head>
 <body>
@@ -7113,6 +7123,10 @@ html[data-cabina-visual-theme] #pbNav .tabbtn.active .n {
   <section class="panel" id="panelDiscipline">
     <header><h2 id="disciplineTitle">Disciplina de proceso</h2><span class="meta" id="disciplineScope">Todos los registros de futuros</span></header>
     <div class="body" id="disciplineHome"><p class="empty">Cargando hábitos…</p></div>
+  </section>
+  <section class="panel" id="panelCoach">
+    <header><h2>Coach de disciplina</h2><span class="meta" id="coachScope">Señales con evidencia, no opiniones</span></header>
+    <div class="body"><div class="stack" id="coachHome" aria-live="off"><p class="empty">Preparando evidencia…</p></div></div>
   </section>
   <section class="panel" id="panelHist">
       <header><h2>Últimas 14 sesiones</h2><span class="meta" id="histMeta"></span>
@@ -8241,6 +8255,7 @@ html[data-cabina-visual-theme] #pbNav .tabbtn.active .n {
 <script src="./experience.js"></script>
 <script src="./labs.js"></script>
 <script src="./coach.js"></script>
+<script src="./inteligencia.js"></script>
 <script src="./app.js"></script>
 
 

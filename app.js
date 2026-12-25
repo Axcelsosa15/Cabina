@@ -12806,6 +12806,71 @@ function showTab(name) {
     const label = disciplineTradeLabel(disciplineTradeScore(t));
     return `<button type="button" class="discipline-badge" data-discipline="trade" data-trade-id="${esc(t.id)}" aria-label="${esc(dp("Disciplina: ", "Discipline: ") + label)}">${esc(label)}</button>`;
   }
+  /* Coach de disciplina explicable (#160): panel en Inicio que explica
+     cada señal con evidencia trazable. Reusa senalesDe (hechos) y
+     CabinaInteligencia.coach (patrones); el modelo puro CabinaCoach.explica
+     pone muestra mínima, orden por costo y acción de próxima sesión.
+     Solo lectura: no guarda nada ni toca cálculos/datos/sync. */
+  function renderCoachDisciplina() {
+    const host = $("coachHome"); if (!host) return;
+    if (!window.CabinaCoach || !window.CabinaCoach.explica) {
+      host.innerHTML = `<p class="empty">Coach no disponible.</p>`; return;
+    }
+    if (!state.listo || (!state.demo && (!state.cfgConocida || !state.daysKnown || !state.dayKnown || !coll("trades").loaded))) {
+      host.innerHTML = `<p class="empty">Cargando evidencia…</p>`; return;
+    }
+    const todas = tradesOf("futuros");
+    const cerradas = todas.filter(t => t.pnlEff != null);
+    const prev = previasPorDia(todas);
+    const porSenal = {};
+    for (const t of cerradas) {
+      for (const k of senalesDe(t, prev.get(t.id))) {
+        const o = porSenal[k] || (porSenal[k] = { clave: k, texto: SENAL[k].t, cat: SENAL[k].cat, n: 0, pnl: 0, fechas: [], ids: [] });
+        o.n++; o.pnl += t.pnlEff; o.ids.push(t.id);
+        if (t.date && !o.fechas.includes(t.date)) o.fechas.push(t.date);
+      }
+    }
+    let patrones = [];
+    if (window.CabinaInteligencia && window.CabinaInteligencia.coach) {
+      const filas = cerradas.filter(t => t.date && t.time).map(t => {
+        const inst = QE.instanteEnZona(t.date, t.time, "America/New_York");
+        return inst && inst.ok ? { source_path: "trades/" + t.id, fecha: new Date(inst.value.ms).toISOString(),
+          instrumento: t.instrument, direccion: t.direction, contratos: t.contratos, pnl: t.pnlEff,
+          r: t.rReal != null ? t.rReal : null, setup: t.setupId || null,
+          tags: String(t.tags || "").split(/[ ,]+/).filter(Boolean) } : null;
+      }).filter(Boolean);
+      const dias = (state.demo ? state.history : state.dias).map(d => ({
+        source_path: "days/" + d.date, fecha: d.date, resultado: d.result, checks: d.checks || {},
+        regla_rota: !!d.broke }));
+      patrones = window.CabinaInteligencia.coach(filas, dias).patrones;
+    }
+    const out = window.CabinaCoach.explica({
+      operaciones: cerradas.length, senales: Object.values(porSenal), patrones });
+    const scope = $("coachScope");
+    if (scope) scope.textContent = state.demo ? "Datos de ejemplo · demo"
+      : `${out.operaciones} operaciones cerradas · muestra mínima ${out.muestraMin}`;
+    if (out.estado !== "evidencia") {
+      host.innerHTML = `<p class="empty">${esc(out.razon)}</p>`; return;
+    }
+    const tarjeta = (titulo, n, pnl, cuerpo, evidenciaTxt, ids, accion) =>
+      `<article class="coach-card"><h3>${esc(titulo)}</h3>` +
+      `<p><span class="coach-cost">${pnl == null ? "—" : money(pnl)}</span> en ${n} operaciones</p>` +
+      (cuerpo ? `<p>${esc(cuerpo)}</p>` : "") +
+      `<p class="coach-accion">${esc(accion)}</p>` +
+      `<details class="coach-ev"><summary>Ver evidencia (${ids.length} operaciones)</summary>` +
+      `<p>${esc(evidenciaTxt)}</p></details>` +
+      `<div class="insight-actions"><button type="button" class="btn sm" data-coach-home="ops" data-ids="${esc(ids.join(","))}">Ver operaciones</button></div></article>`;
+    host.innerHTML =
+      out.senales.map(x => tarjeta(x.texto, x.n, x.pnl, "",
+        "Fechas: " + x.fechas.join(", "), x.ids, x.accion)).join("") +
+      out.patrones.map(x => tarjeta(x.titulo, x.n, x.pnl, x.lectura,
+        "Operaciones: " + x.evidencia.map(e => String(e).replace(/^trades\//, "")).join(", "),
+        x.evidencia.map(e => String(e).replace(/^trades\//, "")), x.accion)).join("");
+    host.onclick = e => {
+      const b = e.target.closest("[data-coach-home]"); if (!b) return;
+      labOpenTrades(String(b.getAttribute("data-ids") || "").split(",").filter(Boolean));
+    };
+  }
   function renderDiscipline() {
     const home = $("disciplineHome"), futures = $("disciplineFutures");
     if (!home || !window.CabinaDiscipline) return;
@@ -12813,7 +12878,7 @@ function showTab(name) {
     $("disciplineScope").textContent = state.demo ? dp("Datos de ejemplo · demo", "Example data · demo") : dp("Todos los registros de futuros", "All futures records");
     if (!state.listo || (!state.demo && (!state.cfgConocida || !state.daysKnown || !state.dayKnown || !coll("trades").loaded))) {
       const loading = `<p class="empty">${dp("Cargando hábitos…", "Loading habits…")}</p>`;
-      home.innerHTML = loading; if (futures) futures.innerHTML = loading; return;
+      home.innerHTML = loading; if (futures) futures.innerHTML = loading; renderCoachDisciplina(); return;
     }
     const input = disciplineInput(), s = CabinaDiscipline.summarize(input), w = CabinaDiscipline.weekSummary(input);
     const today = s.days.find(d => d.date === state.today) || { xp: 0 };
@@ -12856,6 +12921,7 @@ function showTab(name) {
       const label = disciplineTradeLabel(disciplineTradeScore(t));
       b.textContent = label; b.setAttribute("aria-label", dp("Disciplina: ", "Discipline: ") + label);
     });
+    renderCoachDisciplina();
   }
   var disciplineReturnFocus = null, disciplineReturnSelector = null, disciplineShareUrl = null, disciplineShareBlob = null, disciplineShareSerial = 0;
   function disciplineDialog(title) {
