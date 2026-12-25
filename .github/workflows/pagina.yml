@@ -80,6 +80,7 @@ jobs:
           cp backup-reminder.js sitio/backup-reminder.js
           cp session-state.js sitio/session-state.js
           cp trade-date.js sitio/trade-date.js
+          cp semana-export.js sitio/semana-export.js
           cp experience.js sitio/experience.js
           cp labs.js sitio/labs.js
           cp coach.js sitio/coach.js
