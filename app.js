@@ -14681,6 +14681,7 @@ function showTab(name) {
 
   const PB_TEMPLATES = {
     futuros: [
+      (typeof CabinaPlaybookEma !== 'undefined' ? CabinaPlaybookEma.PLANTILLA : { name: 'AT-EMA · EMA 10/20/100/200', market: 'MNQ', conditions: '' }),
       { name: "Setup C · PDL Sweep Long", market: "MNQ", timeframe: "1H sesgo · 5m estructura · 1m entrada", window: "8:30–11:00 AM ET", context: "Barrido del mínimo del día anterior (PDL) en la apertura o dentro del Kill Zone, con sesgo alcista en 1H.", entry: "CHoCH alcista en 5m tras el barrido, pullback a EMA 10/20 en 1m con vela de rechazo.", stop: "Bajo el mínimo del barrido + 2 puntos.", target: "PDH o 2R, lo primero. Parcial 50% en 1.5R.", management: "BE al llegar a 1R. Sin añadir contratos.", invalidation: "Sesgo 1H bajista; noticia roja en 30 min; ya hay 2 pérdidas hoy; fuera de la ventana.", edge: "Backtest NQ con datos de Dukascopy: ~49% WR, +0.70R por operación.", conditions: "PDL barrido\nCHoCH en 5m confirmado\nPullback a EMA 10/20 en 1m\nDentro de 8:30–11:00 AM ET\nSin noticia roja en 30 min" },
       { name: "PDH Sweep Short", market: "MNQ", timeframe: "1H sesgo · 5m estructura · 1m entrada", window: "8:30–11:00 AM ET", context: "Barrido del máximo del día anterior con sesgo bajista en 1H. Espejo del Setup C.", entry: "CHoCH bajista en 5m tras el barrido, pullback a EMA 10/20 en 1m.", stop: "Sobre el máximo del barrido + 2 puntos.", target: "PDL o 2R.", management: "BE en 1R; parcial 50% en 1.5R.", invalidation: "Sesgo 1H alcista; noticia roja; 2 pérdidas hoy.", edge: "Pendiente de backtest propio: hasta tener 30 operaciones queda en prueba.", conditions: "PDH barrido\nCHoCH en 5m confirmado\nPullback a EMA en 1m\nDentro de la ventana" },
       { name: "FVG de continuación", market: "MNQ", timeframe: "15m sesgo · 5m FVG · 1m entrada", window: "9:30–11:00 AM ET", context: "Tras un BOS con desplazamiento fuerte queda un Fair Value Gap en 5m a favor del sesgo.", entry: "Retorno al FVG con rechazo en 1m alineado con EMA 20.", stop: "Al otro lado del FVG.", target: "Siguiente pool de liquidez o 2R.", management: "BE cuando el precio sale del FVG a favor.", invalidation: "FVG ya mitigado; precio cierra dentro del gap en 5m.", edge: "Sin backtest propio aún.", conditions: "BOS con desplazamiento\nFVG sin mitigar en 5m\nRechazo en 1m\nEMA 20 a favor" },
@@ -15088,6 +15089,19 @@ function showTab(name) {
     $("pbNav").innerHTML = PB_KINDS.map(k => { const n = coll("playbooks").items.filter(x => pbKindOf(x) === k.id).length; return `<button type="button" class="tabbtn ${k.id === pb.view ? "active" : ""}" data-v="${k.id}" aria-pressed="${k.id === pb.view}">${esc(k.label)}${n ? `<span class="n">${n}</span>` : ""}</button>`; }).join("")
       + `<span class="navsep" aria-hidden="true"></span><button type="button" class="tabbtn ${pb.view === "tesis" ? "active" : ""}" data-v="tesis" aria-pressed="${pb.view === "tesis"}" title="Una por jugada">Tesis${nt ? `<span class="n">${nt}</span>` : ""}</button>`;
   }
+  function atEmaHtml() {
+    const E = CabinaPlaybookEma;
+    const pbEma = coll("playbooks").items.find(p => /AT-EMA/i.test(p.name || ""));
+    const trades = pbEma ? tradesOf("futuros").filter(t => t.setupId === pbEma.id) : [];
+    const c = E.cumplimiento(trades);
+    const fila = (l, r) => `<span>${l} <strong>${r.n}</strong> ops · exp. <strong class="${r.expectancy > 0 ? "pos" : r.expectancy < 0 ? "neg" : ""}">${r.expectancy == null ? "—" : money(r.expectancy)}</strong> · R prom. <strong>${r.avgR == null ? "—" : (r.avgR >= 0 ? "+" : "") + r.avgR.toFixed(2)}</strong> · WR <strong>${r.wr == null ? "—" : pct(r.wr)}</strong></span>`;
+    return `<div class="card" data-atema><div class="ch"><h3>AT-EMA cuantificable · EMA 10/20/100/200</h3></div>
+      <ol class="conds">${E.REGLAS.map(r => `<li><b>${esc(r.grupo)}</b> — ${esc(r.texto)} <span class="chip">${esc(r.spec)}</span>${r.aviso ? `<div class="stale">${esc(r.aviso)}</div>` : ""}</li>`).join("")}</ol>
+      ${pbEma ? `<div class="stats">${fila("Checklist completo", c.completo)}${fila("Parcial", c.parcial)}${fila("Sin registro", c.sinRegistro)}</div>
+      <div class="stale">Expectancy de tus operaciones registradas con este setup; sin backtest: la spec exige 200 históricas + 50 paper antes de LIVE ⚠️</div>`
+      : `<p class="empty">Crea el setup desde plantilla («AT-EMA · EMA 10/20/100/200») y cada operación marcará el checklist; aquí saldrá la expectancy por cumplimiento.</p>`}
+    </div>`;
+  }
   function renderPlaybook() {
     if (pb.view === "tesis") { pintaPbNav(); renderTesis(); return; }
     if (!PB_KINDS.some(k => k.id === pb.view)) pb.view = "futuros";
@@ -15101,7 +15115,7 @@ function showTab(name) {
     const el = $("pbCards");
     if (!items.length) { el.innerHTML = `<p class="empty">${pbSorted(kind).length ? "Nada con ese filtro." : `Sin estrategias de ${esc(def.label)}. Crea una o empieza desde una plantilla.`}</p>`; return; }
     const all = pbSorted(kind);
-    el.innerHTML = items.map(p => {
+    el.innerHTML = (kind === "futuros" && typeof CabinaPlaybookEma !== "undefined" ? atEmaHtml() : "") + items.map(p => {
       const idx = all.findIndex(x => x.id === p.id);
       const trades = tradesOf(fam).filter(t => t.setupId === p.id); let stats = "";
       const conds = pbConditions(p);
