@@ -136,7 +136,8 @@ ok(e.view === 'clasica' && !e.flowVisible &&
   'volver a Clásica desde Ajustes restaura el dock de siempre',
   `${e.view} · ${e.visibles.join(',')}`);
 
-// Desktop: el shell manda sobre la barra de grupos clásica.
+// Desktop (PR10): los 4 flujos viven como grupos del rail — cabecera +
+// sus pestañas, las 16 visibles — y el flowNav superior se retira.
 const desk = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
 await desk.goto(BASE);
 await desk.evaluate(t => { localStorage.setItem('cabina-mnq:v1', t);
@@ -145,15 +146,25 @@ await desk.reload();
 await desk.waitForFunction(() => typeof window.FUT !== 'undefined', null, { timeout: 20000 });
 const d = await desk.evaluate(() => {
   const vis = el => !!el && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 0;
+  const cabeceras = [...document.querySelectorAll('#tabnav > .rd-flow-section')]
+    .filter(vis).map(h => h.textContent.trim());
+  const visibles = [...document.querySelectorAll('#tabnav .tabbtn[data-tab]')]
+    .filter(t => getComputedStyle(t).display !== 'none')
+    .sort((a, b2) => a.getBoundingClientRect().top - b2.getBoundingClientRect().top)
+    .map(t => t.dataset.tab);
   return { flow: vis(document.getElementById('flowNav')),
     grupos: vis(document.getElementById('navGroupBar')),
-    visibles: [...document.querySelectorAll('#tabnav .tabbtn[data-tab]')]
-      .filter(t => getComputedStyle(t).display !== 'none').length,
+    cabeceras, visibles,
     overflow: document.documentElement.scrollWidth - innerWidth };
 });
-ok(d.flow && !d.grupos, 'desktop Redesign: shell de flujo sí, barra de grupos no');
-ok(d.visibles === 3 && d.overflow <= 1, 'desktop: raíl filtrado al flujo Sesión, sin desborde',
-  `${d.visibles} pestañas · ${d.overflow}px`);
+ok(!d.flow && !d.grupos, 'desktop Redesign: ni flowNav superior ni barra de grupos');
+ok(d.cabeceras.join('/') === 'Sesión/Revisión/Análisis/Sistema',
+  'desktop: el rail nombra los 4 flujos', d.cabeceras.join('/'));
+ok(d.visibles.length === 16 && d.overflow <= 1,
+  'desktop: las 16 pestañas visibles en el rail, sin desborde',
+  `${d.visibles.length} pestañas · ${d.overflow}px`);
+ok(d.visibles.join() === Object.values(FLUJOS).flat().join(),
+  'desktop: el rail ordena por flujo (Sesión→Sistema)', d.visibles.join(','));
 
 await b.close();
 srv.close();
