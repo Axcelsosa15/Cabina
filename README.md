@@ -76,7 +76,7 @@ npm run compuerta    # todas las pruebas + la tabla de la cadena (lo que corre C
 
 | | |
 |---|---|
-| suites | **172**, más de 4.800 aserciones de navegador y guardianes en 170 archivos + 2 del motor |
+| suites | **173**, más de 4.800 aserciones de navegador y guardianes en 171 archivos + 2 del motor |
 | compuerta | **52 PASS · 0 FAIL · 5 UNKNOWN** de 57 filas (4 fronteras de plataforma —una, que un teléfono real instale la app— y 1 que depende de un CSV real del bróker) |
 | despliegue | Vercel sirve el dominio canónico. Tras `pruebas` en verde, la verificación compara los archivos en producción byte a byte |
 
