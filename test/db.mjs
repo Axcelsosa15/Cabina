@@ -231,7 +231,20 @@ console.log('\n═══ 7 · CUENTAS/DÍAS (Fase 2): el espejo aisla, es idempo
   }
 }
 
-console.log('\n═══ 8 · LO QUE ESTO NO DEMUESTRA ═══');
+console.log('\n═══ 8 · VISTAS (Fase 3): security_invoker aisla y la analítica cuadra ═══');
+{
+  const b = baseMigrada('cabina_fase3');
+  const got = b.err ? null : corre('vistas.sql', b.db);
+  const esperado = 'A_equity_dias=4 A_equity_final=300.00 B_ve_equity=0 B_ve_setup=0 B_ve_hora=0 B_ve_mensual=0 B_ve_cuentas=0 anonimo_bloqueado=true paridad_equity=true setup_atema_exp=75.00 setup_atema_pf=5.5000 hora9_exp=75.00 mensual_pnl=300.00 mensual_ops=5 racha_verde=2 racha_roja=1 reglas_rotas=1 cuenta_ops=5 cuenta_pnl=300.00 A_intacto=5';
+  ok(got === esperado, 'vistas.sql da exactamente lo esperado',
+     got === esperado ? 'las diecinueve cifras' : (got || b.err || 'sin RESULTADO'));
+  if (got && got !== esperado) {
+    const e = esperado.split(' '), g = got.split(' ');
+    e.forEach((x, i) => { if (g[i] !== x) console.log(`       esperado ${x}  obtenido ${g[i]}`); });
+  }
+}
+
+console.log('\n═══ 9 · LO QUE ESTO NO DEMUESTRA ═══');
 console.log('  — UNKNOWN  que el proyecto Supabase real tenga estas migraciones aplicadas');
 console.log('  — UNKNOWN  que el auth.uid() de GoTrue se comporte como el sustituto del arnés');
 console.log('  — UNKNOWN  que PostgREST devuelva [] en un PATCH condicional con 0 filas');
