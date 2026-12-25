@@ -205,7 +205,20 @@ console.log('\n═══ 5 · CAPTURAS: cada usuario sólo toca su carpeta ═�
   }
 }
 
-console.log('\n═══ 6 · LO QUE ESTO NO DEMUESTRA ═══');
+console.log('\n═══ 6 · TRADES (Fase 1): el espejo aisla, es idempotente y cuadra ═══');
+{
+  const b = baseMigrada('cabina_trades');
+  const got = b.err ? null : corre('trades.sql', b.db);
+  const esperado = 'A_ve_lo_suyo=2 B_lee_de_A=0 B_modifica_de_A=0 B_borra_de_A=0 B_escribe_como_A_bloqueado=true anonimo_bloqueado=true idempotente_filas=2 idempotente_pnl=125.50 paridad_conteo=true paridad_pnl=true A_intacto=2';
+  ok(got === esperado, 'trades.sql da exactamente lo esperado',
+     got === esperado ? 'las once cifras' : (got || b.err || 'sin RESULTADO'));
+  if (got && got !== esperado) {
+    const e = esperado.split(' '), g = got.split(' ');
+    e.forEach((x, i) => { if (g[i] !== x) console.log(`       esperado ${x}  obtenido ${g[i]}`); });
+  }
+}
+
+console.log('\n═══ 7 · LO QUE ESTO NO DEMUESTRA ═══');
 console.log('  — UNKNOWN  que el proyecto Supabase real tenga estas migraciones aplicadas');
 console.log('  — UNKNOWN  que el auth.uid() de GoTrue se comporte como el sustituto del arnés');
 console.log('  — UNKNOWN  que PostgREST devuelva [] en un PATCH condicional con 0 filas');
