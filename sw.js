@@ -40,6 +40,7 @@ var CASCO = [
   './experience.js',
   './labs.js',
   './coach.js',
+  './inteligencia.js',
   './manifest.webmanifest',
   './og.png',
   './icon-192.png',
@@ -154,7 +155,7 @@ function comparaPublicado() {
      tiene que ser la misma que la de los `<script src>` del documento, y eso
      lo exige test/pwa.mjs §1 contra index.html, no la memoria de nadie. */
   var ARCH = ['./index.html', './app.js', './appearance.js',
-              './discipline.js', './session-break.js', './backup-reminder.js', './session-state.js', './trade-date.js', './semana-export.js', './mes-export.js', './experience.js', './labs.js', './coach.js'];
+              './discipline.js', './session-break.js', './backup-reminder.js', './session-state.js', './trade-date.js', './semana-export.js', './mes-export.js', './experience.js', './labs.js', './coach.js', './inteligencia.js'];
   return caches.open(CACHE).then(function (c) {
     var distintos = [], comprobados = 0, sinCache = [], fallidos = [];
     return ARCH.reduce(function (cad, f) {
