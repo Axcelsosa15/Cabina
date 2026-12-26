@@ -696,7 +696,7 @@
   max-height:min(72vh,640px);overflow:auto;padding:16px;border-radius:var(--cab-card-radius);
   border:1px solid var(--line,#1e2531);background:var(--surface,#12161d);
   color:var(--text,#e8ecf2);font:400 14px/1.45 var(--font-ui,system-ui,sans-serif);
-  box-shadow:var(--sh-2)}
+  font-variant-numeric:tabular-nums;box-shadow:var(--sh-2)}
 .cdin-panel[hidden]{display:none}
 .cdin-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .cdin-head h2{margin:0;font-size:16px}
@@ -727,6 +727,7 @@
 .cdin-tokrow button{min-height:44px;padding:0 12px;border-radius:var(--cab-control-radius);
   border:1px solid var(--line-strong,var(--line,#2c3442));background:transparent;
   color:var(--text,#e8ecf2);cursor:pointer;font:600 13px/1 var(--font-ui,system-ui,sans-serif)}
+.cdin-tokrow button:hover{border-color:var(--accent,#4fb3a0)}
 .cdin-regla{display:flex;align-items:center;gap:10px;min-height:44px;font-size:13px;cursor:pointer}
 .cdin-regla input{width:20px;height:20px;accent-color:var(--accent,#4fb3a0)}
 .cdin-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
@@ -736,13 +737,14 @@
 .cdin-chips button[disabled]{opacity:.45;cursor:default}
 .cdin-card{margin-top:16px;padding:16px;border-radius:var(--cab-card-radius);
   border:1px solid var(--line,#1e2531);background:var(--surface,#12161d);
-  color:var(--text,#e8ecf2);font:400 14px/1.45 var(--font-ui,system-ui,sans-serif)}
+  color:var(--text,#e8ecf2);font:400 14px/1.45 var(--font-ui,system-ui,sans-serif);
+  font-variant-numeric:tabular-nums}
 .cdin-card h2{margin:0 0 6px;font-size:16px}
 .cdin-card p{margin:0 0 12px;color:var(--muted,#a2aab9)}
 .cdin-open{min-height:44px;padding:0 16px;border-radius:var(--cab-control-radius);cursor:pointer;
   border:1px solid var(--accent,#4fb3a0);background:var(--accent-soft,rgba(79,179,160,.13));
   color:var(--text,#e8ecf2);font:600 14px/1 var(--font-ui,system-ui,sans-serif)}
-.cdin-vapid{margin-top:16px;padding-top:14px;border-top:1px solid var(--line,#1e2531)}
+.cdin-vapid{margin-top:16px;padding-top:12px;border-top:1px solid var(--line,#1e2531)}
 .cdin-vapid h3{margin:0 0 6px;font-size:14px}
 .cdin-vapid p{margin:0 0 10px;color:var(--muted,#a2aab9);font-size:13px}
 .cdin-vapid .cdin-field{margin-top:10px}
@@ -753,7 +755,7 @@
   color:var(--control-text,var(--text,#e8ecf2));font:600 13px/1 var(--font-ui,system-ui,sans-serif)}
 .cdin-copy:hover{border-color:var(--accent,#4fb3a0)}
 .cdin-copy:disabled,.cdin-open:disabled{opacity:.55;cursor:wait}
-.cdin-vapid-msg{margin:10px 0 0!important;font-size:12.5px;color:var(--muted,#a2aab9)}
+.cdin-vapid-msg{margin:10px 0 0!important;font-size:13px;color:var(--muted,#a2aab9)}
 .cdin-vapid-msg[data-tipo="error"]{color:var(--negative,#e26959)}
 .cdin-fab:focus-visible,.cdin-close:focus-visible,.cdin-open:focus-visible,
 .cdin-copy:focus-visible,
