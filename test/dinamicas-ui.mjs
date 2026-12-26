@@ -432,6 +432,19 @@ ok(cssCdin.includes('.cdin-tokrow button:hover{border-color:var(--accent,#4fb3a0
    cssCdin.includes('.cdin-copy:hover{border-color:var(--accent,#4fb3a0)}'),
   'micro: hover de acento en los dos botones de borde neutro (tokens y copiar)');
 
+/* ── Micro-detalle de voz: un solo nombre para la Kill Zone ───────── */
+const motorSrc = readFileSync(join(here, '..', 'dinamicas.js'), 'utf8');
+const reglasSrc = readFileSync(join(here, '..', 'supabase', 'functions',
+  'sesion-push', 'reglas.js'), 'utf8');
+const sinVariantes = s => !/Kill zones?\b|kill zones?\b|Killzone/.test(s);
+ok(sinVariantes(src) && sinVariantes(motorSrc) && sinVariantes(reglasSrc) &&
+   archivos.every(n => sinVariantes(W(n))),
+  'micro: el término visible es «Kill Zone» (como en app.js), sin variantes ' +
+  '«Kill zone»/«kill zone»/«Killzone» en app, motor, función ni widgets');
+ok(motorSrc.includes('`Kill Zone ${kz.nombre} en ${kz.minutosFaltan} min`') &&
+   reglasSrc.includes('`Kill Zone de ${kz.nombre}:'),
+  'micro: título del aviso y cuerpo push usan la misma forma «Kill Zone»');
+
 
 console.log('\n' + (count - failed.length) + '/' + count + ' aserciones en verde');
 if (failed.length) { console.error('FALLOS: ' + failed.join(' · ')); process.exit(1); }

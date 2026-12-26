@@ -106,7 +106,7 @@ function resumenKillZone(killZone) {
       detalle = (killZone.inicioET ? killZone.inicioET + " ET · " : "") + cuando;
     }
     if (!nombre && !detalle) return null;
-    return { nombre: nombre ? String(nombre) : "Kill zone", detalle };
+    return { nombre: nombre ? String(nombre) : "Kill Zone", detalle };
   }
   return null;
 }
@@ -290,14 +290,14 @@ async function crearWidget() {
   }
   widget.addSpacer(8);
 
-  // Próxima kill zone (titular) + P&L del día a la derecha.
+  // Próxima Kill Zone (titular) + P&L del día a la derecha.
   const fila = widget.addStack();
   fila.layoutHorizontally();
   fila.bottomAlignContent();
 
   const colKz = fila.addStack();
   colKz.layoutVertically();
-  etiqueta(colKz, "Próxima kill zone");
+  etiqueta(colKz, "Próxima Kill Zone");
   const kz = colKz.addText(killZone ? killZone.nombre : SIN_DATO);
   kz.font = Font.boldSystemFont(24);
   kz.textColor = killZone ? COLOR.crema : COLOR.suave;
@@ -361,7 +361,7 @@ async function crearWidget() {
         : "Termina el checklist antes de operar.";
     colorEstado = COLOR.ambar;
   } else if (checklistCompleto) {
-    estado = "Checklist completo. Espera tu kill zone.";
+    estado = "Checklist completo. Espera tu Kill Zone.";
     colorEstado = COLOR.verde;
   } else if (racha !== null && racha > 0) {
     estado = "Racha de pérdidas: " + racha + ".";
