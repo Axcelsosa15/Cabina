@@ -1,9 +1,11 @@
 # Dinámicas de sesión: widgets + avisos push
 
-Estado: **preparado, sin activar**. Nada de esto está aplicado a producción
-ni desplegado. La activación completa es la sección final, paso a paso, y
-empieza con el sí del dueño. Sin ese sí no se aplica la migración, no se
-crean secretos y no se despliega la función.
+Estado: **backend activado el 25 dic 2026** con el sí del dueño (migración
+aplicada, función `sesion-push` desplegada y reloj pg_cron verificado en
+su Supabase). La app publica el snapshot desde `dinamicas-ui.js` (al
+montar, al volver a la app y cada 5 minutos, con la sesión de Cabina) y
+llama al modo `cruces` tras publicar. Pendiente solo del dueño: los
+secretos VAPID (paso 2–3) para que los avisos salgan.
 
 ## Qué es
 
