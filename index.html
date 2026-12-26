@@ -7595,6 +7595,125 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 }
 
 
+/* ══ FASE 2 · SHELL ÚNICO Y SIDEBAR PERSISTENTE (reconstrucción, plan v2 §9 Fase 2) ══
+   Un solo sistema de navegación: el sidebar/dock #tabnav. Muere C6 como
+   barra (la barra de flujo y la barra de grupos dejan de ser navegación
+   principal en TODAS las vistas y anchos), C13 (rail) y C15 quedan
+   absorbidas por K11/K12: el activo lleva UN solo indicador (barra
+   lateral + fondo suave) y el foco sigue siendo el anillo de Fase 1,
+   distinto del activo. Solo tokens/var de la casa: cero hex nuevo. */
+/* F2-T2 · La barra de flujo y la de grupos ya no navegan. */
+#flowNav, #navGroupBar { display: none !important; }
+/* F2-T2 · Redesign ya no filtra #tabnav por flujo: las 16 pestañas viven
+   en el sidebar (desktop/tablet) o en el dock + Más (móvil). */
+html[data-cabina-view="redesign"] nav.tabnav#tabnav[data-active-flow] > .tabbtn.tabbtn[data-tab] { display: flex !important; }
+/* F2-T1 · Indicador de activo ÚNICO en el rail: misma señal en las 16
+   pestañas (también Estudio, que traía patrón propio) y ningún segundo
+   indicador por flujo (.flow-on sin .active no pinta nada). */
+@media (min-width: 1100px) {
+  nav.tabnav#tabnav > .tabbtn[data-tab] { white-space: nowrap; }
+  nav.tabnav#tabnav > .tabbtn[data-tab].active,
+  nav.tabnav#tabnav > .tabbtn[data-tab="estudio"].active {
+    background: var(--accent-soft) !important; color: var(--text) !important;
+    border-color: transparent !important; font-weight: 600;
+    box-shadow: inset 3px 0 0 var(--accent) !important;
+  }
+  #tabnav .tabbtn.flow-on:not(.active) {
+    background: transparent; color: var(--muted); box-shadow: none;
+  }
+}
+/* F2-T5 · Pastilla de sesión: único flotante del shell (sombra de
+   flotante --rd-shadow-3) y distancia a la parada cuando es calculable. */
+.topbar .clock #sessionPill { box-shadow: var(--rd-shadow-3); }
+#sessionPill .pill-stop { font-weight: 600; white-space: nowrap; }
+#sessionPill .pill-stop:empty { display: none; }
+/* F2-T4 · Anti-truncamiento: campos críticos de Sesión con ancho mínimo
+   de lectura; el placeholder corto diseñado sustituye al texto cortado. */
+.qgrid input[type="text"], .qgrid select { min-width: min(150px, 100%); }
+/* F2-T3 · Dock móvil: 4 destinos + Registrar central + Más. */
+#dockRegisterBtn { display: none; }
+@media (max-width: 700px) {
+  #tabnav #dockRegisterBtn {
+    display: flex !important; order: 3; flex: 1 1 0; min-width: 0; min-height: 56px;
+    flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+    margin: 0 2px; padding: 4px 2px; border: 1px solid var(--accent);
+    border-radius: var(--rd-radius-sheet, 20px); background: var(--accent);
+    color: var(--accent-ink); font-family: var(--rd-font); font-size: var(--rd-t-xs); font-weight: 600; line-height: var(--rd-lh-dato);
+    cursor: pointer; touch-action: manipulation;
+  }
+  #tabnav #dockRegisterBtn::before { content: "+"; display: block; font-size: 20px; line-height: var(--rd-lh-dato); font-weight: 700; }
+  #tabnav #dockRegisterBtn:focus-visible { outline: 2px solid var(--rd-accent); outline-offset: 2px; }
+  #tabnav .tabbtn[data-tab="cabina"] { order: 1; }
+  #tabnav .tabbtn[data-tab="futuros"] { order: 2; }
+  #tabnav .tabbtn[data-tab="edge"] { order: 4; }
+  #tabnav .tabbtn[data-tab="calendario"] { order: 5; }
+  #tabnav #mobileMoreBtn { order: 6; }
+  /* En Redesign el botón Más vuelve al dock (PR3 lo ocultaba porque el
+     flujo navegaba; sin flujo, Más es la puerta a las demás secciones). */
+  html[data-cabina-view="redesign"] nav.tabnav#tabnav > #mobileMoreBtn { display: flex !important; }
+  /* En Redesign se ocultan del dock las 12 que no son destino del dock:
+     viven en la hoja Más / su buscador y en las subnav de sección. */
+  html[data-cabina-view="redesign"] nav.tabnav#tabnav > .tabbtn.tabbtn[data-tab="diario"][data-nav-group],
+  html[data-cabina-view="redesign"] nav.tabnav#tabnav > .tabbtn.tabbtn[data-tab="estadisticas"][data-nav-group],
+  html[data-cabina-view="redesign"] nav.tabnav#tabnav > .tabbtn.tabbtn[data-tab="correlaciones"][data-nav-group],
+  html[data-cabina-view="redesign"] nav.tabnav#tabnav > .tabbtn.tabbtn[data-tab="insights"][data-nav-group],
+  html[data-cabina-view="redesign"] nav.tabnav#tabnav > .tabbtn.tabbtn[data-tab="historial"][data-nav-group],
+  html[data-cabina-view="redesign"] nav.tabnav#tabnav > .tabbtn.tabbtn[data-tab="estudio"][data-nav-group],
+  html[data-cabina-view="redesign"] nav.tabnav#tabnav > .tabbtn.tabbtn[data-tab="playbook"][data-nav-group],
+  html[data-cabina-view="redesign"] nav.tabnav#tabnav > .tabbtn.tabbtn[data-tab="cuentas"][data-nav-group],
+  html[data-cabina-view="redesign"] nav.tabnav#tabnav > .tabbtn.tabbtn[data-tab="invest"][data-nav-group],
+  html[data-cabina-view="redesign"] nav.tabnav#tabnav > .tabbtn.tabbtn[data-tab="ideas"][data-nav-group],
+  html[data-cabina-view="redesign"] nav.tabnav#tabnav > .tabbtn.tabbtn[data-tab="calc"][data-nav-group],
+  html[data-cabina-view="redesign"] nav.tabnav#tabnav > .tabbtn.tabbtn[data-tab="ajustes"][data-nav-group] { display: none !important; }
+}
+/* F2-T3 · Hoja «Más»: buscador de secciones funcional. */
+.mobile-more-searchrow { display: grid; gap: 6px; margin-bottom: 12px; }
+.mobile-more-searchlab { font-size: var(--rd-t-xs); font-weight: 600; color: var(--muted); }
+#mobileMoreSearch {
+  min-height: 44px; width: 100%; padding: 10px 12px;
+  border: 1px solid var(--line); border-radius: var(--rd-radius-sm, 8px);
+  background: var(--surface-2); color: var(--text); font-family: var(--rd-font); font-size: var(--rd-t-sm); font-weight: 400; line-height: var(--rd-lh-body);
+}
+.mobile-more-results { display: grid; gap: 8px; }
+.mobile-more-results[hidden] { display: none !important; }
+.mobile-more-results [data-more-go] {
+  display: flex; align-items: center; min-height: 44px; width: 100%;
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--rd-radius-sm, 8px);
+  background: var(--surface-2); color: var(--text); text-align: left;
+  font-family: var(--rd-font); font-size: var(--rd-t-sm); font-weight: 500; line-height: var(--rd-lh-dato); cursor: pointer;
+}
+.mobile-more-noresult { font-size: var(--rd-t-sm); color: var(--muted); margin: 0; }
+/* F2-T3 · Hoja Registrar (K7): 3 acciones grandes ≥44px. */
+.register-ov {
+  position: fixed; inset: 0; z-index: var(--rd-z-sheet, 120); display: flex;
+  align-items: flex-end; justify-content: center;
+  padding: 12px 12px calc(12px + env(safe-area-inset-bottom, 0px));
+  background: color-mix(in srgb, var(--bg) 28%, transparent);
+}
+.register-ov[hidden] { display: none !important; }
+.register-backdrop { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; background: transparent; }
+.register-sheet {
+  position: relative; width: min(100%, 520px); padding: 16px;
+  border: 1px solid var(--line); border-radius: var(--rd-radius-sheet, 20px) var(--rd-radius-sheet, 20px) 0 0;
+  background: var(--surface); box-shadow: var(--rd-shadow-3);
+}
+.register-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.register-head h2 { margin: 0; font-size: var(--rd-t-md); }
+.register-close { min-width: 44px; min-height: 44px; }
+.register-actions { display: grid; gap: 8px; }
+.register-actions [data-register-action] {
+  display: grid; gap: 2px; min-height: 56px; width: 100%;
+  padding: 12px; border: 1px solid var(--line); border-radius: var(--rd-radius-card, 14px);
+  background: var(--surface-2); color: var(--text); text-align: left; cursor: pointer;
+  font-family: var(--rd-font); font-size: var(--rd-t-sm); font-weight: 400; line-height: var(--rd-lh-body);
+}
+.register-actions [data-register-action] b { font-size: var(--rd-t-md); font-weight: 700; }
+.register-actions [data-register-action] span { color: var(--muted); font-size: var(--rd-t-xs); }
+.register-actions [data-register-action]:focus-visible,
+.register-close:focus-visible { outline: 2px solid var(--rd-accent); outline-offset: 2px; }
+#mobileMoreOv [data-mobile-more-tab][hidden], #mobileMoreOv .mobile-more-label[hidden] { display: none !important; }
+@media (min-width: 701px) { #registerOv { display: none !important; } }
+@media (prefers-reduced-motion: reduce) { #registerOv, #registerOv * { transition: none !important; } }
 /* ══ DETALLE · esquinas con luz y sólidos con acabado ═════════════
    Pasada de detalle sobre el sistema UNIFICADO (no es un sistema
    nuevo: mismos tokens --rd-*, cero hex, cero blur nuevo, Clásica
@@ -7724,125 +7843,6 @@ html[data-cabina-view="redesign"] .lightbox img{
   html[data-cabina-view="redesign"] #jrTable .jr-dia{
     background-image:var(--rd-solid-grad)}}
 
-/* ══ FASE 2 · SHELL ÚNICO Y SIDEBAR PERSISTENTE (reconstrucción, plan v2 §9 Fase 2) ══
-   Un solo sistema de navegación: el sidebar/dock #tabnav. Muere C6 como
-   barra (la barra de flujo y la barra de grupos dejan de ser navegación
-   principal en TODAS las vistas y anchos), C13 (rail) y C15 quedan
-   absorbidas por K11/K12: el activo lleva UN solo indicador (barra
-   lateral + fondo suave) y el foco sigue siendo el anillo de Fase 1,
-   distinto del activo. Solo tokens/var de la casa: cero hex nuevo. */
-/* F2-T2 · La barra de flujo y la de grupos ya no navegan. */
-#flowNav, #navGroupBar { display: none !important; }
-/* F2-T2 · Redesign ya no filtra #tabnav por flujo: las 16 pestañas viven
-   en el sidebar (desktop/tablet) o en el dock + Más (móvil). */
-html[data-cabina-view="redesign"] nav.tabnav#tabnav[data-active-flow] > .tabbtn.tabbtn[data-tab] { display: flex !important; }
-/* F2-T1 · Indicador de activo ÚNICO en el rail: misma señal en las 16
-   pestañas (también Estudio, que traía patrón propio) y ningún segundo
-   indicador por flujo (.flow-on sin .active no pinta nada). */
-@media (min-width: 1100px) {
-  nav.tabnav#tabnav > .tabbtn[data-tab] { white-space: nowrap; }
-  nav.tabnav#tabnav > .tabbtn[data-tab].active,
-  nav.tabnav#tabnav > .tabbtn[data-tab="estudio"].active {
-    background: var(--accent-soft) !important; color: var(--text) !important;
-    border-color: transparent !important; font-weight: 600;
-    box-shadow: inset 3px 0 0 var(--accent) !important;
-  }
-  #tabnav .tabbtn.flow-on:not(.active) {
-    background: transparent; color: var(--muted); box-shadow: none;
-  }
-}
-/* F2-T5 · Pastilla de sesión: único flotante del shell (sombra de
-   flotante --rd-shadow-3) y distancia a la parada cuando es calculable. */
-.topbar .clock #sessionPill { box-shadow: var(--rd-shadow-3); }
-#sessionPill .pill-stop { font-weight: 600; white-space: nowrap; }
-#sessionPill .pill-stop:empty { display: none; }
-/* F2-T4 · Anti-truncamiento: campos críticos de Sesión con ancho mínimo
-   de lectura; el placeholder corto diseñado sustituye al texto cortado. */
-.qgrid input[type="text"], .qgrid select { min-width: min(150px, 100%); }
-/* F2-T3 · Dock móvil: 4 destinos + Registrar central + Más. */
-#dockRegisterBtn { display: none; }
-@media (max-width: 700px) {
-  #tabnav #dockRegisterBtn {
-    display: flex !important; order: 3; flex: 1 1 0; min-width: 0; min-height: 56px;
-    flex-direction: column; align-items: center; justify-content: center; gap: 1px;
-    margin: 0 2px; padding: 4px 2px; border: 1px solid var(--accent);
-    border-radius: var(--rd-radius-sheet, 20px); background: var(--accent);
-    color: var(--accent-ink); font-family: var(--rd-font); font-size: var(--rd-t-xs); font-weight: 600; line-height: var(--rd-lh-dato);
-    cursor: pointer; touch-action: manipulation;
-  }
-  #tabnav #dockRegisterBtn::before { content: "+"; display: block; font-size: 20px; line-height: var(--rd-lh-dato); font-weight: 700; }
-  #tabnav #dockRegisterBtn:focus-visible { outline: 2px solid var(--rd-accent); outline-offset: 2px; }
-  #tabnav .tabbtn[data-tab="cabina"] { order: 1; }
-  #tabnav .tabbtn[data-tab="futuros"] { order: 2; }
-  #tabnav .tabbtn[data-tab="edge"] { order: 4; }
-  #tabnav .tabbtn[data-tab="calendario"] { order: 5; }
-  #tabnav #mobileMoreBtn { order: 6; }
-  /* En Redesign el botón Más vuelve al dock (PR3 lo ocultaba porque el
-     flujo navegaba; sin flujo, Más es la puerta a las demás secciones). */
-  html[data-cabina-view="redesign"] nav.tabnav#tabnav > #mobileMoreBtn { display: flex !important; }
-  /* En Redesign se ocultan del dock las 12 que no son destino del dock:
-     viven en la hoja Más / su buscador y en las subnav de sección. */
-  html[data-cabina-view="redesign"] nav.tabnav#tabnav > .tabbtn.tabbtn[data-tab="diario"][data-nav-group],
-  html[data-cabina-view="redesign"] nav.tabnav#tabnav > .tabbtn.tabbtn[data-tab="estadisticas"][data-nav-group],
-  html[data-cabina-view="redesign"] nav.tabnav#tabnav > .tabbtn.tabbtn[data-tab="correlaciones"][data-nav-group],
-  html[data-cabina-view="redesign"] nav.tabnav#tabnav > .tabbtn.tabbtn[data-tab="insights"][data-nav-group],
-  html[data-cabina-view="redesign"] nav.tabnav#tabnav > .tabbtn.tabbtn[data-tab="historial"][data-nav-group],
-  html[data-cabina-view="redesign"] nav.tabnav#tabnav > .tabbtn.tabbtn[data-tab="estudio"][data-nav-group],
-  html[data-cabina-view="redesign"] nav.tabnav#tabnav > .tabbtn.tabbtn[data-tab="playbook"][data-nav-group],
-  html[data-cabina-view="redesign"] nav.tabnav#tabnav > .tabbtn.tabbtn[data-tab="cuentas"][data-nav-group],
-  html[data-cabina-view="redesign"] nav.tabnav#tabnav > .tabbtn.tabbtn[data-tab="invest"][data-nav-group],
-  html[data-cabina-view="redesign"] nav.tabnav#tabnav > .tabbtn.tabbtn[data-tab="ideas"][data-nav-group],
-  html[data-cabina-view="redesign"] nav.tabnav#tabnav > .tabbtn.tabbtn[data-tab="calc"][data-nav-group],
-  html[data-cabina-view="redesign"] nav.tabnav#tabnav > .tabbtn.tabbtn[data-tab="ajustes"][data-nav-group] { display: none !important; }
-}
-/* F2-T3 · Hoja «Más»: buscador de secciones funcional. */
-.mobile-more-searchrow { display: grid; gap: 6px; margin-bottom: 12px; }
-.mobile-more-searchlab { font-size: var(--rd-t-xs); font-weight: 600; color: var(--muted); }
-#mobileMoreSearch {
-  min-height: 44px; width: 100%; padding: 10px 12px;
-  border: 1px solid var(--line); border-radius: var(--rd-radius-sm, 8px);
-  background: var(--surface-2); color: var(--text); font-family: var(--rd-font); font-size: var(--rd-t-sm); font-weight: 400; line-height: var(--rd-lh-body);
-}
-.mobile-more-results { display: grid; gap: 8px; }
-.mobile-more-results[hidden] { display: none !important; }
-.mobile-more-results [data-more-go] {
-  display: flex; align-items: center; min-height: 44px; width: 100%;
-  padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--rd-radius-sm, 8px);
-  background: var(--surface-2); color: var(--text); text-align: left;
-  font-family: var(--rd-font); font-size: var(--rd-t-sm); font-weight: 500; line-height: var(--rd-lh-dato); cursor: pointer;
-}
-.mobile-more-noresult { font-size: var(--rd-t-sm); color: var(--muted); margin: 0; }
-/* F2-T3 · Hoja Registrar (K7): 3 acciones grandes ≥44px. */
-.register-ov {
-  position: fixed; inset: 0; z-index: var(--rd-z-sheet, 120); display: flex;
-  align-items: flex-end; justify-content: center;
-  padding: 12px 12px calc(12px + env(safe-area-inset-bottom, 0px));
-  background: color-mix(in srgb, var(--bg) 28%, transparent);
-}
-.register-ov[hidden] { display: none !important; }
-.register-backdrop { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; background: transparent; }
-.register-sheet {
-  position: relative; width: min(100%, 520px); padding: 16px;
-  border: 1px solid var(--line); border-radius: var(--rd-radius-sheet, 20px) var(--rd-radius-sheet, 20px) 0 0;
-  background: var(--surface); box-shadow: var(--rd-shadow-3);
-}
-.register-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
-.register-head h2 { margin: 0; font-size: var(--rd-t-md); }
-.register-close { min-width: 44px; min-height: 44px; }
-.register-actions { display: grid; gap: 8px; }
-.register-actions [data-register-action] {
-  display: grid; gap: 2px; min-height: 56px; width: 100%;
-  padding: 12px; border: 1px solid var(--line); border-radius: var(--rd-radius-card, 14px);
-  background: var(--surface-2); color: var(--text); text-align: left; cursor: pointer;
-  font-family: var(--rd-font); font-size: var(--rd-t-sm); font-weight: 400; line-height: var(--rd-lh-body);
-}
-.register-actions [data-register-action] b { font-size: var(--rd-t-md); font-weight: 700; }
-.register-actions [data-register-action] span { color: var(--muted); font-size: var(--rd-t-xs); }
-.register-actions [data-register-action]:focus-visible,
-.register-close:focus-visible { outline: 2px solid var(--rd-accent); outline-offset: 2px; }
-#mobileMoreOv [data-mobile-more-tab][hidden], #mobileMoreOv .mobile-more-label[hidden] { display: none !important; }
-@media (min-width: 701px) { #registerOv { display: none !important; } }
-@media (prefers-reduced-motion: reduce) { #registerOv, #registerOv * { transition: none !important; } }
 </style>
 </head>
 <body>
