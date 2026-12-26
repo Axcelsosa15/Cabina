@@ -417,6 +417,21 @@ ok(sesion.includes('killZone.minutosFaltan') && sesion.includes('inicioET') &&
    sesion.includes('"en " + faltan + " min"') && sesion.includes('abriendo ahora'),
   'Sesión: cuenta atrás de Kill Zone con minutosFaltan e inicioET del motor');
 
+/* ── Micro-detalle CSS de la superficie (medido, no a ojo) ────────── */
+const cssCdin = src.slice(src.indexOf('const CSS = `'), src.indexOf('`;', src.indexOf('const CSS = `')));
+ok(!/font-size:\d+\.\d+px/.test(cssCdin),
+  'micro: ningún font-size con decimales en el CSS de Dinámicas (escala entera)');
+ok((cssCdin.match(/font-variant-numeric:tabular-nums/g) || []).length >= 2 &&
+   /\.cdin-panel\{[^}]*font-variant-numeric:tabular-nums/.test(cssCdin) &&
+   /\.cdin-card\{[^}]*font-variant-numeric:tabular-nums/.test(cssCdin),
+  'micro: cifras tabulares en panel y tarjeta, como el resto del sistema');
+ok(/\.cdin-sec\{margin-top:16px;padding-top:12px/.test(cssCdin) &&
+   /\.cdin-vapid\{margin-top:16px;padding-top:12px/.test(cssCdin),
+  'micro: secciones hermanas con el mismo padding-top (12px)');
+ok(cssCdin.includes('.cdin-tokrow button:hover{border-color:var(--accent,#4fb3a0)}') &&
+   cssCdin.includes('.cdin-copy:hover{border-color:var(--accent,#4fb3a0)}'),
+  'micro: hover de acento en los dos botones de borde neutro (tokens y copiar)');
+
 
 console.log('\n' + (count - failed.length) + '/' + count + ' aserciones en verde');
 if (failed.length) { console.error('FALLOS: ' + failed.join(' · ')); process.exit(1); }
