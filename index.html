@@ -6925,7 +6925,9 @@ html[data-cabina-view="redesign"] body {
    SOLO en Redesign (tokens --rd-*, cero hex nuevo); en Clásica quedan
    sobrios con la capa base. Fondo editable: aurora (defecto), calor
    oscuro (manchas de calor difusas en movimiento lento, solo
-   transform/opacity, velo oscuro para AA) o ninguno. Reduced-motion
+   transform/opacity, velo oscuro para AA), carbón oro (carbón casi
+   negro con resplandores dorados difusos desde las esquinas, misma
+   técnica, deriva y velo para AA) o ninguno. Reduced-motion
    editable y prefers-reduced-motion dejan todo estático. */
 html[data-cabina-view="redesign"] .traza-sheet{
   background:color-mix(in srgb,black 45%,transparent);
@@ -6963,7 +6965,7 @@ html[data-cabina-view="redesign"] .traza-esc-card{
     border-color:color-mix(in srgb,var(--rd-accent) 70%,var(--rd-border))}}
 html[data-cabina-view="redesign"][data-rd-motion="completo"] .traza-card{
   animation:rd-design-rise var(--rd-motion) var(--rd-ease) backwards}
-/* Fondo: ninguno apaga la aurora; calor oscuro la sustituye. */
+/* Fondo: ninguno apaga la aurora; calor oscuro y carbón oro la sustituyen. */
 html[data-cabina-view="redesign"][data-rd-background="ninguno"] body::before{display:none}
 @keyframes rd-calor{
   from{transform:scale(1.12) translate3d(-2%,-1%,0);opacity:.82}
@@ -6982,15 +6984,34 @@ html[data-cabina-view="redesign"][data-rd-background="calor"] body::before{
   filter:blur(42px) saturate(1.45);
   transform:scale(1.16);will-change:transform,opacity;
   animation:rd-calor 26s ease-in-out infinite alternate}
+@keyframes rd-carbon{
+  from{transform:scale(1.12) translate3d(1.5%,-1%,0);opacity:.84}
+  to{transform:scale(1.19) translate3d(-2%,1.5%,0);opacity:1}}
+html[data-cabina-view="redesign"][data-rd-background="carbon"] body::before{
+  background:
+    linear-gradient(color-mix(in srgb,black 56%,transparent),
+      color-mix(in srgb,black 56%,transparent)),
+    radial-gradient(54rem 38rem at 6% 0%,
+      color-mix(in srgb,var(--rd-warn) 30%,transparent),transparent 62%),
+    radial-gradient(48rem 34rem at 96% 6%,
+      color-mix(in srgb,var(--rd-warn) 22%,transparent),transparent 60%),
+    radial-gradient(50rem 36rem at 98% 102%,
+      color-mix(in srgb,var(--rd-warn) 18%,transparent),transparent 62%),
+    color-mix(in srgb,black 94%,var(--rd-warn));
+  filter:blur(42px) saturate(1.3);
+  transform:scale(1.16);will-change:transform,opacity;
+  animation:rd-carbon 22s ease-in-out infinite alternate}
 html[data-cabina-view="redesign"][data-rd-motion="reducido"] .traza-card,
-html[data-cabina-view="redesign"][data-rd-motion="reducido"][data-rd-background="calor"] body::before{
+html[data-cabina-view="redesign"][data-rd-motion="reducido"][data-rd-background="calor"] body::before,
+html[data-cabina-view="redesign"][data-rd-motion="reducido"][data-rd-background="carbon"] body::before{
   animation:none}
 html[data-cabina-view="redesign"][data-rd-motion="reducido"] .traza-cifra,
 html[data-cabina-view="redesign"][data-rd-motion="reducido"] .traza-esc-card{transition:none}
 html[data-cabina-view="redesign"][data-rd-motion="reducido"] .traza-cifra:active{transform:none}
 @media (prefers-reduced-motion:reduce){
   html[data-cabina-view="redesign"] .traza-card,
-  html[data-cabina-view="redesign"][data-rd-background="calor"] body::before{
+  html[data-cabina-view="redesign"][data-rd-background="calor"] body::before,
+  html[data-cabina-view="redesign"][data-rd-background="carbon"] body::before{
     animation:none !important}
   html[data-cabina-view="redesign"] .traza-cifra,
   html[data-cabina-view="redesign"] .traza-esc-card{transition:none !important}}
