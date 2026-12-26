@@ -1,1 +1,65 @@
-LyogQ29hY2ggZGUgZGlzY2lwbGluYSBleHBsaWNhYmxlICgjMTYwKTogbW9kZWxvIHB1cm8gKyBwYW5lbCBlbiBJbmljaW8uCiAgIENhZGEgc2XDsWFsIGxsZXZhIGNvc3RvLCBmZWNoYXMvaWRzIGRlIGV2aWRlbmNpYSB5IGFjY2nDs24gZGUgcHLDs3hpbWEKICAgc2VzacOzbjsgc2luIGRhdGEgbyBiYWpvIG11ZXN0cmEgbcOtbmltYSBsbyBkaWNlLCBubyBpbnZlbnRhLiAqLwppbXBvcnQgeyByZWFkRmlsZVN5bmMgfSBmcm9tICdub2RlOmZzJzsKaW1wb3J0IHsgZGlybmFtZSwgam9pbiB9IGZyb20gJ25vZGU6cGF0aCc7CmltcG9ydCB7IGZpbGVVUkxUb1BhdGggfSBmcm9tICdub2RlOnVybCc7CmltcG9ydCAnLi4vY29hY2guanMnOwppbXBvcnQgJy4uL2ludGVsaWdlbmNpYS5qcyc7CmNvbnN0IEMgPSBnbG9iYWxUaGlzLkNhYmluYUNvYWNoLCBJID0gZ2xvYmFsVGhpcy5DYWJpbmFJbnRlbGlnZW5jaWE7CmNvbnN0IHJhaXogPSBqb2luKGRpcm5hbWUoZmlsZVVSTFRvUGF0aChpbXBvcnQubWV0YS51cmwpKSwgJy4uJyk7CmNvbnN0IGZhbGxvcyA9IFtdOwpjb25zdCBvayA9IChjLCB0LCBkKSA9PiB7IGNvbnNvbGUubG9nKGAgICR7YyA/ICfinIUnIDogJ+KdjCd9ICR7dH0ke2QgIT0gbnVsbCA/ICcgICAnICsgZCA6ICcnfWApOyBpZiAoIWMpIGZhbGxvcy5wdXNoKHQpOyB9OwoKLy8gc2luIGRhdGE6IGhvbmVzdG8KbGV0IG91dCA9IEMuZXhwbGljYSh7IG9wZXJhY2lvbmVzOiAwLCBzZW5hbGVzOiBbXSwgcGF0cm9uZXM6IFtdIH0pOwpvayhvdXQuZXN0YWRvID09PSAnc2luLWRhdGEnICYmIC9ubyBpbnZlbnRhLy50ZXN0KG91dC5yYXpvbiksICdzaW4gb3BlcmFjaW9uZXM6IGxvIGRpY2UnKTsKLy8gYmFqbyBtdWVzdHJhIG3DrW5pbWE6IGFuw6ljZG90YSwgbm8gcGF0csOzbgpvdXQgPSBDLmV4cGxpY2EoeyBvcGVyYWNpb25lczogNSwgc2VuYWxlczogWwogIHsgY2xhdmU6ICduZXJ2aW9zJywgdGV4dG86ICdzYWxpc3RlIHBvciBuZXJ2aW9zJywgY2F0OiAzLCBuOiAyLCBwbmw6IC0yMDAsIGZlY2hhczogWycyMDI2LTEyLTE0J10sIGlkczogWydhJywgJ2InXSB9XSwgcGF0cm9uZXM6IFtdIH0pOwpvayhvdXQuZXN0YWRvID09PSAnc2luLXBhdHJvbicgJiYgb3V0LnNlbmFsZXMubGVuZ3RoID09PSAwICYmIC9tdWVzdHJhIG3DrW5pbWEgZGUgMy8udGVzdChvdXQucmF6b24pLAogICduPTIgbm8gc2UgZGlzZnJhemEgZGUgcGF0csOzbicpOwovLyBzZcOxYWwgY29uIGV2aWRlbmNpYTogY29zdG8sIGZlY2hhcywgaWRzIHkgYWNjacOzbgpvdXQgPSBDLmV4cGxpY2EoeyBvcGVyYWNpb25lczogMjAsIHNlbmFsZXM6IFsKICB7IGNsYXZlOiAncmV2YW5jaGFfdGllbXBvJywgdGV4dG86ICdyZXZhbmNoYScsIGNhdDogMywgbjogMywgcG5sOiAtMTgwLjAwNSwgZmVjaGFzOiBbJzIwMjYtMTItMTQnLCAnMjAyNi0xMi0xNSddLCBpZHM6IFsncjEnLCAncjInLCAncjMnXSB9LAogIHsgY2xhdmU6ICdzaW5fc3RvcCcsIHRleHRvOiAnc2luIHN0b3AgZXNjcml0bycsIGNhdDogMiwgbjogNCwgcG5sOiAtMzIwLCBmZWNoYXM6IFsnMjAyNi0xMi0xNCddLCBpZHM6IFsnczEnLCAnczInLCAnczMnLCAnczQnXSB9LAogIHsgY2xhdmU6ICdpbnZlbnRhZGEnLCB0ZXh0bzogJ3gnLCBuOiA5LCBwbmw6IC05OTksIGlkczogWyd6J10gfV0sIHBhdHJvbmVzOiBbXSB9KTsKb2sob3V0LmVzdGFkbyA9PT0gJ2V2aWRlbmNpYScgJiYgb3V0LnNlbmFsZXMubGVuZ3RoID09PSAyLCAnc2XDsWFsIGRlc2Nvbm9jaWRhIGZ1ZXJhJyk7Cm9rKG91dC5zZW5hbGVzWzBdLmNsYXZlID09PSAnc2luX3N0b3AnICYmIG91dC5zZW5hbGVzWzBdLnBubCA9PT0gLTMyMCwgJ29yZGVuOiBsYSBxdWUgbcOhcyBjdWVzdGEgcHJpbWVybycpOwpvayhvdXQuc2VuYWxlc1sxXS5wbmwgPT09IC0xODAuMDEgfHwgb3V0LnNlbmFsZXNbMV0ucG5sID09PSAtMTgwLCAncG5sIHJlZG9uZGVhZG8gYSBjZW50YXZvJywgb3V0LnNlbmFsZXNbMV0ucG5sKTsKb2sob3V0LnNlbmFsZXMuZXZlcnkoeCA9PiB4LmFjY2lvbi5zdGFydHNXaXRoKCdQcsOzeGltYSBzZXNpw7NuOicpICYmIHguaWRzLmxlbmd0aCA9PT0geC5uICYmIHguZmVjaGFzLmxlbmd0aCksCiAgJ2NhZGEgc2XDsWFsOiBhY2Npw7NuICsgaWRzICsgZmVjaGFzJyk7Ci8vIHBhdHJvbmVzIGRlIGludGVsaWdlbmNpYS5qcyBlbnRyYW4gY29uIGV2aWRlbmNpYSB0cmF6YWJsZQpjb25zdCBUID0gKGlkLCBmZWNoYSwgcG5sLCBleHRyYSA9IHt9KSA9PiAoeyBzb3VyY2VfcGF0aDogYHRyYWRlcy8ke2lkfWAsIGZlY2hhLCBpbnN0cnVtZW50bzogJ01OUScsCiAgZGlyZWNjaW9uOiAnbG9uZycsIGNvbnRyYXRvczogMSwgcG5sLCByOiBwbmwgLyAxNTAsIHNldHVwOiAnYXQtZW1hJywgdGFnczogW10sIC4uLmV4dHJhIH0pOwpjb25zdCBmaWxhcyA9IFtUKCdmMScsICcyMDI2LTEyLTE0VDE1OjMwOjAwWicsIC0xMjAsIHsgc2V0dXA6IG51bGwgfSksCiAgVCgnZjInLCAnMjAyNi0xMi0xNVQxNTozMDowMFonLCAtODAsIHsgc2V0dXA6IG51bGwgfSksCiAgVCgnZjMnLCAnMjAyNi0xMi0xNlQxNTozMDowMFonLCAtMTAwLCB7IHNldHVwOiBudWxsIH0pXTsKb3V0ID0gQy5leHBsaWNhKHsgb3BlcmFjaW9uZXM6IDMsIHNlbmFsZXM6IFtdLCBwYXRyb25lczogSS5jb2FjaChmaWxhcywgW10pLnBhdHJvbmVzIH0pOwpvayhvdXQucGF0cm9uZXMuc29tZSh4ID0+IHguaWQgPT09ICdmdWVyYS1kZS1wbGFuJyAmJiB4LnBubCA9PT0gLTMwMCksCiAgJ3BhdHLDs24gZnVlcmEtZGUtcGxhbiDiiJIzMDAnLCBKU09OLnN0cmluZ2lmeShvdXQucGF0cm9uZXMubWFwKHAgPT4gcC5pZCkpKTsKY29uc3QgZnAgPSBvdXQucGF0cm9uZXMuZmluZCh4ID0+IHguaWQgPT09ICdmdWVyYS1kZS1wbGFuJyk7Cm9rKGZwLmV2aWRlbmNpYS5qb2luKCcsJykgPT09ICd0cmFkZXMvZjEsdHJhZGVzL2YyLHRyYWRlcy9mMycKICAmJiBmcC5hY2Npb24uc3RhcnRzV2l0aCgnUHLDs3hpbWEgc2VzacOzbjonKSwgJ2V2aWRlbmNpYSBleGFjdGEgKyBhY2Npw7NuJyk7Ci8vIFVJOiBwYW5lbCBlbiBJbmljaW8sIG3Ds2R1bG8gY2FyZ2FkbywgY2FzY28gY29tcGxldG8KY29uc3QgaHRtbCA9IHJlYWRGaWxlU3luYyhqb2luKHJhaXosICdpbmRleC5odG1sJyksICd1dGY4Jyk7CmNvbnN0IGFwcCA9IHJlYWRGaWxlU3luYyhqb2luKHJhaXosICdhcHAuanMnKSwgJ3V0ZjgnKTsKY29uc3Qgc3cgPSByZWFkRmlsZVN5bmMoam9pbihyYWl6LCAnc3cuanMnKSwgJ3V0ZjgnKTsKb2soaHRtbC5pbmNsdWRlcygnaWQ9InBhbmVsQ29hY2giJykgJiYgaHRtbC5pbmNsdWRlcygnaWQ9ImNvYWNoSG9tZSInKSwgJ3BhbmVsIGNvYWNoIGVuIEluaWNpbycpOwpvayhodG1sLmluZGV4T2YoJ2lkPSJwYW5lbERpc2NpcGxpbmUiJykgPCBodG1sLmluZGV4T2YoJ2lkPSJwYW5lbENvYWNoIicpCiAgJiYgaHRtbC5pbmRleE9mKCdpZD0icGFuZWxDb2FjaCInKSA8IGh0bWwuaW5kZXhPZignaWQ9InBhbmVsSGlzdCInKSwgJ3RyYXMgRGlzY2lwbGluYSwgYW50ZXMgZGUgSGlzdG9yaWFsJyk7Cm9rKGh0bWwuaW5jbHVkZXMoJzxzY3JpcHQgc3JjPSIuL2ludGVsaWdlbmNpYS5qcyI+PC9zY3JpcHQ+JyksICdpbnRlbGlnZW5jaWEuanMgY2FyZ2FkbycpOwpvayhzdy5pbmNsdWRlcygiJy4vaW50ZWxpZ2VuY2lhLmpzJyIpLCAnaW50ZWxpZ2VuY2lhLmpzIGVuIGNhc2NvIG9mZmxpbmUnKTsKb2soYXBwLmluY2x1ZGVzKCdmdW5jdGlvbiByZW5kZXJDb2FjaERpc2NpcGxpbmEoKScpICYmIGFwcC5pbmNsdWRlcygnQ2FiaW5hQ29hY2guZXhwbGljYScpCiAgJiYgYXBwLmluY2x1ZGVzKCdDYWJpbmFJbnRlbGlnZW5jaWEuY29hY2gnKSwgJ3JlbmRlciByZXVzYSBzZW5hbGVzRGUgKyBpbnRlbGlnZW5jaWEgKyBleHBsaWNhJyk7Cm9rKC8jcGFuZWxDb2FjaCBcLmJ0blx7bWluLWhlaWdodDo0NHB4XH0vLnRlc3QoaHRtbCkgJiYgLyNwYW5lbENvYWNoIFwuY29hY2gtZXYgcFx7Zm9udC1zaXplOjExXC41cHhcfS8udGVzdChodG1sKSwKICAnc3VlbG9zIDQ0cHgvMTEuNXB4Jyk7Ci8vIEFsY2FuY2U6IHNvbG8gZWwgYmxvcXVlIENTUyBkZWwgY29hY2ggKGRlIHN1IGNvbWVudGFyaW8gYSBzdSDDumx0aW1hIHJlZ2xhKS4KLy8gTGFzIGNhcGFzIHBvc3RlcmlvcmVzICgjMjEzLyMyMTQvIzIxNykgZGVmaW5lbiBzdXMgcHJvcGlvcyB0b2tlbnMgLS1yZC0qCi8vIGxlZ8OtdGltb3MgeSBubyBzb24gcGFydGUgZGUgZXN0YSBjYXBhLgpjb25zdCBjb2FjaENzcyA9IGh0bWwuc2xpY2UoaHRtbC5pbmRleE9mKCdDb2FjaCBleHBsaWNhYmxlJyksCiAgaHRtbC5pbmRleE9mKCcjcGFuZWxDb2FjaCAuYnRue21pbi1oZWlnaHQ6NDRweH0nKSArICcjcGFuZWxDb2FjaCAuYnRue21pbi1oZWlnaHQ6NDRweH0nLmxlbmd0aCk7Cm9rKCEvLS1yZC1bYS16LV0qOi8udGVzdChjb2FjaENzcyksICdzaW4gdG9rZW5zIG51ZXZvcywgc29sbyAtLXJkLSogZXhpc3RlbnRlcycpOwoKY29uc29sZS5sb2coZmFsbG9zLmxlbmd0aCA/IGBcbuKdjCAke2ZhbGxvcy5sZW5ndGh9IGZhbGxvc2AgOiAnXG7inIUgY29hY2gtZGlzY2lwbGluYScpOwpwcm9jZXNzLmV4aXQoZmFsbG9zLmxlbmd0aCA/IDEgOiAwKTsK
+/* Coach de disciplina explicable (#160): modelo puro + panel en Inicio.
+   Cada señal lleva costo, fechas/ids de evidencia y acción de próxima
+   sesión; sin data o bajo muestra mínima lo dice, no inventa. */
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import '../coach.js';
+import '../inteligencia.js';
+const C = globalThis.CabinaCoach, I = globalThis.CabinaInteligencia;
+const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
+const fallos = [];
+const ok = (c, t, d) => { console.log(`  ${c ? '✅' : '❌'} ${t}${d != null ? '   ' + d : ''}`); if (!c) fallos.push(t); };
+
+// sin data: honesto
+let out = C.explica({ operaciones: 0, senales: [], patrones: [] });
+ok(out.estado === 'sin-data' && /no inventa/.test(out.razon), 'sin operaciones: lo dice');
+// bajo muestra mínima: anécdota, no patrón
+out = C.explica({ operaciones: 5, senales: [
+  { clave: 'nervios', texto: 'saliste por nervios', cat: 3, n: 2, pnl: -200, fechas: ['2026-12-14'], ids: ['a', 'b'] }], patrones: [] });
+ok(out.estado === 'sin-patron' && out.senales.length === 0 && /muestra mínima de 3/.test(out.razon),
+  'n=2 no se disfraza de patrón');
+// señal con evidencia: costo, fechas, ids y acción
+out = C.explica({ operaciones: 20, senales: [
+  { clave: 'revancha_tiempo', texto: 'revancha', cat: 3, n: 3, pnl: -180.005, fechas: ['2026-12-14', '2026-12-15'], ids: ['r1', 'r2', 'r3'] },
+  { clave: 'sin_stop', texto: 'sin stop escrito', cat: 2, n: 4, pnl: -320, fechas: ['2026-12-14'], ids: ['s1', 's2', 's3', 's4'] },
+  { clave: 'inventada', texto: 'x', n: 9, pnl: -999, ids: ['z'] }], patrones: [] });
+ok(out.estado === 'evidencia' && out.senales.length === 2, 'señal desconocida fuera');
+ok(out.senales[0].clave === 'sin_stop' && out.senales[0].pnl === -320, 'orden: la que más cuesta primero');
+ok(out.senales[1].pnl === -180.01 || out.senales[1].pnl === -180, 'pnl redondeado a centavo', out.senales[1].pnl);
+ok(out.senales.every(x => x.accion.startsWith('Próxima sesión:') && x.ids.length === x.n && x.fechas.length),
+  'cada señal: acción + ids + fechas');
+// patrones de inteligencia.js entran con evidencia trazable
+const T = (id, fecha, pnl, extra = {}) => ({ source_path: `trades/${id}`, fecha, instrumento: 'MNQ',
+  direccion: 'long', contratos: 1, pnl, r: pnl / 150, setup: 'at-ema', tags: [], ...extra });
+const filas = [T('f1', '2026-12-14T15:30:00Z', -120, { setup: null }),
+  T('f2', '2026-12-15T15:30:00Z', -80, { setup: null }),
+  T('f3', '2026-12-16T15:30:00Z', -100, { setup: null })];
+out = C.explica({ operaciones: 3, senales: [], patrones: I.coach(filas, []).patrones });
+ok(out.patrones.some(x => x.id === 'fuera-de-plan' && x.pnl === -300),
+  'patrón fuera-de-plan −300', JSON.stringify(out.patrones.map(p => p.id)));
+const fp = out.patrones.find(x => x.id === 'fuera-de-plan');
+ok(fp.evidencia.join(',') === 'trades/f1,trades/f2,trades/f3'
+  && fp.accion.startsWith('Próxima sesión:'), 'evidencia exacta + acción');
+// UI: panel en Inicio, módulo cargado, casco completo
+const html = readFileSync(join(raiz, 'index.html'), 'utf8');
+const app = readFileSync(join(raiz, 'app.js'), 'utf8');
+const sw = readFileSync(join(raiz, 'sw.js'), 'utf8');
+ok(html.includes('id="panelCoach"') && html.includes('id="coachHome"'), 'panel coach en Inicio');
+ok(html.indexOf('id="panelDiscipline"') < html.indexOf('id="panelCoach"')
+  && html.indexOf('id="panelCoach"') < html.indexOf('id="panelHist"'), 'tras Disciplina, antes de Historial');
+ok(html.includes('<script src="./inteligencia.js"></script>'), 'inteligencia.js cargado');
+ok(sw.includes("'./inteligencia.js'"), 'inteligencia.js en casco offline');
+ok(app.includes('function renderCoachDisciplina()') && app.includes('CabinaCoach.explica')
+  && app.includes('CabinaInteligencia.coach'), 'render reusa senalesDe + inteligencia + explica');
+ok(/#panelCoach \.btn\{min-height:44px\}/.test(html) && /#panelCoach \.coach-ev p\{font-size:11\.5px\}/.test(html),
+  'suelos 44px/11.5px');
+// Alcance: solo el bloque CSS del coach (de su comentario a su última regla).
+// Las capas posteriores (#213/#214/#217) definen sus propios tokens --rd-*
+// legítimos y no son parte de esta capa.
+const coachCss = html.slice(html.indexOf('Coach explicable'),
+  html.indexOf('#panelCoach .btn{min-height:44px}') + '#panelCoach .btn{min-height:44px}'.length);
+ok(!/--rd-[a-z-]*:/.test(coachCss), 'sin tokens nuevos, solo --rd-* existentes');
+
+console.log(fallos.length ? `\n❌ ${fallos.length} fallos` : '\n✅ coach-disciplina');
+process.exit(fallos.length ? 1 : 0);
