@@ -26,7 +26,7 @@
  * - settings.window: ventana de sesión "8:30-11:00" u {inicio,fin};
  *   solo mueve la hora de la notificación de cierre (fin - 30 min).
  *
- * Kill zones ET fijas (lun-vie): Londres 2:00, NY AM 8:30, NY PM 13:30.
+ * Kill Zones ET fijas (lun-vie): Londres 2:00, NY AM 8:30, NY PM 13:30.
  * Para el historial por franja, esos nombres significan Londres
  * 2:00-5:00, NY AM 8:30-11:00 y NY PM 13:30-16:00 ET.
  *
@@ -41,7 +41,7 @@
  * devuelve el aviso mientras la condición se cumple (killzone, noticia
  * y cierre pueden repetirse en llamadas seguidas). El llamante debe
  * deduplicar por id antes de mostrar/enviar: guardar los ids ya
- * enviados por fecha (y nombre de kill zone) y no reenviarlos.
+ * enviados por fecha (y nombre de Kill Zone) y no reenviarlos.
  * `anterior` (snapshot previo o lista de ids ya enviados) solo evita
  * re-disparar limite-80/limite-100/killzone ya cruzados; no sustituye
  * la deduplicación del llamante.
@@ -668,7 +668,7 @@
     if (kz && kz.minutosFaltan <= 15 && (checklistIncompleto || hayNoticia) && !kzYaAvisada) {
       avisos.push({
         id: 'killzone',
-        titulo: `Kill zone ${kz.nombre} en ${kz.minutosFaltan} min`,
+        titulo: `Kill Zone ${kz.nombre} en ${kz.minutosFaltan} min`,
         cuerpo: `${kz.nombre} abre ${kz.inicioET} ET.` +
           (checklistIncompleto
             ? ` Checklist ${chk.hechos}/${chk.total}; faltan ${chk.faltan.join(', ')}.`

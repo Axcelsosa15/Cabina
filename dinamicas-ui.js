@@ -326,7 +326,7 @@
         entrada: lim ? { snapshot: conPnl(-lim), ahoraET: '10:00' } : null },
       { id: 'limite-80', cuando: 'Si tu pérdida llega al 80% del límite',
         entrada: lim ? { snapshot: conPnl(-0.8 * lim), ahoraET: '10:00' } : null },
-      { id: 'killzone', cuando: 'Al abrir una kill zone con checklist incompleto o noticia cerca',
+      { id: 'killzone', cuando: 'Al abrir una Kill Zone con checklist incompleto o noticia cerca',
         entrada: { snapshot: { ...contrato,
             checklist: { hechos: 0, total: Math.max(1, contrato.checklist.total || 1), faltan: contrato.checklist.faltan },
             proximaKillZone: { nombre: 'NY AM', inicioET: '08:30', minutosFaltan: 10 } },
@@ -391,7 +391,7 @@
   const REGLAS_PUSH = [
     ['limite-80', 'Límite diario al 80%'],
     ['limite-100', 'Límite diario alcanzado'],
-    ['killzone', 'Kill zone con checklist incompleto o noticia'],
+    ['killzone', 'Kill Zone con checklist incompleto o noticia'],
     ['noticia', 'Noticia de alto impacto'],
     ['cierre', 'Cierre de sesión'],
   ];
@@ -789,7 +789,7 @@ html[data-cabina-view="redesign"] .cdin-verdict{border-radius:var(--rd-radius-md
     if (!h.avisos.length) {
       box.append(el('p', 'cdin-origen',
         'Hoy no se ha enviado ningún aviso todavía: salen al cruzar tu límite, ' +
-        'en las kill zones y al cierre, o cuando quieras con «Probar avisos» en la tarjeta.'));
+        'en las Kill Zones y al cierre, o cuando quieras con «Probar avisos» en la tarjeta.'));
       return;
     }
     for (const a of h.avisos) {
@@ -822,9 +822,9 @@ html[data-cabina-view="redesign"] .cdin-verdict{border-radius:var(--rd-radius-md
     if (kzLinea) {
       const kz = sim && sim.contrato.proximaKillZone;
       kzLinea.textContent = kz
-        ? 'Próxima kill zone: ' + kz.nombre + ' · ' + kz.inicioET + ' ET · ' +
+        ? 'Próxima Kill Zone: ' + kz.nombre + ' · ' + kz.inicioET + ' ET · ' +
           (kz.minutosFaltan <= 0 ? 'abriendo ahora' : 'en ' + kz.minutosFaltan + ' min')
-        : 'Sin próxima kill zone calculable con tus datos.';
+        : 'Sin próxima Kill Zone calculable con tus datos.';
     }
     if (!box) return;
     box.replaceChildren();
