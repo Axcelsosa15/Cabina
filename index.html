@@ -5982,6 +5982,25 @@ nav.tabnav#tabnav > .tabbtn.tabbtn-child[data-tab],
   --rd-motion: var(--mo);
   --rd-ease: var(--ease);
   --rd-touch: 44px;
+  /* ── SISTEMA UNIFICADO · una sola escala por eje (vista Redesign) ──
+     Radios: sm = micro-etiquetas e iconos · control = botones/inputs ·
+     md = TARJETAS · card = PANELES · lg = hojas y diálogos · pill.
+     Sombras: shadow-1 = tarjeta · shadow-card = panel sólido ·
+     shadow-2 = superficie elevada/hoja · --rd-glass-shadow = cristal
+     con blur (la define la capa Smart Glass, único dueño del cristal).
+     Superficie: blur SOLO en shell, paneles y hojas; tarjetas
+     translúcidas SIN blur; chips, botones e inputs SÓLIDOS.
+     Espaciado: --rd-space-1..6 y el eje de densidad editable
+     --rd-design-panel/row/gap. Motion: --rd-motion y --rd-motion-fast
+     con --rd-ease, sin curvas ni duraciones sueltas. */
+  --rd-glass-blur-shell: calc(var(--rd-glass-blur, 14px) + 4px);
+  /* Línea de luz superior de TODA superficie (cristal y sólidos):
+     un solo token; antes se repetía literal en tres capas. */
+  --rd-edge-light: inset 0 1px 0 color-mix(in srgb, white var(--rd-glass-edge, 55%), transparent);
+  /* Sombra del botón primario: luz superior + halo del acento. Era la
+     última sombra escrita a mano en las capas Redesign. */
+  --rd-shadow-primary: var(--rd-edge-light),
+    0 6px 18px color-mix(in srgb, var(--rd-accent) 28%, transparent);
 }
 /* Superficies principales migradas a --rd-* (mismo aspecto, un vocabulario). */
 section.panel {
@@ -6827,36 +6846,22 @@ html[data-cabina-view="redesign"] body::before {
       color-mix(in srgb, var(--rd-warn) calc(var(--rd-aurora-strength) * .55), transparent), transparent 62%),
     var(--rd-bg);
 }
-/* Superficies de cristal: translúcidas, blur solo en el shell y paneles,
-   borde luminoso superior y sombra en capas. */
-html[data-cabina-view="redesign"] section.panel,
-html[data-cabina-view="redesign"] .card,
-html[data-cabina-view="redesign"] .settings-page,
-html[data-cabina-view="redesign"] .tile,
-html[data-cabina-view="redesign"] .lab-kpi {
-  background: color-mix(in srgb, var(--rd-surface) var(--rd-glass-alpha), transparent);
-  -webkit-backdrop-filter: blur(var(--rd-glass-blur)) saturate(1.35);
-  backdrop-filter: blur(var(--rd-glass-blur)) saturate(1.35);
-  border: 1px solid color-mix(in srgb, var(--rd-accent) var(--rd-glass-edge), var(--rd-border));
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, white var(--rd-glass-edge), transparent),
-    0 1px 2px color-mix(in srgb, var(--rd-text) 8%, transparent),
-    0 12px 32px color-mix(in srgb, var(--rd-text) 10%, transparent);
-}
-html[data-cabina-view="redesign"] .topbar,
-html[data-cabina-view="redesign"] nav.tabnav#tabnav,
-html[data-cabina-view="redesign"] .cab-flow-nav,
-html[data-cabina-view="redesign"] .mobile-more-sheet,
-html[data-cabina-view="redesign"] .modal-card,
-html[data-cabina-view="redesign"] .dialog,
+/* Superficies de cristal: las gobierna UNA sola capa, Smart Glass
+   (paneles/shell/hojas con blur; tarjetas sin blur). Esta capa ya no
+   define superficies: aquí solo viven la aurora, la densidad, el
+   motion de entrada y la nitidez. Antes había dos definiciones en
+   conflicto de las mismas superficies (blur en .card/.tile contra el
+   «sin blur» de Smart Glass, y dos sombras de cristal distintas);
+   queda la de Smart Glass, con los tokens del sistema. El único
+   residuo propio es el diálogo genérico [role=dialog], que Smart
+   Glass no enumera: entra con los mismos tokens. */
 html[data-cabina-view="redesign"] [role="dialog"] {
-  background: color-mix(in srgb, var(--rd-surface) var(--rd-glass-alpha), transparent);
-  -webkit-backdrop-filter: blur(calc(var(--rd-glass-blur) + 4px)) saturate(1.45);
-  backdrop-filter: blur(calc(var(--rd-glass-blur) + 4px)) saturate(1.45);
-  border-color: color-mix(in srgb, var(--rd-accent) var(--rd-glass-edge), var(--rd-border));
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, white var(--rd-glass-edge), transparent),
-    0 16px 40px color-mix(in srgb, var(--rd-text) 14%, transparent);
+  background: var(--rd-glass-bg);
+  -webkit-backdrop-filter: blur(var(--rd-glass-blur-shell)) saturate(1.35);
+  backdrop-filter: blur(var(--rd-glass-blur-shell)) saturate(1.35);
+  border: 1px solid var(--rd-glass-border);
+  border-radius: var(--rd-radius-lg);
+  box-shadow: var(--rd-glass-shadow);
 }
 /* Densidad del diseño: el aire cambia, los suelos no. */
 html[data-cabina-view="redesign"] .tab section.panel .body,
@@ -6871,7 +6876,7 @@ html[data-cabina-view="redesign"] .panel .body > .col { gap: var(--rd-design-gap
 }
 html[data-cabina-view="redesign"][data-rd-motion="completo"] .tab.active section.panel,
 html[data-cabina-view="redesign"][data-rd-motion="completo"] .tab.active .settings-page {
-  animation: rd-design-rise .45s cubic-bezier(.22,1,.36,1) backwards;
+  animation: rd-design-rise var(--rd-motion) var(--rd-ease) backwards;
 }
 html[data-cabina-view="redesign"][data-rd-motion="completo"] .tab.active section.panel:nth-of-type(2) { animation-delay: .05s; }
 html[data-cabina-view="redesign"][data-rd-motion="completo"] .tab.active section.panel:nth-of-type(3) { animation-delay: .1s; }
@@ -6879,7 +6884,7 @@ html[data-cabina-view="redesign"][data-rd-motion="completo"] .tab.active section
 html[data-cabina-view="redesign"] .btn,
 html[data-cabina-view="redesign"] .card,
 html[data-cabina-view="redesign"] .tile {
-  transition: transform var(--rd-motion-fast) cubic-bezier(.22,1,.36,1),
+  transition: transform var(--rd-motion-fast) var(--rd-ease),
     box-shadow var(--rd-motion-fast) var(--rd-ease),
     border-color var(--rd-motion-fast) var(--rd-ease);
 }
@@ -6931,18 +6936,18 @@ html[data-cabina-view="redesign"] .traza-sheet{
   background:color-mix(in srgb,black 45%,transparent);
   -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 html[data-cabina-view="redesign"] .traza-card{
-  background:color-mix(in srgb,var(--rd-surface) var(--rd-glass-alpha),transparent);
-  -webkit-backdrop-filter:blur(calc(var(--rd-glass-blur) + 4px)) saturate(1.45);
-  backdrop-filter:blur(calc(var(--rd-glass-blur) + 4px)) saturate(1.45);
-  border:1px solid color-mix(in srgb,var(--rd-accent) var(--rd-glass-edge),var(--rd-border));
-  box-shadow:inset 0 1px 0 color-mix(in srgb,white var(--rd-glass-edge),transparent),
-    0 16px 40px color-mix(in srgb,var(--rd-text) 14%,transparent);
+  background:var(--rd-glass-bg);
+  -webkit-backdrop-filter:blur(var(--rd-glass-blur-shell)) saturate(1.35);
+  backdrop-filter:blur(var(--rd-glass-blur-shell)) saturate(1.35);
+  border:1px solid var(--rd-glass-border);
+  border-radius:var(--rd-radius-lg);
+  box-shadow:var(--rd-glass-shadow);
   color:var(--rd-text)}
 html[data-cabina-view="redesign"] .traza-esc-card{
-  background:color-mix(in srgb,var(--rd-surface) calc(var(--rd-glass-alpha) + 14%),transparent);
-  border:1px solid color-mix(in srgb,var(--rd-accent) var(--rd-glass-edge),var(--rd-border));
-  box-shadow:inset 0 1px 0 color-mix(in srgb,white var(--rd-glass-edge),transparent),
-    0 12px 32px color-mix(in srgb,var(--rd-text) 10%,transparent);
+  background:var(--rd-glass-bg-soft);
+  border:1px solid var(--rd-glass-border);
+  border-radius:var(--rd-radius-md);
+  box-shadow:var(--rd-edge-light);
   color:var(--rd-text)}
 html[data-cabina-view="redesign"] .traza-campo input{
   background:color-mix(in srgb,var(--rd-surface) var(--rd-glass-alpha),transparent);
@@ -6951,18 +6956,18 @@ html[data-cabina-view="redesign"] .traza-campo input{
 html[data-cabina-view="redesign"] .traza-cifra{
   transition:color var(--rd-motion-fast) var(--rd-ease),
     text-decoration-color var(--rd-motion-fast) var(--rd-ease),
-    transform var(--rd-motion-fast) cubic-bezier(.22,1,.36,1)}
+    transform var(--rd-motion-fast) var(--rd-ease)}
 html[data-cabina-view="redesign"] .traza-cifra:hover{color:var(--rd-accent)}
 html[data-cabina-view="redesign"] .traza-cifra:active{transform:scale(.98)}
 html[data-cabina-view="redesign"] .traza-esc-card{
-  transition:transform var(--rd-motion-fast) cubic-bezier(.22,1,.36,1),
+  transition:transform var(--rd-motion-fast) var(--rd-ease),
     border-color var(--rd-motion-fast) var(--rd-ease)}
 @media (hover:hover){
   html[data-cabina-view="redesign"][data-rd-motion="completo"] .traza-esc-card:hover{
     transform:translateY(-2px);
     border-color:color-mix(in srgb,var(--rd-accent) 70%,var(--rd-border))}}
 html[data-cabina-view="redesign"][data-rd-motion="completo"] .traza-card{
-  animation:rd-design-rise .35s cubic-bezier(.22,1,.36,1) backwards}
+  animation:rd-design-rise var(--rd-motion) var(--rd-ease) backwards}
 /* Fondo: ninguno apaga la aurora; calor oscuro la sustituye. */
 html[data-cabina-view="redesign"][data-rd-background="ninguno"] body::before{display:none}
 @keyframes rd-calor{
@@ -7048,8 +7053,8 @@ html[data-cabina-view="redesign"] .experience-dialog{border-radius:var(--rd-radi
 html[data-cabina-view="redesign"] .cmd,
 html[data-cabina-view="redesign"] .study-dialog{
   background:color-mix(in srgb,black 84%,var(--rd-accent)) !important;
-  -webkit-backdrop-filter:blur(calc(var(--rd-glass-blur) + 4px)) saturate(1.4);
-  backdrop-filter:blur(calc(var(--rd-glass-blur) + 4px)) saturate(1.4);
+  -webkit-backdrop-filter:blur(var(--rd-glass-blur-shell)) saturate(1.35);
+  backdrop-filter:blur(var(--rd-glass-blur-shell)) saturate(1.35);
   border:1px solid var(--rd-glass-border) !important;
   border-radius:var(--rd-radius-lg);box-shadow:var(--rd-glass-shadow)}
 /* Cristal sin blur: tarjetas y widgets repetidos de todas las pestañas. */
@@ -7081,25 +7086,14 @@ html[data-cabina-view="redesign"] .gate{
   background:var(--rd-glass-bg-soft);
   -webkit-backdrop-filter:none;backdrop-filter:none;
   border:1px solid var(--rd-glass-border);
+  border-radius:var(--rd-radius-md);
   box-shadow:var(--rd-glass-shadow);color:var(--rd-text)}
-html[data-cabina-view="redesign"] .acct,
-html[data-cabina-view="redesign"] .cu-card,
-html[data-cabina-view="redesign"] .errcat,
-html[data-cabina-view="redesign"] .coach-card,
-html[data-cabina-view="redesign"] .insight-card,
-html[data-cabina-view="redesign"] .study-card,
-html[data-cabina-view="redesign"] .journal-entry,
-html[data-cabina-view="redesign"] .bkcard,
-html[data-cabina-view="redesign"] .rs-panel,
-html[data-cabina-view="redesign"] .rulec{border-radius:var(--rd-radius-card)}
-html[data-cabina-view="redesign"] .tile,
-html[data-cabina-view="redesign"] .lab-kpi,
-html[data-cabina-view="redesign"] .discipline-stat,
-html[data-cabina-view="redesign"] .lab-block,
-html[data-cabina-view="redesign"] .chartwrap,
-html[data-cabina-view="redesign"] .twrap,
-html[data-cabina-view="redesign"] .ui-empty,
-html[data-cabina-view="redesign"] .acc-verdict{border-radius:var(--rd-radius-md)}
+/* Radio de TARJETA único: --rd-radius-md para toda tarjeta sin blur.
+   Antes la lista se partía sin criterio visible entre radius-card
+   (14px: .acct, .cu-card, .coach-card…) y radius-md (10px: .tile,
+   .lab-kpi…), y en pantalla se medía .acct a 8px en Inicio contra
+   .cu-card a 14px en Cuentas. El radio card queda SOLO para paneles
+   y el lg SOLO para hojas/diálogos: una escala, tres peldaños. */
 /* Detalles sólidos: misma escala, sin cristal. */
 html[data-cabina-view="redesign"] .kpis>div,
 html[data-cabina-view="redesign"] .metric,
@@ -7110,7 +7104,7 @@ html[data-cabina-view="redesign"] .ui-status,
 html[data-cabina-view="redesign"] .preview-metric{
   background:var(--rd-solid-bg);border:1px solid var(--rd-solid-border);
   border-radius:var(--rd-radius-md);
-  box-shadow:inset 0 1px 0 color-mix(in srgb,white var(--rd-glass-edge),transparent);
+  box-shadow:var(--rd-edge-light);
   color:var(--rd-text)}
 html[data-cabina-view="redesign"] .btn:not(.primary),
 html[data-cabina-view="redesign"] .editbtn,
@@ -7120,8 +7114,11 @@ html[data-cabina-view="redesign"] .section-tab{
   border-radius:var(--rd-radius-control);color:var(--rd-text)}
 html[data-cabina-view="redesign"] .btn.primary{
   border:1px solid var(--rd-accent);border-radius:var(--rd-radius-control);
-  box-shadow:inset 0 1px 0 color-mix(in srgb,white var(--rd-glass-edge),transparent),
-    0 6px 18px color-mix(in srgb,var(--rd-accent) 28%,transparent)}
+  /* La capa oscura base aplana el primario con box-shadow:none
+     !important en AMBAS vistas; en Redesign manda la sombra del
+     sistema en claro y en oscuro (antes el mismo botón tenía sombra
+     en claro y ninguna en oscuro). Clásica conserva su plano. */
+  box-shadow:var(--rd-shadow-primary) !important}
 html[data-cabina-view="redesign"] .chip,
 html[data-cabina-view="redesign"] .pill,
 html[data-cabina-view="redesign"] .seschip,
@@ -7206,7 +7203,7 @@ html[data-cabina-view="redesign"] .lab-kpi,
 html[data-cabina-view="redesign"] .chip,
 html[data-cabina-view="redesign"] .editbtn,
 html[data-cabina-view="redesign"] .tabbtn{
-  transition:transform var(--rd-motion-fast) cubic-bezier(.22,1,.36,1),
+  transition:transform var(--rd-motion-fast) var(--rd-ease),
     border-color var(--rd-motion-fast) var(--rd-ease),
     box-shadow var(--rd-motion-fast) var(--rd-ease),
     background var(--rd-motion-fast) var(--rd-ease)}
@@ -7288,7 +7285,7 @@ html[data-cabina-view="redesign"] .study-stat,
 html[data-cabina-view="redesign"] .study-flash{
   background:var(--rd-glass-bg-soft);
   border:1px solid var(--rd-glass-border);
-  border-radius:var(--rd-radius-card);box-shadow:var(--rd-glass-shadow);
+  border-radius:var(--rd-radius-md);box-shadow:var(--rd-glass-shadow);
   color:var(--rd-text)}
 html[data-cabina-view="redesign"] .study-searchrow{
   background:var(--rd-solid-bg);border:1px solid var(--rd-solid-border);
