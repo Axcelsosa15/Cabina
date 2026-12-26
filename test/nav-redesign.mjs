@@ -1,13 +1,13 @@
-/* REDESIGN PR3 · NAVEGACIÓN POR FLUJO
-   Verifica la capa PR3 + el JS aditivo de appearance.js:
-   §1 capa en el último <style>: 4 flujos, sin hex nuevo, texto ≥11px;
-   §2 Clásica por defecto: shell de flujo oculto, 16 pestañas intactas;
-   §3 Redesign: Sesión/Revisión/Análisis/Sistema visibles como shell,
-      cada flujo filtra #tabnav y entre los 4 se alcanzan las 16;
+/* REDESIGN PR3 · NAVEGACIÓN POR FLUJO — ADAPTADA EN FASE 2
+   La barra de flujo murió como navegación principal (F2-T2, capa C6):
+   §1 capa PR3 histórica en el último <style>: sin hex nuevo, texto ≥11px;
+   §2 Clásica por defecto: sin barra de flujo, 16 pestañas intactas;
+   §3 Redesign: tampoco hay barra de flujo; las 16 pestañas se alcanzan
+      desde el sidebar (desktop) y el dock + hoja Más (móvil);
    §4 la vista conmuta desde Ajustes (select) y persiste al recargar
       (cabina-appearance:v1, local, sin sync);
-   §5 suelos móvil claro/oscuro: botones de flujo ≥44px y ≥11px,
-      sin desborde a 390px; en desktop el shell también manda. */
+   §5 suelos móvil claro/oscuro: dock ≥44px y ≥11px, sin desborde a
+      390px; en desktop el rail ordena las 16 por flujo. */
 import { chromium } from 'playwright';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -85,31 +85,24 @@ ok(e.selectVista === 'clasica', 'el selector de Ajustes nace en Clásica', e.sel
 
 await pag.evaluate(() => window.CabinaAppearance.setView('redesign'));
 e = await estado();
-ok(e.view === 'redesign' && e.flowVisible, 'Redesign muestra el shell de flujo');
-ok(e.botones.map(x => x.texto).join('/') === 'Sesión/Revisión/Análisis/Sistema',
-  'los 4 flujos se llaman Sesión/Revisión/Análisis/Sistema', e.botones.map(x => x.texto).join('/'));
-ok(e.botones.every(x => x.alto >= 44), 'botones de flujo ≥44px en móvil',
-  e.botones.map(x => Math.round(x.alto)).join('/'));
-ok(e.botones.every(x => x.fuente >= 11), 'botones de flujo ≥11px',
-  e.botones.map(x => x.fuente).join('/'));
+ok(e.view === 'redesign' && !e.flowVisible && e.botones.length === 0,
+  'F2: Redesign tampoco tiene barra de flujo (C6 muerta como barra)');
+ok(e.visibles.join() === 'cabina,futuros,calendario,edge',
+  'F2: en móvil Redesign manda el dock (Inicio·Operaciones·Calendario·Analítica)',
+  e.visibles.join(','));
 ok(e.overflow <= 1, 'sin desborde a 390px en Redesign', `${e.overflow}px`);
 
 const alcanzadas = new Set();
-for (const [flujo, tabs] of Object.entries(FLUJOS)) {
-  await pag.evaluate(() => scrollTo(0, 0));
-  await pag.click(`#flowNav button[data-flow="${flujo}"]`);
-  await pag.waitForFunction(f => document.getElementById('tabnav').dataset.activeFlow === f,
-    flujo, { timeout: 5000 }).catch(() => {});
-  e = await estado();
-  tabs.forEach(t => alcanzadas.add(t));
-  ok(e.flujoActivo === flujo && tabs.includes(e.activa),
-    `flujo ${flujo}: activo y pestaña dentro del flujo`, `${e.flujoActivo} · ${e.activa}`);
-  ok(e.visibles.slice().sort().join() === tabs.slice().sort().join(),
-    `flujo ${flujo}: #tabnav muestra solo sus ${tabs.length} pestañas`, e.visibles.join(','));
-  ok(e.botones.find(x => x.flujo === flujo)?.pressed === 'true',
-    `flujo ${flujo}: botón marcado aria-pressed`);
+for (const tabs of Object.values(FLUJOS)) {
+  for (const tab of tabs) {
+    await pag.evaluate(t => { location.hash = t; }, tab);
+    await pag.waitForFunction(t => document.querySelector('.tab.active')?.dataset.tab === t,
+      tab, { timeout: 5000 }).catch(() => {});
+    const activa = await pag.evaluate(() => document.querySelector('.tab.active')?.dataset.tab);
+    if (activa === tab) alcanzadas.add(tab);
+  }
 }
-ok(alcanzadas.size === 16, 'entre los 4 flujos se alcanzan las 16 pestañas', `${alcanzadas.size}/16`);
+ok(alcanzadas.size === 16, 'F2: las 16 pestañas se alcanzan sin barra de flujo', `${alcanzadas.size}/16`);
 
 const guardado = await pag.evaluate(() =>
   JSON.parse(localStorage.getItem('cabina-appearance:v1') || '{}').view);
@@ -117,13 +110,13 @@ ok(guardado === 'redesign', 'la vista persiste en cabina-appearance:v1', guardad
 await pag.reload();
 await pag.waitForFunction(() => typeof window.FUT !== 'undefined', null, { timeout: 20000 });
 e = await estado();
-ok(e.view === 'redesign' && e.flowVisible && e.selectVista === 'redesign',
+ok(e.view === 'redesign' && !e.flowVisible && e.selectVista === 'redesign',
   'al recargar sigue en Redesign y el selector lo refleja', `${e.view} · ${e.selectVista}`);
 
 await pag.evaluate(() => document.documentElement.setAttribute('data-cabina-theme', 'dark'));
 e = await estado();
-ok(e.flowVisible && e.botones.every(x => x.alto >= 44) && e.overflow <= 1,
-  'oscuro móvil: shell visible, ≥44px, sin desborde', `${e.overflow}px`);
+ok(!e.flowVisible && e.overflow <= 1,
+  'oscuro móvil: sin barra de flujo y sin desborde', `${e.overflow}px`);
 
 await pag.evaluate(() => {
   const sel = document.getElementById('cabAppearanceView');
