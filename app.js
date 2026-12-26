@@ -370,12 +370,35 @@
     el.innerHTML = `<span class="dot"></span><div class="sn"><b>${esc(label)}</b><small>${esc(sub)}</small></div>`;
   }
   let tickSes = "";
+  /* F2-T5 · Distancia a la parada en la pastilla de sesión (#23): solo si
+     el plan de la sesión abierta la hace calculable (sesionMargen ya
+     devuelve null sin tope o sin sesión abierta: no se inventa cifra).
+     Se recalcula al cambiar el día, el cierre o el número de operaciones,
+     y como mucho cada 30 s. */
+  let pillStopSig = "", pillStopAt = 0;
+  function updateSessionStop() {
+    const el = $("sessionStop"); if (!el) return;
+    const sig = state.today + "|" + (state.day && state.day.closed) + "|" + coll("trades").items.length;
+    const now = Date.now();
+    if (sig === pillStopSig && now - pillStopAt < 30000) return;
+    pillStopSig = sig; pillStopAt = now;
+    let txt = "";
+    const ses = sesionHoy();
+    const m = ses ? sesionMargen(ses) : null;
+    if (m && m.ok) {
+      txt = " · stop a " + money(m.restante);
+      const e2 = sesionEvalLimite(ses, "maxLosses");
+      if (e2 && e2.limite != null) txt += " · " + Math.max(0, e2.limite - e2.valor) + " ops";
+    }
+    if (el.textContent !== txt) el.textContent = txt;
+  }
   function tickClock() {
     const n = etNow();
     $("etTime").textContent = fmtTime.format(new Date());
     const s = sessionState(n);
     $("sessionPill").className = "pill " + s.cls;
     $("sessionLabel").textContent = sessionLabelText(s.label);
+    try { updateSessionStop(); } catch (e) { }
     if (n.date !== state.today) {
       state.today = n.date;
       loadDay();
@@ -4615,7 +4638,7 @@ function showTab(name) {
     renderSesChips();
     listEl.innerHTML = checks.map((c, i) => `
       <li data-id="${c.id}">
-        <input type="checkbox" id="chk_${c.id}" aria-label="${esc(c.t)}" ${marks[c.id] ? "checked" : ""} ${pre || preNubePendiente() ? "disabled" : ""}>
+        <input type="checkbox" tabindex="1" id="chk_${c.id}" aria-label="${esc(c.t)}" ${marks[c.id] ? "checked" : ""} ${pre || preNubePendiente() ? "disabled" : ""}>
         <label class="lbl" for="chk_${c.id}">${esc(c.t)}<small>${esc(c.s)}</small></label>
         <div class="ced edit-only">
           <input class="tin" type="text" data-f="t" value="${esc(c.t)}" placeholder="Paso" aria-label="Texto del paso">
@@ -22876,6 +22899,113 @@ function showTab(name) {
       }
     });
     syncMoreActive();
+  })();
+
+  /* F2-T3 · Buscador de la hoja «Más»: filtra las tarjetas de la hoja y,
+     además, ofrece como resultado cualquier pestaña de las 16 cuyo
+     nombre coincida (incluidas las hijas, que viven en la subnav de su
+     sección). Navegar reutiliza el .tabbtn original: showTab() sigue
+     siendo el único dueño de la ruta. */
+  (function mobileMoreSearch() {
+    const input = document.getElementById("mobileMoreSearch");
+    const results = document.getElementById("mobileMoreResults");
+    const overlay = document.getElementById("mobileMoreOv");
+    const nav = document.getElementById("tabnav");
+    if (!input || !results || !overlay || !nav) return;
+    const norm = t => (t || "").toLowerCase().normalize("NFD").replace(/\u0300-\u036f/g, "");
+    const labelOf = btn => (btn.textContent || "").replace(/\s+/g, " ").trim();
+    function pinta() {
+      const q = norm(input.value).trim();
+      const gridItems = [...overlay.querySelectorAll("[data-mobile-more-tab]")];
+      gridItems.forEach(b => { b.hidden = !!q && !norm(labelOf(b)).includes(q); });
+      overlay.querySelectorAll(".mobile-more-label").forEach(h => {
+        let n = h.nextElementSibling, visible = false;
+        while (n && !n.classList.contains("mobile-more-label")) {
+          if (n.matches && n.matches("[data-mobile-more-tab]") && !n.hidden) visible = true;
+          n = n.nextElementSibling;
+        }
+        h.hidden = !!q && !visible;
+      });
+      results.innerHTML = "";
+      if (!q) { results.hidden = true; return; }
+      const enGrid = new Set(gridItems.map(b => b.dataset.mobileMoreTab));
+      const hits = [...nav.querySelectorAll(".tabbtn[data-tab]")]
+        .filter(b => !enGrid.has(b.dataset.tab) && norm(labelOf(b)).includes(q));
+      hits.forEach(b => {
+        const go = document.createElement("button");
+        go.type = "button"; go.dataset.moreGo = b.dataset.tab;
+        go.textContent = labelOf(b);
+        go.addEventListener("click", () => {
+          const target = nav.querySelector('.tabbtn[data-tab="' + b.dataset.tab + '"]');
+          if (target) target.click();
+          document.getElementById("mobileMoreClose")?.click();
+        });
+        results.append(go);
+      });
+      if (!hits.length && !gridItems.some(b => !b.hidden)) {
+        const p = document.createElement("p");
+        p.className = "mobile-more-noresult"; p.textContent = "Sin secciones con ese nombre.";
+        results.append(p);
+      }
+      results.hidden = false;
+    }
+    input.addEventListener("input", pinta);
+    overlay.addEventListener("transitionend", () => {});
+    new MutationObserver(() => { if (overlay.hidden) { input.value = ""; pinta(); } })
+      .observe(overlay, { attributes: true, attributeFilter: ["hidden"] });
+  })();
+
+  /* F2-T3 · Hoja «Registrar» del dock móvil (K7): tres acciones grandes
+     que reutilizan las rutas existentes — registro rápido (operación y
+     nota) y el editor completo con capturas — sin duplicar formularios. */
+  (function registerSheet() {
+    const trigger = document.getElementById("dockRegisterBtn");
+    const overlay = document.getElementById("registerOv");
+    if (!trigger || !overlay) return;
+    const sheet = overlay.querySelector(".register-sheet");
+    let previousOverflow = "";
+    function focusables() {
+      return [...overlay.querySelectorAll("button:not([disabled])")]
+        .filter(el => el.tabIndex >= 0 && el.getClientRects().length > 0);
+    }
+    function closeSheet(restoreFocus = true) {
+      if (overlay.hidden) return;
+      overlay.hidden = true;
+      trigger.setAttribute("aria-expanded", "false");
+      document.body.style.overflow = previousOverflow;
+      if (restoreFocus && window.innerWidth <= 700) trigger.focus();
+    }
+    function openSheet() {
+      if (!overlay.hidden) return;
+      previousOverflow = document.body.style.overflow;
+      overlay.hidden = false;
+      trigger.setAttribute("aria-expanded", "true");
+      document.body.style.overflow = "hidden";
+      (sheet || overlay).focus();
+    }
+    trigger.addEventListener("click", openSheet);
+    overlay.addEventListener("click", e => {
+      if (e.target.closest("[data-register-close]")) { closeSheet(); return; }
+      const action = e.target.closest("[data-register-action]")?.dataset.registerAction;
+      if (!action) return;
+      closeSheet(false);
+      if (action === "operacion") document.getElementById("quickBtn")?.click();
+      else if (action === "nota") {
+        document.getElementById("quickBtn")?.click();
+        document.getElementById("qkModoNota")?.click();
+      } else if (action === "captura") document.getElementById("ftNew")?.click();
+    });
+    document.addEventListener("keydown", e => {
+      if (overlay.hidden) return;
+      if (e.key === "Escape") { e.preventDefault(); closeSheet(); return; }
+      if (e.key !== "Tab") return;
+      const items = focusables();
+      if (!items.length) return;
+      const first = items[0], last = items[items.length - 1];
+      if (e.shiftKey && (document.activeElement === first || !overlay.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    });
+    window.addEventListener("resize", () => { if (window.innerWidth > 700) closeSheet(false); });
   })();
 
 

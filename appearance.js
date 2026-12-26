@@ -399,17 +399,9 @@
         if(btn)btn.style.setProperty('--rd-rail-order',String(railOrder++));
       });
     });
-    const bar=document.createElement('nav');
-    bar.id='flowNav';bar.className='cab-flow-nav';
-    bar.setAttribute('aria-label','Flujo de trabajo');
-    FLOWS.forEach(([flow,label])=>{
-      const btn=document.createElement('button');
-      btn.type='button';btn.className='cab-flow-btn';btn.dataset.flow=flow;
-      btn.textContent=label;btn.setAttribute('aria-pressed','false');
-      bar.append(btn);
-    });
-    const groups=document.getElementById('navGroupBar');
-    (groups||nav).before(bar);
+    /* F2-T2 · C6 muere como barra: ya no se crea #flowNav. Los grupos
+       viven como cabeceras del rail (arriba) y, en móvil, en la hoja Más.
+       mountFlowNav conserva nombre por compatibilidad con sus llamadores. */
     const lastTab=new Map();
     function syncFromActive() {
       // La pestaña real es .tab.active: el dock marca al padre de sección
@@ -425,24 +417,14 @@
         const on=btn.dataset.tab===actual;
         if(btn.classList.contains('flow-on')!==on)btn.classList.toggle('flow-on',on);
       });
-      bar.querySelectorAll('button[data-flow]').forEach(btn=>{
-        const selected=btn.dataset.flow===flow;
-        btn.setAttribute('aria-pressed',String(selected));
-        if(selected)btn.setAttribute('aria-current','true');
+      /* F2-T1 · Indicador programático único: solo la pestaña activa
+         lleva aria-current; el resto lo pierde. */
+      const marcada=nav.querySelector('.tabbtn.active')?.dataset.tab;
+      nav.querySelectorAll('.tabbtn[data-tab]').forEach(btn=>{
+        if(btn.dataset.tab===marcada)btn.setAttribute('aria-current','page');
         else btn.removeAttribute('aria-current');
       });
     }
-    bar.addEventListener('click',event=>{
-      const btn=event.target.closest('button[data-flow]');
-      if(!btn||!bar.contains(btn))return;
-      if(nav.dataset.activeFlow===btn.dataset.flow)return;
-      const tabs=FLOWS.find(([flow])=>flow===btn.dataset.flow)[2];
-      const tab=lastTab.get(btn.dataset.flow)||tabs[0];
-      const target=[...nav.querySelectorAll('.tabbtn[data-tab]')]
-        .find(candidate=>candidate.dataset.tab===tab);
-      if(target)target.click(); // showTab() sigue dueño de hash y render.
-      syncFromActive();
-    });
     const observer=new MutationObserver(mutations=>{
       if(mutations.some(m=>m.type==='attributes'&&m.attributeName==='class'&&m.target.classList.contains('tabbtn')))syncFromActive();
     });

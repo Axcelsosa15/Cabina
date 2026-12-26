@@ -7595,6 +7595,125 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 }
 
 
+/* ══ FASE 2 · SHELL ÚNICO Y SIDEBAR PERSISTENTE (reconstrucción, plan v2 §9 Fase 2) ══
+   Un solo sistema de navegación: el sidebar/dock #tabnav. Muere C6 como
+   barra (la barra de flujo y la barra de grupos dejan de ser navegación
+   principal en TODAS las vistas y anchos), C13 (rail) y C15 quedan
+   absorbidas por K11/K12: el activo lleva UN solo indicador (barra
+   lateral + fondo suave) y el foco sigue siendo el anillo de Fase 1,
+   distinto del activo. Solo tokens/var de la casa: cero hex nuevo. */
+/* F2-T2 · La barra de flujo y la de grupos ya no navegan. */
+#flowNav, #navGroupBar { display: none !important; }
+/* F2-T2 · Redesign ya no filtra #tabnav por flujo: las 16 pestañas viven
+   en el sidebar (desktop/tablet) o en el dock + Más (móvil). */
+html[data-cabina-view="redesign"] nav.tabnav#tabnav[data-active-flow] > .tabbtn.tabbtn[data-tab] { display: flex !important; }
+/* F2-T1 · Indicador de activo ÚNICO en el rail: misma señal en las 16
+   pestañas (también Estudio, que traía patrón propio) y ningún segundo
+   indicador por flujo (.flow-on sin .active no pinta nada). */
+@media (min-width: 1100px) {
+  nav.tabnav#tabnav > .tabbtn[data-tab] { white-space: nowrap; }
+  nav.tabnav#tabnav > .tabbtn[data-tab].active,
+  nav.tabnav#tabnav > .tabbtn[data-tab="estudio"].active {
+    background: var(--accent-soft) !important; color: var(--text) !important;
+    border-color: transparent !important; font-weight: 600;
+    box-shadow: inset 3px 0 0 var(--accent) !important;
+  }
+  #tabnav .tabbtn.flow-on:not(.active) {
+    background: transparent; color: var(--muted); box-shadow: none;
+  }
+}
+/* F2-T5 · Pastilla de sesión: único flotante del shell (sombra de
+   flotante --rd-shadow-3) y distancia a la parada cuando es calculable. */
+.topbar .clock #sessionPill { box-shadow: var(--rd-shadow-3); }
+#sessionPill .pill-stop { font-weight: 600; white-space: nowrap; }
+#sessionPill .pill-stop:empty { display: none; }
+/* F2-T4 · Anti-truncamiento: campos críticos de Sesión con ancho mínimo
+   de lectura; el placeholder corto diseñado sustituye al texto cortado. */
+.qgrid input[type="text"], .qgrid select { min-width: min(150px, 100%); }
+/* F2-T3 · Dock móvil: 4 destinos + Registrar central + Más. */
+#dockRegisterBtn { display: none; }
+@media (max-width: 700px) {
+  #tabnav #dockRegisterBtn {
+    display: flex !important; order: 3; flex: 1 1 0; min-width: 0; min-height: 56px;
+    flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+    margin: 0 2px; padding: 4px 2px; border: 1px solid var(--accent);
+    border-radius: var(--rd-radius-sheet, 20px); background: var(--accent);
+    color: var(--accent-ink); font-family: var(--rd-font); font-size: var(--rd-t-xs); font-weight: 600; line-height: var(--rd-lh-dato);
+    cursor: pointer; touch-action: manipulation;
+  }
+  #tabnav #dockRegisterBtn::before { content: "+"; display: block; font-size: 20px; line-height: var(--rd-lh-dato); font-weight: 700; }
+  #tabnav #dockRegisterBtn:focus-visible { outline: 2px solid var(--rd-accent); outline-offset: 2px; }
+  #tabnav .tabbtn[data-tab="cabina"] { order: 1; }
+  #tabnav .tabbtn[data-tab="futuros"] { order: 2; }
+  #tabnav .tabbtn[data-tab="edge"] { order: 4; }
+  #tabnav .tabbtn[data-tab="calendario"] { order: 5; }
+  #tabnav #mobileMoreBtn { order: 6; }
+  /* En Redesign el botón Más vuelve al dock (PR3 lo ocultaba porque el
+     flujo navegaba; sin flujo, Más es la puerta a las demás secciones). */
+  html[data-cabina-view="redesign"] nav.tabnav#tabnav > #mobileMoreBtn { display: flex !important; }
+  /* En Redesign se ocultan del dock las 12 que no son destino del dock:
+     viven en la hoja Más / su buscador y en las subnav de sección. */
+  html[data-cabina-view="redesign"] nav.tabnav#tabnav > .tabbtn.tabbtn[data-tab="diario"][data-nav-group],
+  html[data-cabina-view="redesign"] nav.tabnav#tabnav > .tabbtn.tabbtn[data-tab="estadisticas"][data-nav-group],
+  html[data-cabina-view="redesign"] nav.tabnav#tabnav > .tabbtn.tabbtn[data-tab="correlaciones"][data-nav-group],
+  html[data-cabina-view="redesign"] nav.tabnav#tabnav > .tabbtn.tabbtn[data-tab="insights"][data-nav-group],
+  html[data-cabina-view="redesign"] nav.tabnav#tabnav > .tabbtn.tabbtn[data-tab="historial"][data-nav-group],
+  html[data-cabina-view="redesign"] nav.tabnav#tabnav > .tabbtn.tabbtn[data-tab="estudio"][data-nav-group],
+  html[data-cabina-view="redesign"] nav.tabnav#tabnav > .tabbtn.tabbtn[data-tab="playbook"][data-nav-group],
+  html[data-cabina-view="redesign"] nav.tabnav#tabnav > .tabbtn.tabbtn[data-tab="cuentas"][data-nav-group],
+  html[data-cabina-view="redesign"] nav.tabnav#tabnav > .tabbtn.tabbtn[data-tab="invest"][data-nav-group],
+  html[data-cabina-view="redesign"] nav.tabnav#tabnav > .tabbtn.tabbtn[data-tab="ideas"][data-nav-group],
+  html[data-cabina-view="redesign"] nav.tabnav#tabnav > .tabbtn.tabbtn[data-tab="calc"][data-nav-group],
+  html[data-cabina-view="redesign"] nav.tabnav#tabnav > .tabbtn.tabbtn[data-tab="ajustes"][data-nav-group] { display: none !important; }
+}
+/* F2-T3 · Hoja «Más»: buscador de secciones funcional. */
+.mobile-more-searchrow { display: grid; gap: 6px; margin-bottom: 12px; }
+.mobile-more-searchlab { font-size: var(--rd-t-xs); font-weight: 600; color: var(--muted); }
+#mobileMoreSearch {
+  min-height: 44px; width: 100%; padding: 10px 12px;
+  border: 1px solid var(--line); border-radius: var(--rd-radius-sm, 8px);
+  background: var(--surface-2); color: var(--text); font-family: var(--rd-font); font-size: var(--rd-t-sm); font-weight: 400; line-height: var(--rd-lh-body);
+}
+.mobile-more-results { display: grid; gap: 8px; }
+.mobile-more-results[hidden] { display: none !important; }
+.mobile-more-results [data-more-go] {
+  display: flex; align-items: center; min-height: 44px; width: 100%;
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--rd-radius-sm, 8px);
+  background: var(--surface-2); color: var(--text); text-align: left;
+  font-family: var(--rd-font); font-size: var(--rd-t-sm); font-weight: 500; line-height: var(--rd-lh-dato); cursor: pointer;
+}
+.mobile-more-noresult { font-size: var(--rd-t-sm); color: var(--muted); margin: 0; }
+/* F2-T3 · Hoja Registrar (K7): 3 acciones grandes ≥44px. */
+.register-ov {
+  position: fixed; inset: 0; z-index: var(--rd-z-sheet, 120); display: flex;
+  align-items: flex-end; justify-content: center;
+  padding: 12px 12px calc(12px + env(safe-area-inset-bottom, 0px));
+  background: color-mix(in srgb, var(--bg) 28%, transparent);
+}
+.register-ov[hidden] { display: none !important; }
+.register-backdrop { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; background: transparent; }
+.register-sheet {
+  position: relative; width: min(100%, 520px); padding: 16px;
+  border: 1px solid var(--line); border-radius: var(--rd-radius-sheet, 20px) var(--rd-radius-sheet, 20px) 0 0;
+  background: var(--surface); box-shadow: var(--rd-shadow-3);
+}
+.register-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.register-head h2 { margin: 0; font-size: var(--rd-t-md); }
+.register-close { min-width: 44px; min-height: 44px; }
+.register-actions { display: grid; gap: 8px; }
+.register-actions [data-register-action] {
+  display: grid; gap: 2px; min-height: 56px; width: 100%;
+  padding: 12px; border: 1px solid var(--line); border-radius: var(--rd-radius-card, 14px);
+  background: var(--surface-2); color: var(--text); text-align: left; cursor: pointer;
+  font-family: var(--rd-font); font-size: var(--rd-t-sm); font-weight: 400; line-height: var(--rd-lh-body);
+}
+.register-actions [data-register-action] b { font-size: var(--rd-t-md); font-weight: 700; }
+.register-actions [data-register-action] span { color: var(--muted); font-size: var(--rd-t-xs); }
+.register-actions [data-register-action]:focus-visible,
+.register-close:focus-visible { outline: 2px solid var(--rd-accent); outline-offset: 2px; }
+#mobileMoreOv [data-mobile-more-tab][hidden], #mobileMoreOv .mobile-more-label[hidden] { display: none !important; }
+@media (min-width: 701px) { #registerOv { display: none !important; } }
+@media (prefers-reduced-motion: reduce) { #registerOv, #registerOv * { transition: none !important; } }
 /* ══ DETALLE · esquinas con luz y sólidos con acabado ═════════════
    Pasada de detalle sobre el sistema UNIFICADO (no es un sistema
    nuevo: mismos tokens --rd-*, cero hex, cero blur nuevo, Clásica
@@ -7723,6 +7842,7 @@ html[data-cabina-view="redesign"] .lightbox img{
 @media (max-width:700px){
   html[data-cabina-view="redesign"] #jrTable .jr-dia{
     background-image:var(--rd-solid-grad)}}
+
 </style>
 </head>
 <body>
@@ -7738,7 +7858,7 @@ html[data-cabina-view="redesign"] .lightbox img{
   </div>
   <div class="clock">
     <div class="tb-session" role="group" aria-label="Sesión">
-      <span id="sessionPill" class="pill off"><span class="dot"></span><span id="sessionLabel">—</span></span>
+      <span id="sessionPill" class="pill off"><span class="dot"></span><span id="sessionLabel">—</span><span id="sessionStop" class="pill-stop"></span></span>
       <span class="tb-clockwrap"><span id="etTime" class="time">--:--:--</span> <span class="tz">Nueva York · ET</span></span>
       <span id="saveState" class="save-state" role="status" aria-live="polite" aria-atomic="true">guardado local</span>
     </div>
@@ -7779,6 +7899,7 @@ html[data-cabina-view="redesign"] .lightbox img{
   <h2 class="sidebar-section">Operar</h2>
   <button class="tabbtn active" data-tab="cabina" data-nav-group="operar" title="Inicio"><svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 3l9 8M5 10v11h14V10M9 21v-7h6v7"/></svg>Inicio</button>
   <button class="tabbtn" data-tab="futuros" data-nav-group="operar" title="Operaciones"><svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18 10 12l4 3 6-10M14 5h6v6"/></svg>Operaciones<span class="n" id="nFut"></span></button>
+  <button type="button" id="dockRegisterBtn" aria-label="Registrar" aria-haspopup="dialog" aria-expanded="false" aria-controls="registerOv">Registrar</button>
   <button class="tabbtn" data-tab="calendario" data-nav-group="operar" title="Calendario"><svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>Calendario</button>
   <button class="tabbtn tabbtn-child" data-tab="diario" data-nav-group="operar" title="Diario"><svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>Diario</button>
   <h2 class="sidebar-section">Analizar</h2>
@@ -7809,6 +7930,11 @@ html[data-cabina-view="redesign"] .lightbox img{
       <h2 id="mobileMoreTitle">Más secciones</h2>
       <button type="button" class="mobile-more-close" id="mobileMoreClose" data-mobile-more-close aria-label="Cerrar">×</button>
     </header>
+    <div class="mobile-more-searchrow">
+      <label class="mobile-more-searchlab" for="mobileMoreSearch">Buscar sección</label>
+      <input type="search" id="mobileMoreSearch" placeholder="Nombre de la sección" autocomplete="off">
+      <div id="mobileMoreResults" class="mobile-more-results" hidden></div>
+    </div>
     <div class="mobile-more-grid">
       <h3 class="mobile-more-label">Capital</h3>
       <button type="button" data-mobile-more-tab="cuentas">Cuentas</button>
@@ -7817,6 +7943,21 @@ html[data-cabina-view="redesign"] .lightbox img{
       <button type="button" data-mobile-more-tab="estudio">Estudio</button>
       <h3 class="mobile-more-label">Sistema</h3>
       <button type="button" data-mobile-more-tab="ajustes">Ajustes</button>
+    </div>
+  </section>
+</div>
+
+<div id="registerOv" class="register-ov" hidden>
+  <button type="button" class="register-backdrop" data-register-close aria-label="Cerrar hoja Registrar" tabindex="-1"></button>
+  <section class="register-sheet" role="dialog" aria-modal="true" aria-labelledby="registerTitle" tabindex="-1">
+    <header class="register-head">
+      <h2 id="registerTitle">Registrar</h2>
+      <button type="button" class="register-close" id="registerClose" data-register-close aria-label="Cerrar">×</button>
+    </header>
+    <div class="register-actions">
+      <button type="button" data-register-action="operacion"><b>Operación</b><span>Registro rápido en una línea</span></button>
+      <button type="button" data-register-action="nota"><b>Nota del día</b><span>Cómo fue la sesión, en el registro rápido</span></button>
+      <button type="button" data-register-action="captura"><b>Captura</b><span>Editor de operación con capturas del gráfico</span></button>
     </div>
   </section>
 </div>
@@ -7871,7 +8012,7 @@ html[data-cabina-view="redesign"] .lightbox img{
 <div class="study-section-heading"><div><h2 id="studyReviewHeading" tabindex="-1">Revisar operaciones</h2><p class="study-note">Capturas y notas del journal de Futuros.</p></div><span class="study-note" id="studyTradeResults" role="status"></span></div>
 <div class="study-review-layout">
 <aside class="study-trade-browser" data-view-key="estudio:study-panel:trades-para-revisar" data-view-label="Elegir operación" aria-label="Elegir operación">
-<div class="study-field"><label for="studyTradeSearch">Buscar operaciones</label><input id="studyTradeSearch" type="search" placeholder="Instrumento, fecha o ID…" autocomplete="off"></div>
+<div class="study-field"><label for="studyTradeSearch">Buscar operaciones</label><input id="studyTradeSearch" type="search" placeholder="Instrumento, fecha o ID" autocomplete="off"></div>
 <details class="ui-disclosure" id="studyTradeFilters"><summary id="studyTradeFiltersLabel">Filtros</summary><div class="study-trade-filter-fields"><div class="study-field"><label for="studyTradeAccount">Cuenta</label><select id="studyTradeAccount"><option value="">Todas las cuentas</option></select></div>
 <div class="study-field-pair"><div class="study-field"><label for="studyTradeInstrument">Instrumento</label><select id="studyTradeInstrument"><option value="">Todos</option></select></div><div class="study-field"><label for="studyTradeDirection">Dirección</label><select id="studyTradeDirection"><option value="">Todas</option></select></div></div>
 <div class="study-field-pair"><div class="study-field"><label for="studyTradeFrom">Desde</label><input id="studyTradeFrom" type="date"></div><div class="study-field"><label for="studyTradeTo">Hasta</label><input id="studyTradeTo" type="date"></div></div>
@@ -8055,24 +8196,24 @@ html[data-cabina-view="redesign"] .lightbox img{
         <div class="jstrip" id="jStrip"></div>
         <section class="cab-fase" data-cab-fase="prep" id="cabFasePrep" aria-labelledby="cabFasePrepT">
           <h3 class="cab-fase-t" id="cabFasePrepT">Preparación</h3>
-          <div class="cab-session-account"><label class="lab" for="cabAcct">Cuenta de trabajo</label><select id="cabAcct"><option value="">todas las cuentas</option></select></div>
+          <div class="cab-session-account"><label class="lab" for="cabAcct">Cuenta de trabajo</label><select id="cabAcct" tabindex="3"><option value="">todas las cuentas</option></select></div>
           <p class="hint cab-fase-hint">La lista y la ventana están en Pre-sesión, justo debajo. El plan se confirma en la barra de arriba.</p>
         </section>
         <section class="cab-fase" data-cab-fase="ops" id="cabFaseOps" aria-labelledby="cabFaseOpsT">
           <h3 class="cab-fase-t" id="cabFaseOpsT">Registro</h3>
           <div class="qt">
             <div class="qgrid">
-              <div><label class="lab" for="qtSym">Instrumento</label><input type="text" id="qtSym" placeholder="MNQ, VTI, BTC, O…" aria-label="Instrumento"></div>
-              <div><label class="lab" for="qtDest">Mercado</label><select id="qtDest" aria-label="Destino"></select></div>
-              <div><label class="lab" for="qtAccount">Cuenta de la operación</label><select id="qtAccount" aria-label="Cuenta de esta operación" title="La cuenta se asigna a esta operación, no a toda la sesión"></select></div>
-              <div><button type="button" class="btn primary" id="qtGo">Registrar operación</button></div>
+              <div><label class="lab" for="qtSym">Instrumento</label><input type="text" tabindex="4" id="qtSym" placeholder="MNQ · VTI · BTC" aria-label="Instrumento"></div>
+              <div><label class="lab" for="qtDest">Mercado</label><select tabindex="5" id="qtDest" aria-label="Destino"></select></div>
+              <div><label class="lab" for="qtAccount">Cuenta de la operación</label><select tabindex="6" id="qtAccount" aria-label="Cuenta de esta operación" title="La cuenta se asigna a esta operación, no a toda la sesión"></select></div>
+              <div><button type="button" class="btn primary" tabindex="7" id="qtGo">Registrar operación</button></div>
             </div>
             <p class="synced" id="qtNote"></p>
           </div>
           <div class="jgrid manual">
-            <div class="jf"><label class="lab" for="jResult">Resultado ($)</label><input type="number" id="jResult" step="1" placeholder="+120 / -80"></div>
-            <div class="jf"><label class="lab" for="jTrades">Operaciones</label><input type="number" id="jTrades" min="0" step="1" placeholder="0"></div>
-            <div class="jf"><span class="lab">Regla rota</span><button type="button" class="toggle" id="jBroke" aria-pressed="false"><span id="jBrokeIcon">○</span><span id="jBrokeText">no</span></button></div>
+            <div class="jf"><label class="lab" for="jResult">Resultado ($)</label><input type="number" tabindex="8" id="jResult" step="1" placeholder="+120 / -80"></div>
+            <div class="jf"><label class="lab" for="jTrades">Operaciones</label><input type="number" tabindex="9" id="jTrades" min="0" step="1" placeholder="0"></div>
+            <div class="jf"><span class="lab">Regla rota</span><button type="button" class="toggle" tabindex="10" id="jBroke" aria-pressed="false"><span id="jBrokeIcon">○</span><span id="jBrokeText">no</span></button></div>
           </div>
           <p class="synced" id="jSync"></p>
           <div class="jseswrap" id="jSesBreak" hidden></div>
@@ -8080,10 +8221,10 @@ html[data-cabina-view="redesign"] .lightbox img{
         <section class="cab-fase" data-cab-fase="review" id="cabFaseReview" aria-labelledby="cabFaseReviewT">
           <h3 class="cab-fase-t" id="cabFaseReviewT">Revisión</h3>
           <label class="lab" for="jNote">Nota de sesión</label>
-          <textarea id="jNote" placeholder="Qué repetirás o cambiarás en la próxima sesión."></textarea>
+          <textarea tabindex="11" id="jNote" placeholder="Qué repetirás o cambiarás en la próxima sesión."></textarea>
           <div class="jactions">
-            <button type="button" class="btn" id="jClose">Cerrar sesión de hoy</button>
-            <button type="button" class="btn ghost" id="jReopen" hidden>Reabrir</button>
+            <button type="button" class="btn" tabindex="12" id="jClose">Cerrar sesión de hoy</button>
+            <button type="button" class="btn ghost" tabindex="12" id="jReopen" hidden>Reabrir</button>
             <span class="note" id="jSaved"></span>
           </div>
         </section>
@@ -8121,7 +8262,7 @@ html[data-cabina-view="redesign"] .lightbox img{
         <div id="preBanner" hidden class="closed-banner"></div>
         <p class="hint" id="preCarga" hidden>Podrás marcar y guardar el checklist cuando se carguen los datos de tu cuenta.</p>
         <div class="jactions view-only">
-          <button type="button" class="btn primary" id="preSave">Guardar pre-sesión</button>
+          <button type="button" class="btn primary" tabindex="2" id="preSave">Guardar pre-sesión</button>
           <button type="button" class="btn ghost" id="preReopen" hidden>Reabrir</button>
           <span class="note" id="preSaved"></span>
         </div>
@@ -8387,7 +8528,7 @@ html[data-cabina-view="redesign"] .lightbox img{
         <label class="cab-filter-field"><span class="cab-filter-caption">Resultado</span><select id="ftResult" aria-label="Resultado"><option value="">todas</option><option value="win">ganadoras</option><option value="loss">perdedoras</option></select></label>
         <label class="cab-filter-field"><span class="cab-filter-caption">Calidad</span><select id="ftQuality" aria-label="Calidad"><option value="">todas</option><option value="A">A</option><option value="B">B</option><option value="C">C</option></select></label>
         <label class="cab-filter-field"><span class="cab-filter-caption">Etiqueta</span><input id="ftTag" type="search" aria-label="Etiqueta" placeholder="etiqueta" autocomplete="off"></label>
-        <label class="cab-filter-field"><span class="cab-filter-caption">Buscar operaciones</span><input id="ftQ" type="search" aria-label="Buscar operaciones" placeholder="buscar instrumento, etiqueta, lección…" autocomplete="off"></label>
+        <label class="cab-filter-field"><span class="cab-filter-caption">Buscar operaciones</span><input id="ftQ" type="search" aria-label="Buscar operaciones" placeholder="Instrumento, etiqueta o lección" autocomplete="off"></label>
       </div>
     </details>
   </div>
@@ -8577,7 +8718,7 @@ html[data-cabina-view="redesign"] .lightbox img{
     <div class="body" id="execHistoryBody" hidden>
       <p class="hint">Registro consolidado de los fills importados. Si una ejecución se repartió entre varias operaciones por un cierre parcial o una reversión, se agrupa por su huella para no contarla dos veces. No calcula un P&amp;L independiente: el resultado sigue perteneciendo al motor de operaciones.</p>
       <div id="execHistoryFilters" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:12px">
-        <label class="lab">Buscar<input id="execQ" type="search" placeholder="ID, instrumento, lado…" style="width:100%"></label>
+        <label class="lab">Buscar<input id="execQ" type="search" placeholder="ID, instrumento o lado" style="width:100%"></label>
         <label class="lab">Cuenta<select id="execAcct" style="width:100%"><option value="">todas las cuentas</option></select></label>
         <label class="lab">Instrumento<select id="execInstr" style="width:100%"><option value="">todos los instrumentos</option></select></label>
         <label class="lab">Desde<input id="execFrom" type="date" style="width:100%"></label>
@@ -8902,7 +9043,7 @@ html[data-cabina-view="redesign"] .lightbox img{
     <label class="mxd">desde <input type="date" id="hsDesde" aria-label="Desde"></label>
     <label class="mxd">hasta <input type="date" id="hsHasta" aria-label="Hasta"></label>
     </div></details>
-    <label class="cab-filter-field"><span class="cab-filter-caption">Buscar historial</span><input id="hsQ" type="search" aria-label="Buscar operaciones" placeholder="buscar activo, cuenta, nota…" autocomplete="off"></label>
+    <label class="cab-filter-field"><span class="cab-filter-caption">Buscar historial</span><input id="hsQ" type="search" aria-label="Buscar operaciones" placeholder="Activo, cuenta o nota" autocomplete="off"></label>
     <span class="sp"></span>
     <button type="button" class="btn ghost sm" id="hsExport" title="Descarga TODO lo que el filtro selecciona, no s&oacute;lo las filas visibles">Exportar CSV</button>
     <button type="button" class="btn ghost sm" id="hsLimpiar">Limpiar filtros</button>
@@ -9168,7 +9309,7 @@ html[data-cabina-view="redesign"] .lightbox img{
   <div class="cmd">
     <div class="cmd-in">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg>
-      <input type="text" id="cmdQ" role="combobox" autocomplete="off" spellcheck="false" placeholder="Buscar símbolo, nota o sección…" aria-label="Buscar en Cabina" aria-controls="cmdList" aria-expanded="false" aria-autocomplete="list">
+      <input type="text" id="cmdQ" role="combobox" autocomplete="off" spellcheck="false" placeholder="Símbolo, nota o sección" aria-label="Buscar en Cabina" aria-controls="cmdList" aria-expanded="false" aria-autocomplete="list">
       <button type="button" class="btn ghost sm" id="cmdClose" aria-label="Cerrar búsqueda">×</button>
     </div>
     <p class="cmd-status" id="cmdStatus" role="status"></p>
