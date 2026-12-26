@@ -64,8 +64,12 @@ ok(src.includes('var(--surface') && src.includes('var(--line') &&
    src.includes('var(--accent') && src.includes('var(--positive') &&
    src.includes('var(--negative') && src.includes('var(--warning'),
   'colores desde tokens de la app, no paleta propia');
+/* AJUSTE diseno-unificado: la aserción anterior exigía el literal
+   blur(18px), que era la costura misma (Dinámicas con blur/saturación
+   fuera del sistema de cristal). La intención —glass solo en Redesign
+   y con los tokens del sistema— se exige ahora sobre el token. */
 ok(/html\[data-cabina-view="redesign"\] \.cdin-panel/.test(src) &&
-   src.includes('backdrop-filter:blur(18px)') && src.includes('color-mix'),
+   src.includes('backdrop-filter:blur(var(--rd-glass-blur))') && src.includes('color-mix'),
   'glass solo bajo data-cabina-view=redesign');
 ok(!/html\[data-cabina-view="clasica"\][^{]*\{[^}]*backdrop-filter/.test(src),
   'Clásica sin blur: tarjeta sólida y sobria');
