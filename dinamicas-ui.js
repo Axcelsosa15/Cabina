@@ -155,7 +155,10 @@
         : datos.days[snap.fecha]) : null;
     const noticias = (diaHoy && diaHoy.noticias) ||
       (datos.settings && datos.settings.noticias) || [];
-    return motor.snapshotContrato(snap, { noticias });
+    const contrato = motor.snapshotContrato(snap, { noticias });
+    // Los widgets enseñan la edad del dato con esta hora de publicación.
+    contrato.publicadoEn = new Date().toISOString();
+    return contrato;
   }
   let ultimaPublicacion = null; // { ok, cuando: Date, error }
   async function publicarSnapshot() {
@@ -179,6 +182,277 @@
     }).catch(() => {});
     return ultimaPublicacion;
   }
+  /* ── Tokens del widget ────────────────────────────────────────────
+   * El token se genera aquí (≥32 bytes aleatorios), se muestra UNA vez
+   * y a la base solo sube su sha256 hex: cabina_tokens ni acepta otra
+   * cosa (su constraint rechaza el token en claro). Revocar = sellar
+   * revoked_at; el grant del cliente solo permite esa columna. */
+  const b64urlDe = bytes => {
+    let s = '';
+    for (const b of bytes) s += String.fromCharCode(b);
+    return root.btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  };
+  async function sha256hex(textoPlano) {
+    const buf = await root.crypto.subtle.digest('SHA-256',
+      new root.TextEncoder().encode(textoPlano));
+    return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+  async function generarToken() {
+    if (!sesLee()) return { ok: false, error: 'sin-sesion' };
+    const bytes = new Uint8Array(32);
+    root.crypto.getRandomValues(bytes);
+    const token = b64urlDe(bytes);
+    const hash = await sha256hex(token);
+    const r = await nubeFetch('/rest/v1/cabina_tokens', {
+      method: 'POST', headers: { Prefer: 'return=minimal' },
+      body: { token_hash: hash },
+    });
+    return r.ok ? { ok: true, token } : { ok: false, error: r.error };
+  }
+  async function listarTokens() {
+    const r = await nubeFetch(
+      '/rest/v1/cabina_tokens?select=id,created_at,revoked_at&order=created_at.desc&limit=10');
+    return r.ok && Array.isArray(r.json) ? { ok: true, tokens: r.json }
+      : { ok: false, error: r.error || 'sin-datos' };
+  }
+  async function revocarToken(id) {
+    const r = await nubeFetch('/rest/v1/cabina_tokens?id=eq.' +
+      encodeURIComponent(id), {
+      method: 'PATCH', headers: { Prefer: 'return=minimal' },
+      body: { revoked_at: new Date().toISOString() },
+    });
+    return r.ok ? { ok: true } : { ok: false, error: r.error };
+  }
+
+  /* ── Diagnóstico de activación ────────────────────────────────────
+   * Estado por pieza, leído de la propia cuenta; jamás valores de
+   * secretos: de la función solo se enseña su respuesta (que ya nombra
+   * faltantes sin valores). El reloj pg_cron no se puede leer desde el
+   * cliente: se dice, y su evidencia indirecta es el historial. */
+  let ultimaPrueba = null; // { cuando, respuesta } de sesion-push
+  async function probarFuncion() {
+    const ses = sesLee();
+    if (!ses) return { ok: false, error: 'sin-sesion' };
+    const r = await nubeFetch('/functions/v1/sesion-push', {
+      method: 'POST', body: { modo: 'prueba', user_id: ses.uid },
+    });
+    ultimaPrueba = { cuando: new Date(), respuesta: r.json || { error: r.error } };
+    return { ok: r.ok, respuesta: ultimaPrueba.respuesta };
+  }
+  async function diagnostico() {
+    const ses = sesLee();
+    const salida = { sesion: !!ses, snapshot: null, tokens: null,
+      suscripciones: null, prueba: ultimaPrueba };
+    if (!ses) return salida;
+    const s = await nubeFetch('/rest/v1/cabina_snapshot?select=updated_at,snapshot');
+    if (s.ok && Array.isArray(s.json) && s.json.length) {
+      const fila = s.json[0];
+      const edadMin = Math.max(0, Math.round(
+        (Date.now() - new Date(fila.updated_at).getTime()) / 60000));
+      salida.snapshot = { actualizadoHaceMin: edadMin,
+        fecha: fila.snapshot && fila.snapshot.fecha || null };
+    } else if (s.ok) salida.snapshot = { actualizadoHaceMin: null, fecha: null };
+    const t = await listarTokens();
+    if (t.ok) salida.tokens = t.tokens.filter(x => !x.revoked_at).length;
+    const sub = await nubeFetch(
+      '/rest/v1/cabina_push_subscriptions?select=id&limit=20');
+    if (sub.ok && Array.isArray(sub.json)) salida.suscripciones = sub.json.length;
+    return salida;
+  }
+  function textoPrueba(p) {
+    if (!p) return 'Función de avisos: sin probar todavía (usa «Probar avisos»).';
+    const r = p.respuesta || {};
+    if (r.error === 'faltan-secretos-vapid') {
+      return 'Función desplegada, faltan secretos: ' +
+        (Array.isArray(r.faltan) ? r.faltan.join(', ') : '') +
+        '. Créalos en Supabase → Edge Functions → Secrets (la privada, nunca por chat).';
+    }
+    if (r.error === 'vapid-invalido') {
+      return 'Función desplegada, secreto mal formado: ' + (r.campo || '') +
+        '. Regenera el par y vuelve a crear ese secreto.';
+    }
+    if (r.error === 'sin-suscripcion') {
+      return 'Función y secretos correctos; este aparato aún no tiene suscripción: activa los avisos en este aparato.';
+    }
+    if (typeof r.enviadas === 'number') {
+      return 'Función correcta: prueba enviada a ' + r.enviadas + ' aparato(s).';
+    }
+    return 'Función respondió: ' + (r.error || 'respuesta sin detalle') + '.';
+  }
+
+  /* ── Simulador de avisos ──────────────────────────────────────────
+   * «Qué avisaría hoy» sin enviar nada: el motor evalúa el snapshot
+   * actual. Las vistas previas por regla se generan con el MISMO motor
+   * y entradas sintéticas mínimas (p. ej. pérdida al 100% del límite),
+   * así el texto que se enseña es el que saldría, con tus cifras. */
+  function horaETTexto() {
+    const et = ahoraET();
+    if (!et) return null;
+    return String(Math.floor(et.minutos / 60)).padStart(2, '0') + ':' +
+      String(et.minutos % 60).padStart(2, '0');
+  }
+  function simularAhora(datos) {
+    const motor = obj(root.CabinaDinamicas);
+    const contrato = construirContrato(datos);
+    if (!motor || typeof motor.reglasNotificacion !== 'function' || !contrato)
+      return null;
+    const noticia = (contrato.noticias || [])[0] || null;
+    const avisos = motor.reglasNotificacion({
+      snapshot: contrato, ahoraET: horaETTexto(),
+      noticiaAltaImpacto: noticia
+        ? { titulo: noticia.titulo, hora: noticia.hora } : null,
+    });
+    return { contrato, avisos };
+  }
+  function previewsReglas(datos) {
+    const motor = obj(root.CabinaDinamicas);
+    const contrato = construirContrato(datos);
+    if (!motor || typeof motor.reglasNotificacion !== 'function' || !contrato)
+      return [];
+    const lim = contrato.limiteDiario;
+    const conPnl = pnl => ({ ...contrato, pnlHoy: pnl,
+      perdidaHoy: Math.max(0, -pnl),
+      pctLimite: lim ? Math.max(0, -pnl) / lim : null,
+      riesgoRestante: lim ? Math.max(0, lim - Math.max(0, -pnl)) : null });
+    const intentos = [
+      { id: 'limite-100', cuando: 'Si tu pérdida llega al 100% del límite',
+        entrada: lim ? { snapshot: conPnl(-lim), ahoraET: '10:00' } : null },
+      { id: 'limite-80', cuando: 'Si tu pérdida llega al 80% del límite',
+        entrada: lim ? { snapshot: conPnl(-0.8 * lim), ahoraET: '10:00' } : null },
+      { id: 'killzone', cuando: 'Al abrir una kill zone con checklist incompleto o noticia cerca',
+        entrada: { snapshot: { ...contrato,
+            checklist: { hechos: 0, total: Math.max(1, contrato.checklist.total || 1), faltan: contrato.checklist.faltan },
+            proximaKillZone: { nombre: 'NY AM', inicioET: '08:30', minutosFaltan: 10 } },
+          ahoraET: '10:00' } },
+      { id: 'noticia', cuando: 'Con una noticia de alto impacto hoy',
+        entrada: { snapshot: contrato, ahoraET: '10:00',
+          noticiaAltaImpacto: { titulo: (contrato.noticias[0] || {}).titulo || 'Noticia', hora: (contrato.noticias[0] || {}).hora || '08:30' } } },
+      { id: 'cierre', cuando: 'A 15 minutos del cierre de tu ventana',
+        entrada: { snapshot: { ...contrato, operacionesHoy: Math.max(1, contrato.operacionesHoy || 0) }, ahoraET: '16:45' } },
+    ];
+    const salida = [];
+    for (const intento of intentos) {
+      if (!intento.entrada) {
+        salida.push({ id: intento.id, cuando: intento.cuando, aviso: null,
+          motivo: 'Sin límite diario configurado: esta regla no tiene cifra contra la que disparar.' });
+        continue;
+      }
+      const avisos = motor.reglasNotificacion(intento.entrada);
+      const aviso = avisos.find(a => a.id === intento.id) ||
+        (intento.id === 'killzone' ? avisos.find(a => a.id === 'killzone') : null);
+      salida.push({ id: intento.id, cuando: intento.cuando,
+        aviso: aviso || null,
+        motivo: aviso ? null : 'Con tus datos actuales el motor no la dispararía ni en el ejemplo.' });
+    }
+    return salida;
+  }
+
+  /* ── Historial de avisos y cierre del día ─────────────────────────
+   * El historial sale de cabina_notificaciones_enviadas (el cliente
+   * solo puede LEER lo suyo: regla y fecha; la hora exacta no se
+   * guarda, así que no se inventa). El cierre lo calcula el motor
+   * (cierreSesion) con los trades de hoy en su forma local. */
+  async function historialHoy() {
+    const et = ahoraET();
+    if (!et) return { ok: false, error: 'sin-hora' };
+    const r = await nubeFetch('/rest/v1/cabina_notificaciones_enviadas' +
+      '?select=regla,fecha&fecha=eq.' + encodeURIComponent(et.fecha) +
+      '&order=regla.asc');
+    return r.ok && Array.isArray(r.json) ? { ok: true, avisos: r.json }
+      : { ok: false, error: r.error || 'sin-datos' };
+  }
+  function cierreDeHoy(datos) {
+    const motor = obj(root.CabinaDinamicas);
+    if (!motor || typeof motor.cierreSesion !== 'function' ||
+        typeof motor.snapshot !== 'function' || !datos) return null;
+    const snap = motor.snapshot({
+      settings: datos.settings, days: datos.days, trades: datos.trades,
+    });
+    const tradesHoy = lista(datos.trades).filter(t => {
+      if (!t || typeof t !== 'object') return false;
+      const f = t.fecha || t.date || '';
+      return String(f).slice(0, 10) === snap.fecha;
+    });
+    return { snap, cierre: motor.cierreSesion({ snapshot: snap, tradesHoy }) };
+  }
+
+  /* ── Suscripción Web Push de este aparato ─────────────────────────
+   * La clave pública VAPID la genera el dueño (generador de la tarjeta)
+   * y se pega aquí o se lee de su campo si ya está. Suscribirse crea o
+   * actualiza SU fila en cabina_push_subscriptions (endpoint único por
+   * aparato) con los interruptores por regla de este aparato. */
+  const REGLAS_PUSH = [
+    ['limite-80', 'Límite diario al 80%'],
+    ['limite-100', 'Límite diario alcanzado'],
+    ['killzone', 'Kill zone con checklist incompleto o noticia'],
+    ['noticia', 'Noticia de alto impacto'],
+    ['cierre', 'Cierre de sesión'],
+  ];
+  function bytesDeB64url(textoPlano) {
+    if (typeof textoPlano !== 'string' || !/^[A-Za-z0-9_-]+$/.test(textoPlano)) return null;
+    let b64 = textoPlano.replace(/-/g, '+').replace(/_/g, '/');
+    while (b64.length % 4) b64 += '=';
+    try {
+      const bin = root.atob(b64);
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    } catch (e) { return null; }
+  }
+  const clavePublicaValida = v => {
+    const b = bytesDeB64url(v);
+    return !!(b && b.length === 65 && b[0] === 4);
+  };
+  let endpointPropio = null;
+  async function suscribirPush(clavePublica, reglas) {
+    if (!sesLee()) return { ok: false, error: 'sin-sesion' };
+    if (!clavePublicaValida(clavePublica))
+      return { ok: false, error: 'clave-publica-invalida' };
+    if (!('Notification' in root) || !('serviceWorker' in (root.navigator || {})) ||
+        !('PushManager' in root))
+      return { ok: false, error: 'navegador-sin-push' };
+    const permiso = await root.Notification.requestPermission();
+    if (permiso !== 'granted') return { ok: false, error: 'permiso-denegado' };
+    let sub;
+    try {
+      const reg = await root.navigator.serviceWorker.ready;
+      sub = await reg.pushManager.getSubscription() ||
+        await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: bytesDeB64url(clavePublica),
+        });
+    } catch (e) { return { ok: false, error: 'suscripcion-fallida' }; }
+    const j = sub.toJSON();
+    if (!j || !j.endpoint || !j.keys || !j.keys.p256dh || !j.keys.auth)
+      return { ok: false, error: 'suscripcion-incompleta' };
+    endpointPropio = j.endpoint;
+    const r = await nubeFetch('/rest/v1/cabina_push_subscriptions', {
+      method: 'POST',
+      headers: { Prefer: 'resolution=merge-duplicates' },
+      body: { endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth,
+        reglas: reglas || {}, zona_horaria: 'America/New_York' },
+    });
+    return r.ok ? { ok: true, endpoint: j.endpoint }
+      : { ok: false, error: r.error };
+  }
+  async function guardarReglasPush(reglas) {
+    if (!endpointPropio) return { ok: false, error: 'sin-suscripcion-local' };
+    const r = await nubeFetch('/rest/v1/cabina_push_subscriptions?endpoint=eq.' +
+      encodeURIComponent(endpointPropio), {
+      method: 'PATCH', headers: { Prefer: 'return=minimal' },
+      body: { reglas },
+    });
+    return r.ok ? { ok: true } : { ok: false, error: r.error };
+  }
+  const TEXTO_ERROR_PUSH = {
+    'sin-sesion': 'Inicia sesión en Cabina para activar los avisos.',
+    'clave-publica-invalida': 'La clave pública no tiene el formato VAPID (65 bytes): genérala en la tarjeta y pega la pública.',
+    'navegador-sin-push': 'Este navegador no ofrece Web Push aquí. En iPhone hace falta Cabina instalada en pantalla de inicio (iOS 16.4+).',
+    'permiso-denegado': 'Permiso de notificaciones denegado: actívalo en los ajustes del navegador o del sistema.',
+    'suscripcion-fallida': 'El navegador no completó la suscripción; vuelve a intentarlo.',
+    'suscripcion-incompleta': 'La suscripción llegó sin claves; vuelve a intentarlo.',
+  };
+
   let ultimoDisparo = 0;
   function publicarSiToca() {
     const ahoraMs = Date.now();
@@ -342,7 +616,8 @@
       franjaHora: et ? Math.floor(et.minutos / 60) : null,
       snapshot: (root.CabinaDinamicas && typeof root.CabinaDinamicas.snapshot === 'function' && datos) ? root.CabinaDinamicas.snapshot({ settings: datos.settings, days: datos.days, trades: datos.trades }) : null,
     };
-    return { veredicto: veredictoMotor(ctx) || veredictoLocal(ctx), fuente, et };
+    return { veredicto: veredictoMotor(ctx) || veredictoLocal(ctx), fuente, et,
+      snapshot: ctx.snapshot };
   }
 
   /* ── Estilos: SOLO tokens del sistema (radios de las escalas base,
@@ -387,6 +662,20 @@
 .cdin-verdict h3{margin:0 0 6px;font-size:15px}
 .cdin-verdict ul{margin:0;padding-left:18px;color:var(--muted,#a2aab9);font-size:13px}
 .cdin-origen{margin:10px 0 0;font-size:11px;color:var(--dim,var(--muted,#848ea1))}
+.cdin-sec{margin-top:16px;padding-top:12px;border-top:1px solid var(--line,#1e2531)}
+.cdin-sec h3{margin:0 0 8px;font-size:14px}
+.cdin-tokrow{display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:8px 0;border-bottom:1px solid var(--line,#1e2531);font-size:13px}
+.cdin-tokrow button{min-height:44px;padding:0 12px;border-radius:var(--cab-control-radius);
+  border:1px solid var(--line-strong,var(--line,#2c3442));background:transparent;
+  color:var(--text,#e8ecf2);cursor:pointer;font:600 13px/1 var(--font-ui,system-ui,sans-serif)}
+.cdin-regla{display:flex;align-items:center;gap:10px;min-height:44px;font-size:13px;cursor:pointer}
+.cdin-regla input{width:20px;height:20px;accent-color:var(--accent,#4fb3a0)}
+.cdin-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.cdin-chips button{min-height:44px;padding:0 14px;border-radius:var(--cab-control-radius);
+  border:1px solid var(--accent,#4fb3a0);background:var(--accent-soft,rgba(79,179,160,.13));
+  color:var(--text,#e8ecf2);cursor:pointer;font:600 13px/1 var(--font-ui,system-ui,sans-serif)}
+.cdin-chips button[disabled]{opacity:.45;cursor:default}
 .cdin-card{margin-top:16px;padding:16px;border-radius:var(--cab-card-radius);
   border:1px solid var(--line,#1e2531);background:var(--surface,#12161d);
   color:var(--text,#e8ecf2);font:400 14px/1.45 var(--font-ui,system-ui,sans-serif)}
@@ -396,7 +685,9 @@
   border:1px solid var(--accent,#4fb3a0);background:var(--accent-soft,rgba(79,179,160,.13));
   color:var(--text,#e8ecf2);font:600 14px/1 var(--font-ui,system-ui,sans-serif)}
 .cdin-fab:focus-visible,.cdin-close:focus-visible,.cdin-open:focus-visible,
-.cdin-field input:focus-visible,.cdin-field select:focus-visible{
+.cdin-field input:focus-visible,.cdin-field select:focus-visible,
+.cdin-chips button:focus-visible,.cdin-tokrow button:focus-visible,
+.cdin-regla input:focus-visible{
   outline:2px solid var(--accent,#4fb3a0);outline-offset:2px}
 html[data-cabina-view="redesign"] .cdin-fab,
 html[data-cabina-view="redesign"] .cdin-panel,
@@ -411,7 +702,118 @@ html[data-cabina-view="redesign"] .cdin-verdict{border-radius:var(--rd-radius-md
   .cdin-fab,.cdin-panel,.cdin-card{transition:none!important;animation:none!important}}`;
 
   /* ── DOM ────────────────────────────────────────────────────────────── */
-  let els = null, ultimoFoco = null, temporizador = null;
+  let els = null, elsTok = null, elsSim = null, elsCierre = null,
+    ultimoFoco = null, temporizador = null;
+  function pintarHistorial(box, h) {
+    if (!box) return;
+    box.replaceChildren();
+    if (!h.ok) {
+      box.append(el('p', 'cdin-origen',
+        'Historial sin leer (' + (h.error || 'error') + '): hace falta sesión y conexión.'));
+      return;
+    }
+    if (!h.avisos.length) {
+      box.append(el('p', 'cdin-origen',
+        'Hoy no se ha enviado ningún aviso todavía: salen al cruzar tu límite, ' +
+        'en las kill zones y al cierre, o cuando quieras con «Probar avisos» en la tarjeta.'));
+      return;
+    }
+    for (const a of h.avisos) {
+      const fila = el('div', 'cdin-tokrow');
+      fila.append(el('span', null, a.regla),
+        el('span', null, 'enviado hoy · ' + a.fecha));
+      box.append(fila);
+    }
+  }
+  function pintarCierre() {
+    if (!elsCierre) return;
+    const { datos } = leerDatos();
+    const r = cierreDeHoy(datos);
+    elsCierre.ciBox.replaceChildren();
+    if (!r) {
+      elsCierre.ciBox.append(el('p', 'cdin-origen',
+        'Sin motor o sin datos: el cierre no se inventa.'));
+      return;
+    }
+    elsCierre.ciBox.append(el('p', 'cdin-origen', r.cierre.resumen));
+    if (r.cierre.fugaPrincipal)
+      elsCierre.ciBox.append(el('p', 'cdin-origen',
+        'Fuga principal: ' + r.cierre.fugaPrincipal));
+    elsCierre.ciBox.append(el('p', 'cdin-origen',
+      'Mañana: ' + r.cierre.accionManana));
+  }
+  function pintarSimulador(box, kzLinea) {
+    const { datos } = leerDatos();
+    const sim = simularAhora(datos);
+    if (kzLinea) {
+      const kz = sim && sim.contrato.proximaKillZone;
+      kzLinea.textContent = kz
+        ? 'Próxima kill zone: ' + kz.nombre + ' · ' + kz.inicioET + ' ET · ' +
+          (kz.minutosFaltan <= 0 ? 'abriendo ahora' : 'en ' + kz.minutosFaltan + ' min')
+        : 'Sin próxima kill zone calculable con tus datos.';
+    }
+    if (!box) return;
+    box.replaceChildren();
+    if (!sim) {
+      box.append(el('p', 'cdin-origen',
+        'Sin motor o sin datos: no se puede simular sin inventar.'));
+      return;
+    }
+    box.append(el('p', 'cdin-origen', sim.avisos.length
+      ? 'Ahora mismo dispararía ' + sim.avisos.length + ' aviso(s) (simulación, no se envía nada):'
+      : 'Ahora mismo no dispararía ningún aviso con tu snapshot actual.'));
+    for (const a of sim.avisos) {
+      const fila = el('div', 'cdin-tokrow');
+      const txt = el('span', null, a.titulo + ' — ' + a.cuerpo);
+      fila.append(txt);
+      box.append(fila);
+    }
+    box.append(el('p', 'cdin-origen', 'Así se vería cada aviso (con tus cifras):'));
+    for (const p of previewsReglas(datos)) {
+      const fila = el('div', 'cdin-tokrow');
+      const txt = el('span', null, p.aviso
+        ? p.cuando + ': «' + p.aviso.titulo + ' — ' + p.aviso.cuerpo + '»'
+        : p.cuando + ': ' + (p.motivo || ''));
+      fila.append(txt);
+      box.append(fila);
+    }
+  }
+  async function pintarTokens() {
+    if (!elsTok) return;
+    const r = await listarTokens();
+    elsTok.tokLista.replaceChildren();
+    if (!r.ok) {
+      elsTok.tokMsg.textContent = 'Tokens: sin sesión o sin conexión (' +
+        (r.error || 'error') + ').';
+      return;
+    }
+    if (!r.tokens.length) {
+      elsTok.tokMsg.textContent = 'Aún no tienes tokens del widget.';
+      return;
+    }
+    elsTok.tokMsg.textContent = '';
+    for (const t of r.tokens) {
+      const fila = el('div', 'cdin-tokrow');
+      const cuando = new Date(t.created_at);
+      const txt = el('span', null,
+        'Token del ' + cuando.toLocaleDateString('es') + ' · ' +
+        (t.revoked_at ? 'revocado' : 'vigente'));
+      fila.append(txt);
+      if (!t.revoked_at) {
+        const rev = el('button', null, 'Revocar');
+        rev.type = 'button';
+        rev.addEventListener('click', async () => {
+          rev.disabled = true;
+          const rr = await revocarToken(t.id);
+          if (!rr.ok) elsTok.tokMsg.textContent =
+            'No se pudo revocar (' + (rr.error || 'error') + ').';
+          pintarTokens();
+        });
+        fila.append(rev);
+      }
+      elsTok.tokLista.append(fila);
+    }
+  }
   const doc = () => root.document;
   function el(tag, cls, texto) {
     const n = doc().createElement(tag);
@@ -460,11 +862,122 @@ html[data-cabina-view="redesign"] .cdin-verdict{border-radius:var(--rd-radius-md
     verdict.setAttribute('aria-live', 'polite');
     const vTitle = el('h3'); const vList = el('ul'); const vOrigen = el('p', 'cdin-origen');
     verdict.append(vTitle, vList, vOrigen);
+
+    const secTok = el('div', 'cdin-sec');
+    const tokH = el('h3', null, 'Widget (Scriptable)');
+    const tokBtn = el('button', 'cdin-open', 'Generar token del widget');
+    tokBtn.type = 'button';
+    const tokUna = el('div', 'cdin-field'); tokUna.hidden = true;
+    const tokInput = el('input');
+    tokInput.type = 'text'; tokInput.readOnly = true;
+    tokInput.setAttribute('aria-label', 'Token del widget, se muestra una sola vez');
+    const tokNota = el('p', 'cdin-origen',
+      'Se muestra una sola vez: cópialo ahora a Scriptable. En Cabina solo queda su huella (sha256).');
+    tokUna.append(tokInput, tokNota);
+    const tokMsg = el('p', 'cdin-origen');
+    const tokLista = el('div');
+    secTok.append(tokH, tokBtn, tokUna, tokMsg, tokLista);
+    tokBtn.addEventListener('click', async () => {
+      tokBtn.disabled = true;
+      const r = await generarToken();
+      tokBtn.disabled = false;
+      if (r.ok) {
+        tokInput.value = r.token; tokUna.hidden = false; tokMsg.textContent = '';
+        pintarTokens();
+      } else {
+        tokMsg.textContent = 'No se pudo generar (' + (r.error || 'error') +
+          '): hace falta sesión iniciada en Cabina.';
+      }
+    });
+
+    const secPush = el('div', 'cdin-sec');
+    const puH = el('h3', null, 'Avisos en este aparato');
+    const pubInput = el('input');
+    pubInput.type = 'text'; pubInput.id = 'cdinVapidPubLocal';
+    pubInput.placeholder = 'Clave pública VAPID (la del generador de la tarjeta)';
+    pubInput.autocomplete = 'off';
+    const toggles = {};
+    const reglasBox = el('div');
+    for (const [idRegla, etiqueta] of REGLAS_PUSH) {
+      const lab = el('label', 'cdin-regla');
+      const chk = el('input'); chk.type = 'checkbox'; chk.checked = true;
+      chk.addEventListener('change', async () => {
+        const reglas = {};
+        for (const [k] of REGLAS_PUSH) reglas[k] = toggles[k].checked;
+        const r = await guardarReglasPush(reglas);
+        if (!r.ok && r.error !== 'sin-suscripcion-local')
+          pushMsg.textContent = 'No se guardó el interruptor (' + r.error + ').';
+      });
+      toggles[idRegla] = chk;
+      lab.append(chk, el('span', null, etiqueta));
+      reglasBox.append(lab);
+    }
+    const pushBtn = el('button', 'cdin-open', 'Activar avisos en este aparato');
+    pushBtn.type = 'button';
+    const pushMsg = el('p', 'cdin-origen');
+    pushBtn.addEventListener('click', async () => {
+      pushBtn.disabled = true;
+      const campoGen = doc().getElementById('cdinVapidPub');
+      const clave = (pubInput.value || '').trim() ||
+        (campoGen && campoGen.value ? campoGen.value.trim() : '');
+      const reglas = {};
+      for (const [k] of REGLAS_PUSH) reglas[k] = toggles[k].checked;
+      const r = await suscribirPush(clave, reglas);
+      pushBtn.disabled = false;
+      pushMsg.textContent = r.ok
+        ? 'Avisos activados en este aparato. Usa «Probar avisos» en la tarjeta para ver uno de prueba.'
+        : (TEXTO_ERROR_PUSH[r.error] || 'No se pudo activar (' + (r.error || 'error') + ').');
+    });
+    secPush.append(puH,
+      campo('cdinVapidPubLocal', 'Clave pública VAPID', pubInput),
+      reglasBox, pushBtn, pushMsg);
+
+    const secAvisos = el('div', 'cdin-sec');
+    const avH = el('h3', null, 'Avisos de sesión');
+    const kzLinea = el('p', 'cdin-origen'); kzLinea.id = 'cdinKz';
+    const simBtn = el('button', 'cdin-open', 'Qué avisaría hoy');
+    simBtn.type = 'button';
+    const simBox = el('div'); simBox.id = 'cdinSim';
+    simBtn.addEventListener('click', () => pintarSimulador(simBox, kzLinea));
+    secAvisos.append(avH, kzLinea, simBtn, simBox);
+
+    const secCierre = el('div', 'cdin-sec');
+    const ciH = el('h3', null, 'Cierre de hoy');
+    const ciBox = el('div'); ciBox.id = 'cdinCierre';
+    const histBtn = el('button', 'cdin-open', 'Avisos enviados hoy');
+    histBtn.type = 'button';
+    const histBox = el('div'); histBox.id = 'cdinHist';
+    histBtn.addEventListener('click', async () => {
+      histBtn.disabled = true;
+      const h = await historialHoy();
+      histBtn.disabled = false;
+      pintarHistorial(histBox, h);
+    });
+    secCierre.append(ciH, ciBox, histBtn, histBox);
+
+    const chips = el('div', 'cdin-chips'); chips.id = 'cdinChips';
+    for (const pctChip of [25, 50, 100]) {
+      const b = el('button', null, pctChip + '% del sugerido');
+      b.type = 'button'; b.disabled = true;
+      b.dataset.pct = String(pctChip);
+      b.addEventListener('click', () => {
+        const sug = ultimoSugerido;
+        if (sug == null) return;
+        riesgo.value = String(Math.round(sug * pctChip) / 100);
+        refresh();
+      });
+      chips.append(b);
+    }
+
     panel.append(head,
       campo('cdinRiesgo', 'Riesgo de esta operación (USD)', riesgo),
+      chips,
       campo('cdinSetup', 'Setup', setup),
       campo('cdinFranja', 'Franja', franja),
-      verdict);
+      verdict, secTok, secPush, secAvisos, secCierre);
+    elsTok = { tokLista, tokMsg };
+    elsSim = { simBox, kzLinea };
+    elsCierre = { ciBox };
 
     fab.addEventListener('click', () => panel.hidden ? open() : closePanel());
     close.addEventListener('click', closePanel);
@@ -504,7 +1017,24 @@ html[data-cabina-view="redesign"] .cdin-verdict{border-radius:var(--rd-radius-md
       const btn = el('button', 'cdin-open', '¿Puedo operar?');
       btn.type = 'button'; btn.addEventListener('click', open);
       const estado = el('p', 'cdin-origen'); estado.id = 'cdinEstado';
-      card.append(h, p, btn, estado);
+      const diagBtn = el('button', 'cdin-open', 'Revisar activación');
+      diagBtn.type = 'button'; diagBtn.id = 'cdinDiagBtn';
+      const pruebaBtn = el('button', 'cdin-open', 'Probar avisos');
+      pruebaBtn.type = 'button'; pruebaBtn.id = 'cdinPruebaBtn';
+      const diagBox = el('div'); diagBox.id = 'cdinDiag';
+      diagBtn.addEventListener('click', async () => {
+        diagBtn.disabled = true;
+        const d = await diagnostico();
+        diagBtn.disabled = false;
+        pintarDiag(diagBox, d);
+      });
+      pruebaBtn.addEventListener('click', async () => {
+        pruebaBtn.disabled = true;
+        await probarFuncion();
+        pruebaBtn.disabled = false;
+        pintarDiag(diagBox, await diagnostico());
+      });
+      card.append(h, p, btn, estado, diagBtn, pruebaBtn, diagBox);
       shell.append(card);
       pintarEstado();
     }
@@ -531,12 +1061,43 @@ html[data-cabina-view="redesign"] .cdin-verdict{border-radius:var(--rd-radius-md
       n.textContent = 'Widgets y avisos: publicando tu snapshot…';
       return;
     }
-    n.textContent = ultimaPublicacion.ok
-      ? 'Snapshot publicado ' + ultimaPublicacion.cuando.toLocaleTimeString('es', {
+    if (ultimaPublicacion.ok) {
+      n.textContent = 'Snapshot publicado ' +
+        ultimaPublicacion.cuando.toLocaleTimeString('es', {
           hour: '2-digit', minute: '2-digit' }) +
-        ': widgets y avisos leen tus cifras de hoy.'
-      : 'Snapshot sin publicar (' + (ultimaPublicacion.error || 'error') +
-        '): widgets y avisos no tienen tus cifras de hoy.';
+        ': widgets y avisos leen tus cifras de hoy.';
+      return;
+    }
+    const motivo = {
+      'sin-datos': 'aún no hay datos de hoy en este aparato: abre tu sesión y registra tu primera operación o tu checklist',
+      'sesion-caducada': 'tu sesión caducó: vuelve a entrar en Cabina y se publica solo',
+      'sin-conexion': 'sin conexión ahora: se reintenta al volver a la app',
+    }[ultimaPublicacion.error] ||
+      'error ' + (ultimaPublicacion.error || 'desconocido') +
+      ': revisa el diagnóstico de activación aquí abajo';
+    n.textContent = 'Snapshot sin publicar: ' + motivo + '.';
+  }
+  function pintarDiag(box, d) {
+    if (!box) return;
+    box.replaceChildren();
+    const fila = (etiqueta, valor) => {
+      const row = el('div', 'cdin-tokrow');
+      row.append(el('span', null, etiqueta), el('span', null, valor));
+      box.append(row);
+    };
+    fila('Sesión de Cabina', d.sesion ? 'Iniciada' : 'Sin iniciar: inicia sesión para activar');
+    fila('Snapshot publicado', !d.sesion ? '—'
+      : d.snapshot == null ? 'Sin leer (sin conexión)'
+      : d.snapshot.fecha == null ? 'Todavía ninguno: abre Cabina con sesión y vuelve a revisar'
+      : 'Sí, de ' + d.snapshot.fecha + ' (hace ' + d.snapshot.actualizadoHaceMin + ' min)');
+    fila('Tokens del widget', !d.sesion ? '—'
+      : d.tokens == null ? 'Sin leer' : d.tokens + ' vigente(s)');
+    fila('Aparatos con avisos', !d.sesion ? '—'
+      : d.suscripciones == null ? 'Sin leer' : String(d.suscripciones));
+    const p = el('p', 'cdin-origen', textoPrueba(d.prueba));
+    box.append(p);
+    box.append(el('p', 'cdin-origen',
+      'Reloj de avisos (pg_cron): no se puede leer desde la app; su evidencia es el historial de avisos enviados.'));
   }
   function poblarSetups(datos) {
     const actual = els.setup.value;
@@ -552,17 +1113,28 @@ html[data-cabina-view="redesign"] .cdin-verdict{border-radius:var(--rd-radius-md
     }
     if ([...els.setup.options].some(o => o.value === actual)) els.setup.value = actual;
   }
+  let ultimoSugerido = null;
   function refresh() {
     if (!els) return null;
     const { datos } = leerDatos();
     poblarSetups(datos);
     const riesgoRaw = els.riesgo.value.trim();
     const riesgo = riesgoRaw === '' ? null : Number(riesgoRaw);
-    const { veredicto, fuente } = evaluar({
+    const { veredicto, fuente, snapshot } = evaluar({
       riesgo: finite(riesgo) && riesgo >= 0 ? riesgo : null,
       setupId: els.setup.value || null,
       franja: els.franja.value || 'ahora',
     });
+    ultimoSugerido = snapshot && finite(Number(snapshot.riesgoSugerido))
+      ? Number(snapshot.riesgoSugerido) : null;
+    const chipsN = doc().getElementById('cdinChips');
+    if (chipsN) for (const b of chipsN.querySelectorAll('button')) {
+      b.disabled = ultimoSugerido == null;
+      if (ultimoSugerido != null) {
+        const monto = Math.round(ultimoSugerido * Number(b.dataset.pct)) / 100;
+        b.textContent = b.dataset.pct + '% · $' + monto.toLocaleString('en-US');
+      }
+    }
     els.verdict.dataset.nivel = veredicto.nivel;
     els.vTitle.textContent = veredicto.titulo;
     els.vList.replaceChildren(...veredicto.motivos.map(m => el('li', null, m)));
@@ -585,6 +1157,9 @@ html[data-cabina-view="redesign"] .cdin-verdict{border-radius:var(--rd-radius-md
     els.panel.hidden = false;
     els.fab.setAttribute('aria-expanded', 'true');
     refresh();
+    pintarTokens();
+    if (elsSim) pintarSimulador(elsSim.simBox, elsSim.kzLinea);
+    pintarCierre();
     els.riesgo.focus();
   }
   function closePanel() {
@@ -626,5 +1201,10 @@ html[data-cabina-view="redesign"] .cdin-verdict{border-radius:var(--rd-radius-md
     VERSION, mount, unmount, refresh, open, close: closePanel,
     publicarSnapshot,
     _evaluar: evaluar, _normaliza: normaliza, _construirContrato: construirContrato,
+    _tokens: { generarToken, listarTokens, revocarToken },
+    _diagnostico: diagnostico, _probarFuncion: probarFuncion, _textoPrueba: textoPrueba,
+    _simularAhora: simularAhora, _previewsReglas: previewsReglas,
+    _historialHoy: historialHoy, _cierreDeHoy: cierreDeHoy,
+    _push: { suscribirPush, guardarReglasPush, clavePublicaValida, REGLAS_PUSH },
   });
 })(typeof globalThis !== 'undefined' ? globalThis : window);

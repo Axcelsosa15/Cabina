@@ -883,6 +883,7 @@
       cuentasPriorizadas: Array.isArray(s.cuentasPriorizadas)
         ? s.cuentasPriorizadas : [],
       proximaKillZone: s.proximaKillZone || null,
+      ventana: s.ventana || null,
       estado,
       noticias,
     };
