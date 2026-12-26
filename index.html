@@ -6927,7 +6927,9 @@ html[data-cabina-view="redesign"] body {
    oscuro (manchas de calor difusas en movimiento lento, solo
    transform/opacity, velo oscuro para AA), carbón oro (carbón casi
    negro con resplandores dorados difusos desde las esquinas, misma
-   técnica, deriva y velo para AA) o ninguno. Reduced-motion
+   técnica, deriva y velo para AA), océano profundo (azul petróleo
+   con profundidad verde-azul en oleadas lentas, misma técnica,
+   deriva y velo para AA) o ninguno. Reduced-motion
    editable y prefers-reduced-motion dejan todo estático. */
 html[data-cabina-view="redesign"] .traza-sheet{
   background:color-mix(in srgb,black 45%,transparent);
@@ -6965,7 +6967,7 @@ html[data-cabina-view="redesign"] .traza-esc-card{
     border-color:color-mix(in srgb,var(--rd-accent) 70%,var(--rd-border))}}
 html[data-cabina-view="redesign"][data-rd-motion="completo"] .traza-card{
   animation:rd-design-rise var(--rd-motion) var(--rd-ease) backwards}
-/* Fondo: ninguno apaga la aurora; calor oscuro y carbón oro la sustituyen. */
+/* Fondo: ninguno apaga la aurora; calor, carbón y océano la sustituyen. */
 html[data-cabina-view="redesign"][data-rd-background="ninguno"] body::before{display:none}
 @keyframes rd-calor{
   from{transform:scale(1.12) translate3d(-2%,-1%,0);opacity:.82}
@@ -7001,9 +7003,27 @@ html[data-cabina-view="redesign"][data-rd-background="carbon"] body::before{
   filter:blur(42px) saturate(1.3);
   transform:scale(1.16);will-change:transform,opacity;
   animation:rd-carbon 22s ease-in-out infinite alternate}
+@keyframes rd-oceano{
+  from{transform:scale(1.1) translate3d(-1.5%,1%,0);opacity:.85}
+  to{transform:scale(1.18) translate3d(2%,-1.5%,0);opacity:1}}
+html[data-cabina-view="redesign"][data-rd-background="oceano"] body::before{
+  background:
+    linear-gradient(color-mix(in srgb,black 52%,transparent),
+      color-mix(in srgb,black 52%,transparent)),
+    radial-gradient(56rem 36rem at 10% -6%,
+      color-mix(in srgb,var(--rd-info) 34%,transparent),transparent 62%),
+    radial-gradient(50rem 34rem at 90% 10%,
+      color-mix(in srgb,var(--rd-pos) 20%,transparent),transparent 60%),
+    radial-gradient(54rem 38rem at 50% 108%,
+      color-mix(in srgb,var(--rd-info) 22%,transparent),transparent 62%),
+    color-mix(in srgb,black 92%,var(--rd-info));
+  filter:blur(42px) saturate(1.35);
+  transform:scale(1.14);will-change:transform,opacity;
+  animation:rd-oceano 24s ease-in-out infinite alternate}
 html[data-cabina-view="redesign"][data-rd-motion="reducido"] .traza-card,
 html[data-cabina-view="redesign"][data-rd-motion="reducido"][data-rd-background="calor"] body::before,
-html[data-cabina-view="redesign"][data-rd-motion="reducido"][data-rd-background="carbon"] body::before{
+html[data-cabina-view="redesign"][data-rd-motion="reducido"][data-rd-background="carbon"] body::before,
+html[data-cabina-view="redesign"][data-rd-motion="reducido"][data-rd-background="oceano"] body::before{
   animation:none}
 html[data-cabina-view="redesign"][data-rd-motion="reducido"] .traza-cifra,
 html[data-cabina-view="redesign"][data-rd-motion="reducido"] .traza-esc-card{transition:none}
@@ -7011,7 +7031,8 @@ html[data-cabina-view="redesign"][data-rd-motion="reducido"] .traza-cifra:active
 @media (prefers-reduced-motion:reduce){
   html[data-cabina-view="redesign"] .traza-card,
   html[data-cabina-view="redesign"][data-rd-background="calor"] body::before,
-  html[data-cabina-view="redesign"][data-rd-background="carbon"] body::before{
+  html[data-cabina-view="redesign"][data-rd-background="carbon"] body::before,
+  html[data-cabina-view="redesign"][data-rd-background="oceano"] body::before{
     animation:none !important}
   html[data-cabina-view="redesign"] .traza-cifra,
   html[data-cabina-view="redesign"] .traza-esc-card{transition:none !important}}
