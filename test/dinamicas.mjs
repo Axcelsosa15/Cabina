@@ -294,6 +294,47 @@ ok(cierreVacio.fugaPrincipal === null &&
    /límite diario/.test(cierreVacio.accionManana),
   'cierre sin operaciones: sin fuga inventada, acción sobre el límite');
 
+/* ── snapshotContrato: la forma que se publica ────────────────────── */
+const snapContratoBase = D.snapshot({
+  settings: settingsBase, days: daysIncompleto, trades: tradesLimite,
+  now: '2026-12-21T16:00:00Z',
+});
+const contrato = D.snapshotContrato(snapContratoBase, {
+  noticias: [
+    { hora: '8:30', titulo: 'CPI', impacto: 'alto' },
+    { hora: 'sin-hora', titulo: 'Basura' },
+    { hora: '10:00' },
+    'no-es-objeto',
+  ],
+});
+ok(contrato.checklist.done === contrato.checklist.hechos &&
+   contrato.checklist.total === 2 && contrato.checklistCompleto === false,
+  'contrato: checklist traducido a {done,total} para las reglas push');
+ok(contrato.estado === 'limite' && contrato.operacionesHoy > 0,
+  'contrato: tradesLimite agota el límite (pct 1) → estado limite');
+const contratoActivo = D.snapshotContrato(D.snapshot({
+  settings: settingsBase, days: daysListo,
+  trades: [{ fecha: '2026-12-21T09:35:00-05:00', pnl: -50, setup: 'AT-EMA' }],
+  now: '2026-12-21T16:00:00Z',
+}), {});
+ok(contratoActivo.estado === 'activa' && contratoActivo.operacionesHoy === 1,
+  'contrato: con operaciones hoy y límite sin agotar el estado es activa');
+ok(contrato.noticias.length === 2 && contrato.noticias[0].titulo === 'CPI' &&
+   contrato.noticias[1].titulo === 'Noticia',
+  'contrato: noticias saneadas (hora legible, título por defecto), basura fuera');
+ok(contrato.fecha === snapContratoBase.fecha &&
+   contrato.riesgoRestante === snapContratoBase.riesgoRestante &&
+   Array.isArray(contrato.cuentasPriorizadas),
+  'contrato: conserva las cifras del motor sin recalcular');
+const contratoLimite = D.snapshotContrato(
+  { ...snapContratoBase, pctLimite: 1.2 }, {});
+ok(contratoLimite.estado === 'limite' && contratoLimite.noticias.length === 0,
+  'contrato: límite alcanzado → estado limite; sin noticias no se inventan');
+const contratoVacio = D.snapshotContrato(null, null);
+ok(contratoVacio.estado === 'preparacion' && contratoVacio.pnlHoy === null &&
+   contratoVacio.checklist.total === 0,
+  'contrato vacío: preparación y nulls, nunca cifras inventadas');
+
 const original = JSON.stringify({ settingsBase, tradesLimite });
 D.snapshot({ settings: settingsBase, days: daysListo, trades: tradesLimite, now: LUNES_9ET });
 ok(JSON.stringify({ settingsBase, tradesLimite }) === original,
