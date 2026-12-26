@@ -12,11 +12,11 @@ const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const fallos = [];
 const exige = (cond, que) => { if (!cond) fallos.push(que); };
 
-/* Cinco bloques <style> y no más: el guardián estructural de `sistema.mjs`
-   cuenta ese número, y añadir un sexto es exactamente lo que hace falta
-   evitar — otra capa encima en vez de arreglar la de debajo. */
-exige((html.match(/<style\b[^>]*>/g) || []).length === 5,
-  'deben seguir siendo cinco bloques <style>: una capa más es la deuda de docs/DISENO.md creciendo');
+/* Fase 1 (reconstrucción): los cinco bloques históricos se consolidaron
+   en UN solo bloque de sistema visual. El invariante nuevo es más
+   estricto que el anterior: un bloque, ni uno más. */
+exige((html.match(/<style\b[^>]*>/g) || []).length === 1,
+  'debe haber un solo bloque <style> (Fase 1): una capa más es la deuda de docs/DISENO.md creciendo');
 
 /* ---------- ergonomía que no depende del tema ---------- */
 exige(/:where\([^)]*\):focus-visible|:focus-visible\s*{/.test(html),
@@ -60,8 +60,8 @@ if (capaClara) {
     'P&L claro usa vecinos AA del verde/coral Bitácora');
   exige(/--bg:\s*#faf8f4/i.test(clara) && /--surface-2:\s*#f7f6f2/i.test(clara),
     'fondo y superficie secundaria son papel cálido Bitácora');
-  exige(/--font-ui:\s*Geist/i.test(clara),
-    'Geist es la tipografía UI del tema claro');
+  exige(/--font-ui:\s*"IBM Plex Sans"/i.test(clara) && !/--font-(ui|display):[^;}]*Geist/i.test(clara),
+    'IBM Plex Sans es la tipografía UI del tema claro (F1: Geist eliminado)');
 }
 exige(!/bootstrapBitacoraLayout|bitacora-views\.js/.test(html),
   'no se revive el segundo mount Bitácora abandonado');
@@ -73,4 +73,4 @@ if (fallos.length) {
   for (const f of fallos) console.error('   · ' + f);
   process.exit(1);
 }
-console.log('PASS diseno-sistema: ergonomía, cinco capas, dieciséis pestañas, app.js, labs.js y paleta Bitácora/Geist');
+console.log('PASS diseno-sistema: ergonomía, bloque único F1, dieciséis pestañas, app.js, labs.js y paleta Bitácora/Plex');

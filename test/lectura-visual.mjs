@@ -63,16 +63,15 @@ try {
     positive: getComputedStyle(document.documentElement).getPropertyValue('--positive').trim(),
   }));
   ok(eq.up !== eq.down && (eq.up || eq.down), 'la curva de equity del resumen lleva el tono del resultado', JSON.stringify(eq));
-  const positivo = eq.positive;
-  const strokeEs = await desk.page.evaluate(color => {
+  const strokeEs = await desk.page.evaluate(([up, pos]) => {
     const probe = document.createElement('span');
-    probe.style.color = color;
+    probe.style.color = up ? pos : getComputedStyle(document.documentElement).getPropertyValue('--negative').trim();
     document.body.appendChild(probe);
     const rgb = getComputedStyle(probe).color;
     probe.remove();
     return rgb;
-  }, positivo);
-  ok(eq.stroke === strokeEs, 'una curva en positivo se pinta con --positive', eq.stroke + ' vs ' + strokeEs);
+  }, [eq.up, eq.positive]);
+  ok(eq.stroke === strokeEs, `la curva se pinta con el token de su signo (${eq.up ? '--positive' : '--negative'})`, eq.stroke + ' vs ' + strokeEs);
 
   await desk.page.evaluate(() => document.querySelector('#tabnav .tabbtn[data-tab="edge"]').click());
   await desk.page.locator('#mxChart .s1').waitFor();

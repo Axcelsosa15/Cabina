@@ -12,8 +12,8 @@ const legacyStart = html.indexOf('/* Dashboard operativo v1');
 if (!(cascadeEnd > legacyStart && cascadeEnd < html.lastIndexOf('</style>'))) {
   throw new Error('Theme overrides must follow legacy dashboard CSS in final style block');
 }
-if ((html.match(/<style\b/g) || []).length !== 5) {
-  throw new Error('Expected exactly five style blocks');
+if ((html.match(/<style\b/g) || []).length !== 1) {
+  throw new Error('Expected exactly one style block (Fase 1 consolidation)');
 }
 if (!['midnight','navy','forest'].every(t => appearance.includes(t+': {'))) {
   throw new Error('Missing one or more visual palettes');

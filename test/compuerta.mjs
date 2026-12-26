@@ -134,16 +134,16 @@ dice('motor-bundle', 'suite', 'La fuente del motor coincide con el bundle', 'mot
   else {
     const n = (re, t) => ((t === undefined ? h : t).match(re) || []).length;
     const estilos = n(/^<style(?:\s+[^>]*)?>$/gm);
-    const sistema = n(/^<style id="cabina-unified-estudio-system">$/gm);
+    const sistema = n(/^<style id="cabina-sistema-visual">$/gm);
     const enlaza = n(/^<script src="\.\/app\.js"><\/script>$/gm);
     const inline = n(/^<script>$/gm);
-    const cierra = /<\/script>\s*(?:<style id="cabina-unified-estudio-system">[\s\S]*?<\/style>\s*)?<\/body>\s*<\/html>\s*$/.test(h);
+    const cierra = /<\/script>\s*<\/body>\s*<\/html>\s*$/.test(h);
     const motor = n(/^  const QE = \(function \(\) \{$/gm, a);
     const expone = n(/^  window\.QuantEngine = QE;$/gm, a);
     const fachadas = ['window.FUT = FUT;', 'window.INV = INV;', 'window.TES = TES;'].filter(x => a.includes(x)).length;
     const mal = [];
-    if (estilos !== 5) mal.push(`${estilos} <style> (esperados 5)`);
-    if (sistema !== 1) mal.push(`${sistema} capas cabina-unified-estudio-system (esperada 1)`);
+    if (estilos !== 1) mal.push(`${estilos} <style> (esperado 1: Fase 1, bloque único)`);
+    if (sistema !== 1) mal.push(`${sistema} bloques cabina-sistema-visual (esperado 1)`);
     if (enlaza !== 1) mal.push(`${enlaza} enlaces a ./app.js (esperado 1)`);
     /* Un <script> inline de vuelta en el documento no es un detalle de estilo:
        obligaria a devolver 'unsafe-inline' a la CSP, y entonces la politica
@@ -155,7 +155,7 @@ dice('motor-bundle', 'suite', 'La fuente del motor coincide con el bundle', 'mot
     if (fachadas !== 3) mal.push(`${fachadas}/3 fachadas expuestas en app.js`);
     fila('index.html', 'Integridad estructural', mal.length ? 'FAIL' : 'PASS',
       mal.length ? mal.join(' · ')
-        : `index.html ${h.split('\n').length} líneas · 5 <style> · 0 inline · 1 <script src> → app.js ${a.split('\n').length} líneas · IIFE del motor · window.QuantEngine · 3 fachadas`);
+        : `index.html ${h.split('\n').length} líneas · 1 <style> · 0 inline · 1 <script src> → app.js ${a.split('\n').length} líneas · IIFE del motor · window.QuantEngine · 3 fachadas`);
   }
 }
 

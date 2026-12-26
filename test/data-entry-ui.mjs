@@ -77,7 +77,12 @@ try {
         rangeAccent: css('#probeRange').accentColor,
         pickerType: document.querySelector('#probeColor').type,
         actual: names.map(id=>({id,bg:css('#'+id).backgroundColor,border:css('#'+id).borderTopColor})),
-        styleCount: document.querySelectorAll('style').length,
+        /* Bloques <style> ESTÁTICOS del documento. Se excluye #cdinStyle,
+           la hoja que dinamicas-ui.js (módulo de main, #218–#221) inyecta
+           en tiempo de ejecución: no es un bloque estático de index.html
+           y existe igual en main; el invariante de Fase 1 es sobre los
+           bloques estáticos (5 → 1). */
+        styleCount: [...document.querySelectorAll('style')].filter(s => s.id !== 'cdinStyle').length,
         filters: ['ftAcct','ftRange','ftSetup','ftInstr','ftSes','ftQ','hsTipo','hsAcct','hsRango','hsQ','mxAcct','mxSetup']
           .map(id=>{const el=document.getElementById(id),label=el?.closest('label');return {id,good:!!(label&&label.control===el&&label.querySelector('.cab-filter-caption')?.textContent.trim())}})
       };
@@ -109,7 +114,7 @@ try {
       t+' · checkbox y slider respetan accent personalizable', datos.checkboxAccent);
     ok(datos.pickerType === 'color', t+' · el selector de color conserva su tipo nativo');
     ok(datos.filters.every(x=>x.good),t+' · doce filtros mantienen label accesible');
-    ok(datos.styleCount === 5, t+' · siguen cinco bloques style');
+    ok(datos.styleCount === 1, t+' · un solo bloque style (Fase 1)');
     ok(!jsErrors.length, t+' · sin errores JS', jsErrors.join(' | '));
 
     await p.locator('#probeNumber').focus();

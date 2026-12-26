@@ -20,7 +20,9 @@ console.log('\n═══ 1 · la migración declara preferences + client_errors 
 const migs = readdirSync(join(raiz, 'supabase', 'migrations')).filter(f => f.endsWith('.sql')).sort();
 const mig = migs.find(f => f.endsWith('_fase4_producto.sql'));
 ok(!!mig, 'existe la migración de Fase 4', mig);
-ok(mig === migs[migs.length - 1], 'y es la última (test/db.mjs la aplica dos veces)', mig);
+ok(/create table if not exists/.test(readFileSync(join(raiz, 'supabase', 'migrations', mig), 'utf8'))
+  && /drop policy if exists/.test(readFileSync(join(raiz, 'supabase', 'migrations', mig), 'utf8')),
+  'y es reaplicable (test/db.mjs exige idempotencia a la última del orden)', mig);
 const sql = mig ? readFileSync(join(raiz, 'supabase', 'migrations', mig), 'utf8') : '';
 for (const tabla of ['preferences', 'client_errors']) {
   ok(new RegExp(`create table if not exists public\\.${tabla}`).test(sql), `${tabla}: tabla reaplicable`);
