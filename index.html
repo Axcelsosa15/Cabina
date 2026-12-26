@@ -6721,7 +6721,7 @@ html[data-cabina-visual-theme] #pbNav .tabbtn.active .n {
 }
 
 /* Coach explicable (#160): tokens --rd-*, suelos 44px/11.5px */
-#panelCoach .coach-card{border:1px solid var(--rd-line,var(--line));border-radius:var(--rd-radius-card,14px);background:var(--rd-surface,var(--surface));padding:14px 16px}
+#panelCoach .coach-card{border:1px solid var(--rd-line,var(--line));border-radius:var(--rd-radius-card,14px);background:var(--rd-surface,var(--surface));padding:var(--rd-space-3) var(--rd-space-4)}
 #panelCoach .coach-card h3{margin:0 0 4px;font-size:var(--rd-t-body,14px)}
 #panelCoach .coach-card p{margin:0 0 6px;font-size:12.5px;line-height:1.5;color:var(--muted)}
 #panelCoach .coach-cost{font-weight:700;color:var(--rd-text,var(--text))}
@@ -7009,6 +7009,27 @@ html[data-cabina-view="redesign"]{
     0 12px 32px color-mix(in srgb,var(--rd-text) 10%,transparent);
   --rd-solid-bg:color-mix(in srgb,var(--rd-surface-2) 94%,var(--rd-accent) 6%);
   --rd-solid-border:color-mix(in srgb,var(--rd-accent) 28%,var(--rd-border-strong));
+  /* Detalle de esquinas y acabado sólido: derivados de los tokens de
+     arriba (luz de borde, acento, texto); responden al cristal
+     editable porque nacen de --rd-glass-edge. Gradiente tonal de los
+     sólidos, su sombra completa (luz superior + filete inferior +
+     sombra de tarjeta), su sombra al pulsar, el brillo de esquina de
+     tarjetas de cuenta/KPI, el anillo fino de hojas/diálogos y el
+     velo superior de los encabezados de panel. */
+  --rd-solid-grad:linear-gradient(180deg,
+    color-mix(in srgb,white calc(var(--rd-glass-edge)*.45),transparent),
+    color-mix(in srgb,var(--rd-text) 5%,transparent) 58%,transparent 82%);
+  --rd-solid-shadow:var(--rd-edge-light),
+    inset 0 -1px 0 color-mix(in srgb,var(--rd-text) 7%,transparent),
+    var(--rd-shadow-1);
+  --rd-solid-shadow-press:inset 0 1px 0 color-mix(in srgb,white calc(var(--rd-glass-edge)*.3),transparent),
+    inset 0 2px 5px color-mix(in srgb,var(--rd-text) 12%,transparent);
+  --rd-corner-glint:radial-gradient(150px 96px at 0 0,
+    color-mix(in srgb,var(--rd-accent) 12%,transparent),transparent 70%);
+  --rd-sheet-shadow:var(--rd-glass-shadow),
+    0 0 0 1px color-mix(in srgb,var(--rd-accent) 12%,transparent);
+  --rd-head-sheen:linear-gradient(180deg,
+    color-mix(in srgb,white calc(var(--rd-glass-edge)*.3),transparent),transparent);
 }
 /* Cristal con blur: shell, paneles grandes y hojas (pocos, rinden). */
 html[data-cabina-view="redesign"] section.panel,
@@ -7096,16 +7117,19 @@ html[data-cabina-view="redesign"] .acc-health,
 html[data-cabina-view="redesign"] .peorm,
 html[data-cabina-view="redesign"] .ui-status,
 html[data-cabina-view="redesign"] .preview-metric{
-  background:var(--rd-solid-bg);border:1px solid var(--rd-solid-border);
+  background:var(--rd-solid-bg);background-image:var(--rd-solid-grad);
+  border:1px solid var(--rd-solid-border);
   border-radius:var(--rd-radius-md);
-  box-shadow:var(--rd-edge-light);
+  box-shadow:var(--rd-solid-shadow);
   color:var(--rd-text)}
 html[data-cabina-view="redesign"] .btn:not(.primary),
 html[data-cabina-view="redesign"] .editbtn,
 html[data-cabina-view="redesign"] .seg,
 html[data-cabina-view="redesign"] .section-tab{
-  background:var(--rd-solid-bg);border:1px solid var(--rd-solid-border);
-  border-radius:var(--rd-radius-control);color:var(--rd-text)}
+  background:var(--rd-solid-bg);background-image:var(--rd-solid-grad);
+  border:1px solid var(--rd-solid-border);
+  border-radius:var(--rd-radius-control);
+  box-shadow:var(--rd-edge-light);color:var(--rd-text)}
 html[data-cabina-view="redesign"] .btn.primary{
   border:1px solid var(--rd-accent);border-radius:var(--rd-radius-control);
   /* La capa oscura base aplana el primario con box-shadow:none
@@ -7125,7 +7149,8 @@ html[data-cabina-view="redesign"] .fchip,
 html[data-cabina-view="redesign"] .qkchip,
 html[data-cabina-view="redesign"] .discipline-tag{
   background:var(--rd-solid-bg);border:1px solid var(--rd-solid-border);
-  border-radius:var(--rd-radius-pill);color:var(--rd-text-2);
+  border-radius:var(--rd-radius-pill);
+  box-shadow:var(--rd-edge-light);color:var(--rd-text-2);
   font-size:max(var(--rd-t-xs),11px)}
 html[data-cabina-view="redesign"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
 html[data-cabina-view="redesign"] select,
@@ -7567,6 +7592,135 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   box-shadow: var(--rd-focus);
 }
 
+
+/* ══ DETALLE · esquinas con luz y sólidos con acabado ═════════════
+   Pasada de detalle sobre el sistema UNIFICADO (no es un sistema
+   nuevo: mismos tokens --rd-*, cero hex, cero blur nuevo, Clásica
+   intacta). Esquinas: la línea de luz --rd-edge-light llega a las
+   superficies sólidas principales — no a cada chip suelto —, las
+   hojas y diálogos ganan un anillo fino luminoso sobre su sombra de
+   cristal (--rd-sheet-shadow) y las tarjetas de cuenta/KPI un brillo
+   de esquina del acento (--rd-corner-glint, sin blur). Sólidos: el
+   acabado (gradiente tonal + sombra interior) vive en los tokens
+   --rd-solid-* de Smart Glass; aquí van sus estados y el resto de
+   superficies sólidas con nombre propio. Pulido medido: un solo
+   padding para las tarjetas de contenido (antes 14/16, 12/14 y un
+   12/8/12/12 asimétrico conviviendo), velo superior en encabezados
+   de panel y foco visible uniforme en tarjetas y chips tocables. */
+/* Esquinas de hojas y diálogos: radio lg (ya del sistema) + anillo.
+   El !important es necesario y acotado a Redesign: la regla base de
+   diálogos (ambas vistas) fija su sombra a --sh-2 con !important, y
+   sin él el anillo nunca llega a pantalla; Clásica conserva --sh-2. */
+html[data-cabina-view="redesign"] .modal-card,
+html[data-cabina-view="redesign"] .dialog,
+html[data-cabina-view="redesign"] .mobile-more-sheet,
+html[data-cabina-view="redesign"] .menu,
+html[data-cabina-view="redesign"] .view-prefs-dialog,
+html[data-cabina-view="redesign"] .settings-dialog,
+html[data-cabina-view="redesign"] .discipline-dialog,
+html[data-cabina-view="redesign"] .experience-dialog,
+html[data-cabina-view="redesign"] .study-dialog,
+html[data-cabina-view="redesign"] [role="dialog"]{
+  box-shadow:var(--rd-sheet-shadow) !important}
+/* Brillo de esquina: tarjetas de cuenta y celdas KPI. En el KPI el
+   brillo se suma al gradiente sólido, no lo sustituye. */
+html[data-cabina-view="redesign"] .acct,
+html[data-cabina-view="redesign"] .cu-card{
+  background-image:var(--rd-corner-glint)}
+html[data-cabina-view="redesign"] .kpis>div{
+  background-image:var(--rd-corner-glint),var(--rd-solid-grad)}
+/* Sólidos con nombre propio que faltaban: buscador de Estudio y
+   etapa del deck reciben la misma sombra completa del sistema. */
+html[data-cabina-view="redesign"] .study-searchrow{
+  box-shadow:var(--rd-solid-shadow)}
+html[data-cabina-view="redesign"] .tab[data-tab] .deck-stage{
+  box-shadow:var(--rd-edge-light)}
+/* Encabezados de panel: velo de luz superior sobre el divisor que
+   ya tenían; el acabado es el mismo en las seis pantallas. */
+html[data-cabina-view="redesign"] .tab section.panel>header{
+  background-image:var(--rd-head-sheen)}
+/* Un solo padding de tarjeta de contenido: --rd-space-3 ×
+   --rd-space-4 (12×16), el peldaño que ya usaba la mayoría. */
+html[data-cabina-view="redesign"] .card,
+html[data-cabina-view="redesign"] .tile,
+html[data-cabina-view="redesign"] .lab-kpi,
+html[data-cabina-view="redesign"] .cu-card,
+html[data-cabina-view="redesign"] .errcat,
+html[data-cabina-view="redesign"] .coach-card,
+html[data-cabina-view="redesign"] .insight-card,
+html[data-cabina-view="redesign"] .study-card,
+html[data-cabina-view="redesign"] .journal-entry,
+html[data-cabina-view="redesign"] .bkcard,
+html[data-cabina-view="redesign"] .rs-panel,
+html[data-cabina-view="redesign"] .rulec,
+html[data-cabina-view="redesign"] .discipline-stat{
+  padding:var(--rd-space-3) var(--rd-space-4)}
+/* Estados de los sólidos tocables: al pulsar, la sombra se hunde
+   (--rd-solid-shadow-press) en vez de solo encogerse; la transición
+   de sombra/borde entra en .seg y .section-tab, que no la tenían. */
+html[data-cabina-view="redesign"] .btn:not(.primary):active,
+html[data-cabina-view="redesign"] .editbtn:active,
+html[data-cabina-view="redesign"] .section-tab:active{
+  box-shadow:var(--rd-solid-shadow-press)}
+html[data-cabina-view="redesign"] .seg,
+html[data-cabina-view="redesign"] .section-tab{
+  transition:border-color var(--rd-motion-fast) var(--rd-ease),
+    box-shadow var(--rd-motion-fast) var(--rd-ease),
+    background-color var(--rd-motion-fast) var(--rd-ease),
+    transform var(--rd-motion-fast) var(--rd-ease)}
+/* Foco visible uniforme también en chips y tarjetas tocables. */
+html[data-cabina-view="redesign"] .chip:focus-visible,
+html[data-cabina-view="redesign"] .tabbtn:focus-visible,
+html[data-cabina-view="redesign"] .cab-flow-btn:focus-visible,
+html[data-cabina-view="redesign"] .acct:focus-visible,
+html[data-cabina-view="redesign"] .cu-card:focus-visible{
+  outline:2px solid var(--rd-accent);outline-offset:2px;
+  box-shadow:var(--rd-focus)}
+/* Motion reducido: lo nuevo también se apaga, por el ajuste
+   editable y por la preferencia del sistema. */
+html[data-cabina-view="redesign"][data-rd-motion="reducido"] .seg,
+html[data-cabina-view="redesign"][data-rd-motion="reducido"] .section-tab{
+  transition:none}
+@media (prefers-reduced-motion:reduce){
+  html[data-cabina-view="redesign"] .seg,
+  html[data-cabina-view="redesign"] .section-tab{
+    transition:none !important}}
+/* ══ DETALLE RONDA 2 · cierres de la ronda 1 y nitidez ═════════════
+   Lo que la ronda 1 dejó fuera y ahora entra sin pelear reglas:
+   la paleta de comandos gana el anillo de hoja por tokens (su
+   sombra base es --sh-2 con !important a especificidad (0,1,0);
+   esta regla Redesign es (0,2,1) con !important: manda sin tocar
+   la identidad oscura de nacimiento de .cmd, que ya vive en su
+   fondo y borde de Smart Glass); la cabecera de la tarjeta de
+   cuenta gana el divisor del sistema sobre su patrón real (fila
+   firm+name, luego props/KPI/meta); el grupo viejo de atmósferas
+   (calma/estudio/precisión/noche) entra al acabado de cristal de
+   las tarjetas de tema — medido: sombra none y borde base contra
+   el cristal completo de .cab-theme-card en la misma pantalla —
+   y su estado marcada deja de apilar borde 1px + anillo 1px del
+   mismo acento (borde doble) para llevar la sombra de hoja del
+   sistema, igual que la tarjeta de tema nueva; la imagen del
+   lightbox gana el marco de hoja (anillo + sombra, su radio ya
+   era el sm de la escala) y la cabecera de día del journal móvil
+   suma el gradiente sólido que ya llevan los demás sólidos.
+   Misma disciplina: cero hex, cero blur, ningún radio declarado,
+   toda sombra es var(--rd-*); Clásica intacta. */
+html[data-cabina-view="redesign"] .cmd{
+  box-shadow:var(--rd-sheet-shadow) !important}
+html[data-cabina-view="redesign"] .cu-card-head{
+  border-bottom:1px solid var(--rd-glass-border);
+  padding-bottom:var(--rd-space-2)}
+html[data-cabina-view="redesign"] .atmosphere{
+  background:var(--rd-glass-bg-soft);
+  border:1px solid var(--rd-glass-border);
+  box-shadow:var(--rd-glass-shadow)}
+html[data-cabina-view="redesign"] .atmosphere:has(input:checked){
+  box-shadow:var(--rd-sheet-shadow)}
+html[data-cabina-view="redesign"] .lightbox img{
+  box-shadow:var(--rd-sheet-shadow)}
+@media (max-width:700px){
+  html[data-cabina-view="redesign"] #jrTable .jr-dia{
+    background-image:var(--rd-solid-grad)}}
 </style>
 </head>
 <body>

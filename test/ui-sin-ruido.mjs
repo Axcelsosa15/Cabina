@@ -28,7 +28,9 @@ try {
         guidance: ['nueva york','máximo anterior','últimas 20 operaciones','saldo previo','stops','ganancia acumulada','con el mismo p&l neto','sin precio'].every(fragment => details.some(d => d.textContent.toLowerCase().includes(fragment))),
         settingsHelp: !!document.getElementById('settingsHelpOpen') && !!document.querySelector('#appearanceAdvanced:not([open])'),
         closed:details.every(d=>!d.open),
-        styleCount:document.querySelectorAll('style').length
+        /* Solo bloques estáticos: #cdinStyle lo inyecta dinamicas-ui.js
+           en runtime (módulo de main), no es una capa CSS estática. */
+        styleCount:[...document.querySelectorAll('style')].filter(s => s.id !== 'cdinStyle').length
       };
     });
     check(init.num===16&&init.numbers===0&&init.stages===0&&init.captions===0&&init.study,
