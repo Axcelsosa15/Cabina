@@ -7634,6 +7634,42 @@ html[data-cabina-view="redesign"][data-rd-motion="reducido"] .section-tab{
   html[data-cabina-view="redesign"] .seg,
   html[data-cabina-view="redesign"] .section-tab{
     transition:none !important}}
+/* ══ DETALLE RONDA 2 · cierres de la ronda 1 y nitidez ═════════════
+   Lo que la ronda 1 dejó fuera y ahora entra sin pelear reglas:
+   la paleta de comandos gana el anillo de hoja por tokens (su
+   sombra base es --sh-2 con !important a especificidad (0,1,0);
+   esta regla Redesign es (0,2,1) con !important: manda sin tocar
+   la identidad oscura de nacimiento de .cmd, que ya vive en su
+   fondo y borde de Smart Glass); la cabecera de la tarjeta de
+   cuenta gana el divisor del sistema sobre su patrón real (fila
+   firm+name, luego props/KPI/meta); el grupo viejo de atmósferas
+   (calma/estudio/precisión/noche) entra al acabado de cristal de
+   las tarjetas de tema — medido: sombra none y borde base contra
+   el cristal completo de .cab-theme-card en la misma pantalla —
+   y su estado marcada deja de apilar borde 1px + anillo 1px del
+   mismo acento (borde doble) para llevar la sombra de hoja del
+   sistema, igual que la tarjeta de tema nueva; la imagen del
+   lightbox gana el marco de hoja (anillo + sombra, su radio ya
+   era el sm de la escala) y la cabecera de día del journal móvil
+   suma el gradiente sólido que ya llevan los demás sólidos.
+   Misma disciplina: cero hex, cero blur, ningún radio declarado,
+   toda sombra es var(--rd-*); Clásica intacta. */
+html[data-cabina-view="redesign"] .cmd{
+  box-shadow:var(--rd-sheet-shadow) !important}
+html[data-cabina-view="redesign"] .cu-card-head{
+  border-bottom:1px solid var(--rd-glass-border);
+  padding-bottom:var(--rd-space-2)}
+html[data-cabina-view="redesign"] .atmosphere{
+  background:var(--rd-glass-bg-soft);
+  border:1px solid var(--rd-glass-border);
+  box-shadow:var(--rd-glass-shadow)}
+html[data-cabina-view="redesign"] .atmosphere:has(input:checked){
+  box-shadow:var(--rd-sheet-shadow)}
+html[data-cabina-view="redesign"] .lightbox img{
+  box-shadow:var(--rd-sheet-shadow)}
+@media (max-width:700px){
+  html[data-cabina-view="redesign"] #jrTable .jr-dia{
+    background-image:var(--rd-solid-grad)}}
 </style>
 </head>
 <body>
