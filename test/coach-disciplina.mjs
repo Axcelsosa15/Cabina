@@ -54,7 +54,12 @@ ok(app.includes('function renderCoachDisciplina()') && app.includes('CabinaCoach
   && app.includes('CabinaInteligencia.coach'), 'render reusa senalesDe + inteligencia + explica');
 ok(/#panelCoach \.btn\{min-height:44px\}/.test(html) && /#panelCoach \.coach-ev p\{font-size:11\.5px\}/.test(html),
   'suelos 44px/11.5px');
-ok(!/--rd-[a-z-]*:/.test(html.slice(html.indexOf('Coach explicable'))), 'sin tokens nuevos, solo --rd-* existentes');
+// Alcance: solo el bloque CSS del coach (de su comentario a su última regla).
+// Las capas posteriores (#213/#214/#217) definen sus propios tokens --rd-*
+// legítimos y no son parte de esta capa.
+const coachCss = html.slice(html.indexOf('Coach explicable'),
+  html.indexOf('#panelCoach .btn{min-height:44px}') + '#panelCoach .btn{min-height:44px}'.length);
+ok(!/--rd-[a-z-]*:/.test(coachCss), 'sin tokens nuevos, solo --rd-* existentes');
 
 console.log(fallos.length ? `\n❌ ${fallos.length} fallos` : '\n✅ coach-disciplina');
 process.exit(fallos.length ? 1 : 0);
