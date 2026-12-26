@@ -19,8 +19,25 @@ function ok(value, title) {
 /* ── Estructura y límites ─────────────────────────────────────────────── */
 ok(!/localStorage\.setItem|localStorage\.removeItem|localStorage\.clear/.test(src),
   'nunca escribe en localStorage');
-ok(!/\bfetch\s*\(|XMLHttpRequest|WebSocket|sendBeacon/.test(src),
-  'sin red: no llama APIs ni sincroniza');
+/* AJUSTE dinamicas-publicador: la capa ya no es «sin red». Su único
+   tráfico permitido es con la Supabase del dueño y solo por las rutas
+   de Dinámicas (su snapshot y la función de avisos), con la sesión que
+   app.js mantiene. Eso se exige aquí con la misma dureza que antes se
+   exigía la ausencia total de red. */
+ok(!/XMLHttpRequest|WebSocket|sendBeacon/.test(src),
+  'sin XHR/WebSocket/sendBeacon: solo fetch a su Supabase');
+ok(src.includes("const NUBE_URL = 'https://lazniuuedlhqomfyykvf.supabase.co'") &&
+   (src.match(/root\.fetch\(/g) || []).length === 1 &&
+   src.includes('NUBE_URL + ruta'),
+  'un solo punto de fetch y siempre contra NUBE_URL');
+ok(src.includes("'/rest/v1/cabina_snapshot'") &&
+   src.includes("'/rest/v1/cabina_tokens'") &&
+   src.includes("'/functions/v1/sesion-push'") &&
+   src.includes("modo: 'cruces'"),
+  'rutas permitidas: snapshot, tokens y cruces de sesion-push');
+ok(src.includes("const SES_KEY = 'cabina-sesion:v1'") &&
+   !/refresh_token/.test(src),
+  'lee la sesión de app.js y nunca la renueva (un solo renovador)');
 ok(!/\.innerHTML\s*=/.test(src),
   'sin innerHTML: el texto dinámico va por textContent');
 ok(src.includes("const LS_KEY = 'cabina-mnq:v1'"),
@@ -152,6 +169,77 @@ ok(r.veredicto.origen === 'local' && r.veredicto.nivel === 'si',
 ok(UI._normaliza({ verdict: 'blocked', reasons: [{ text: 'x' }] }).nivel === 'no' &&
    UI._normaliza('verde').nivel === 'si' && UI._normaliza({}) === null,
   'normalización de sinónimos es/en y rechazo de formas vacías');
+
+/* ── Publicador de snapshot ───────────────────────────────────────── */
+await import(pathToFileURL(join(here, '..', 'dinamicas.js')).href);
+const motorReal = globalThis.CabinaDinamicas;
+globalThis.CabinaDinamicas = motorReal;
+almacen = JSON.stringify(semilla);
+const contratoUI = UI._construirContrato(semilla);
+ok(!!contratoUI && contratoUI.checklist && typeof contratoUI.checklist.done === 'number' &&
+   typeof contratoUI.estado === 'string' && Array.isArray(contratoUI.noticias),
+  'contrato desde la UI: checklist {done,total}, estado y noticias presentes');
+const pubSinSesion = await UI.publicarSnapshot();
+ok(pubSinSesion.ok === false && pubSinSesion.error === 'sin-sesion',
+  'sin sesión en localStorage: publicar degrada a sin-sesion, sin red ni invención');
+
+/* ── Tokens del widget ────────────────────────────────────────────── */
+const sesionFalsa = JSON.stringify({ at: 'jwt-falso', rt: 'rt-falso', uid: 'uid-1', exp: Date.now() + 3600000 });
+globalThis.localStorage = {
+  getItem: k => (k === 'cabina-mnq:v1' ? almacen : k === 'cabina-sesion:v1' ? sesionFalsa : null),
+};
+const llamadas = [];
+globalThis.fetch = async (url, opt) => {
+  llamadas.push({ url, opt });
+  return { ok: true, status: 201, text: async () => '' };
+};
+const gen = await UI._tokens.generarToken();
+ok(gen.ok && typeof gen.token === 'string' && gen.token.length >= 43 &&
+   /^[A-Za-z0-9_-]+$/.test(gen.token),
+  'token generado: ≥32 bytes en base64url');
+const postToken = llamadas.find(l => l.url.includes('/rest/v1/cabina_tokens'));
+const cuerpoToken = JSON.parse(postToken.opt.body);
+ok(postToken.opt.method === 'POST' && /^[0-9a-f]{64}$/.test(cuerpoToken.token_hash) &&
+   !postToken.opt.body.includes(gen.token),
+  'a la base sube solo el sha256 hex; el token en claro jamás sale');
+ok(postToken.opt.headers.Authorization === 'Bearer jwt-falso',
+  'las llamadas van con la sesión del dueño, no con otra credencial');
+globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => '[{"id":"t1","created_at":"2026-12-26T10:00:00Z","revoked_at":null}]' });
+const listaTok = await UI._tokens.listarTokens();
+ok(listaTok.ok && listaTok.tokens.length === 1 && listaTok.tokens[0].id === 't1',
+  'listar tokens devuelve las filas propias');
+let patchTok = null;
+globalThis.fetch = async (url, opt) => { patchTok = { url, opt }; return { ok: true, status: 204, text: async () => '' }; };
+const revTok = await UI._tokens.revocarToken('t1');
+ok(revTok.ok && patchTok.opt.method === 'PATCH' &&
+   typeof JSON.parse(patchTok.opt.body).revoked_at === 'string',
+  'revocar sella revoked_at (la única columna que el cliente puede tocar)');
+delete globalThis.fetch;
+
+/* ── Diagnóstico de activación ────────────────────────────────────── */
+ok(UI._textoPrueba({ respuesta: { error: 'faltan-secretos-vapid', faltan: ['VAPID_PRIVATE_KEY'] } })
+     .includes('VAPID_PRIVATE_KEY'),
+  'diagnóstico: faltan-secretos nombra el secreto, sin pedir su valor');
+ok(UI._textoPrueba({ respuesta: { error: 'vapid-invalido', campo: 'VAPID_PUBLIC_KEY' } })
+     .includes('VAPID_PUBLIC_KEY') &&
+   UI._textoPrueba({ respuesta: { enviadas: 2 } }).includes('2 aparato'),
+  'diagnóstico: vapid-invalido nombra el campo; enviadas se lee tal cual');
+const rutasDiag = [];
+globalThis.fetch = async (url) => {
+  rutasDiag.push(url);
+  if (url.includes('cabina_snapshot')) return { ok: true, status: 200,
+    text: async () => JSON.stringify([{ updated_at: new Date(Date.now() - 5 * 60000).toISOString(), snapshot: { fecha: '2026-12-26' } }]) };
+  if (url.includes('cabina_tokens')) return { ok: true, status: 200,
+    text: async () => '[{"id":"t1","created_at":"2026-12-26T10:00:00Z","revoked_at":null},{"id":"t2","created_at":"2026-12-25T10:00:00Z","revoked_at":"2026-12-26T09:00:00Z"}]' };
+  if (url.includes('cabina_push_subscriptions')) return { ok: true, status: 200,
+    text: async () => '[{"id":"s1"}]' };
+  return { ok: false, status: 404, text: async () => '{}' };
+};
+const diag = await UI._diagnostico();
+ok(diag.sesion === true && diag.snapshot.fecha === '2026-12-26' &&
+   diag.snapshot.actualizadoHaceMin >= 4 && diag.tokens === 1 && diag.suscripciones === 1,
+  'diagnóstico: sesión, edad del snapshot, tokens vigentes y aparatos, de la propia cuenta');
+delete globalThis.fetch;
 
 delete globalThis.CabinaDinamicas;
 delete globalThis.localStorage;
