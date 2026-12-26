@@ -115,6 +115,18 @@ const fueraDelCasco = arch.filter(f => !ficheros.includes(f));
 ok(fueraDelCasco.length === 0, 'cada fichero que compara está en el casco (si no, no hay copia local que comparar)',
    fueraDelCasco.length ? fueraDelCasco.join(' · ') : `${arch.length} ficheros`);
 
+/* Y LA RELACIÓN DIRECTA, SIN PASAR POR EL CASCO: lo que index.html carga
+   tiene que estar en la lista de despliegue. La cadena de arriba ya lo
+   implicaba (script → ARCH → casco → pagina.yml), pero el 26 dic 2026
+   dinamicas.js y dinamicas-ui.js entraron en index.html y en el casco sin
+   entrar en la lista de `cp` de pagina.yml, y Pages los sirvió 404 con la
+   página nueva ya publicada. La implicación existía y nadie la leyó como lo
+   que era: un 404 en producción. Esta aserción nombra el síntoma, no la
+   cadena, y usa la lista de `cp` parseada, no una mención en el YAML. */
+const noPublicados = cargados.filter(f => !publicados.includes(f));
+ok(noPublicados.length === 0, 'cada <script src> de index.html lo copia pagina.yml a sitio/',
+   noPublicados.length ? `la página lo pide y Pages NO lo publica: ${noPublicados.join(' · ')}` : `${cargados.length} módulos`);
+
 /* ═══ §2 · LA POLITICA PERMITE EL TRABAJADOR Y EL MANIFIESTO ══════════════ */
 console.log('\n═══ §2 · LA CSP DECLARA worker-src Y manifest-src ═══');
 const csp = (html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/) || [])[1] || '';

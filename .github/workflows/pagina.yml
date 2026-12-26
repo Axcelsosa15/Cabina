@@ -89,6 +89,8 @@ jobs:
           cp coach.js sitio/coach.js
           cp inteligencia.js sitio/inteligencia.js
           cp playbook-ema.js sitio/playbook-ema.js
+          cp dinamicas.js sitio/dinamicas.js
+          cp dinamicas-ui.js sitio/dinamicas-ui.js
           cp .nojekyll sitio/.nojekyll
           cp og.png sitio/og.png
           # EL CASCO SIN CONEXION. index.html dejo de ser autosuficiente el dia
