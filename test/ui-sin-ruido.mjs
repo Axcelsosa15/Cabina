@@ -33,7 +33,7 @@ try {
     });
     check(init.num===16&&init.numbers===0&&init.stages===0&&init.captions===0&&init.study,
       width+'px · sixteen clean page headings and real Study counters',JSON.stringify(init));
-    check(init.guidance&&init.settingsHelp&&init.closed&&init.styleCount===5,
+    check(init.guidance&&init.settingsHelp&&init.closed&&init.styleCount===1,
       width+'px · original calculation guidance and Settings help remain available, no extra CSS layer');
     if(width===1440){
       for(const tab of tabs){

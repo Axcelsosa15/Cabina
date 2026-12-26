@@ -15,10 +15,10 @@ const check = (cond, title, detail = '') => {
   if (!cond) fails.push(title);
 };
 check(html.indexOf('<script src="./appearance.js">') > 0
-  && html.indexOf('<script src="./appearance.js">') < html.indexOf('<style>'),
+  && html.indexOf('<script src="./appearance.js">') < html.indexOf('<style'),
   'appearance.js carga antes del primer CSS');
-check((html.match(/<style\b/g) || []).length === 5,
-  'cinco bloques CSS, ninguno añadido');
+check((html.match(/<style\b/g) || []).length === 1,
+  'un solo bloque CSS (Fase 1: sistema visual único consolidado)');
 check(html.lastIndexOf('</style>') < html.indexOf('</head>'),
   'todas las hojas quedan en head, antes del contenido');
 check(/@scope\s*\(html:not\(\[data-cabina-theme="dark"\]\)\)/.test(html),
@@ -84,8 +84,8 @@ try {
     'P&L claro usa vecinos AA del verde/coral Bitácora', JSON.stringify(bitacora));
   check(bitacora.surface2 === '#f7f6f2' && bitacora.line === '#e7e4dc',
     'superficies y bordes claros son cálidos', JSON.stringify(bitacora));
-  check(/^geist\b/i.test(bitacora.font),
-    'Geist es la fuente efectiva en claro', bitacora.font);
+  check(/ibm plex sans/i.test(bitacora.font) && !/geist/i.test(bitacora.font),
+    'IBM Plex Sans es la fuente efectiva en claro (F1: excepción Geist eliminada)', bitacora.font);
   check(bitacora.green === '#16915b' && bitacora.red === '#d6483b',
     'tokens --bitacora-* conservan la marca exacta', JSON.stringify(bitacora));
   check(/^#1[0-9a-f]{5}$/i.test(bitacora.accent),

@@ -44,7 +44,8 @@
 <!-- Las fuentes de Google NO van aqui: una hoja de estilos en la cabecera bloquea
      el script y el evento load hasta que Google responde. Las pide el script
      cuando la pagina ya ha cargado (cargaFuentes). Ver test/lanzamiento.mjs. -->
-<style>
+<style id="cabina-sistema-visual">
+/* ══ [F1 · bloque 1/5 absorbido en la consolidación] ══ */
   
 :root{--theme-preview-bg:#0b0b0c;--theme-preview-accent:#c6f432}
 /* Visual System 2.0: compact theme swatches, no landing-page artwork. */
@@ -210,9 +211,7 @@ svg.lab-bars .bar.neu { fill: var(--dim); }
   white-space:nowrap;
 }
 
-</style>
-
-<style id="cabina-study-design">
+/* ══ [F1 · bloque 2/5 absorbido en la consolidación] ══ */
 :root{--study-glow:rgba(79,179,160,.13)}
 #tabnav .tabbtn[data-tab="estudio"]{position:relative}
 #tabnav .tabbtn[data-tab="estudio"]::before{content:none}
@@ -285,9 +284,7 @@ svg.lab-bars .bar.neu { fill: var(--dim); }
 @media(max-width:760px){.tab[data-tab="cabina"] .deck{padding:13px 14px;gap:9px 11px;margin-bottom:15px}.tab[data-tab="cabina"] .deck-parts{flex-basis:100%;margin-left:0}#panelAccts>header{align-items:flex-start}#panelAccts .hgroup{width:100%;flex-wrap:wrap}#panelAccts .acct:hover{transform:none}}
 @media(prefers-reduced-motion:reduce){#panelAccts .acct,#panelRules,#panelJournal,#panelLevels,#panelHist,#panelCabCal,.jstrip>div{transition:none!important}#panelAccts .acct:hover{transform:none}}
 
-</style>
-
-<style id="cabina-chart-label-contrast">
+/* ══ [F1 · bloque 3/5 absorbido en la consolidación] ══ */
 /* CABINA: explicit chart label contrast, independent of external stylesheets. */
 svg.chart text,
 svg.chart text tspan,
@@ -369,9 +366,7 @@ tbody tr:last-child td{border-bottom:0}
 @media(max-width:760px){.topbar{padding-block:14px 12px;gap:10px 14px}.clock{margin-left:0;width:100%;justify-content:space-between}.tabnav{margin-inline:calc(var(--gut)*-1);padding-inline:var(--gut);margin-bottom:20px}.tabbtn{padding:12px 12px 13px;font-size:10px}section.panel{border-radius:12px}.panel>header{padding:13px 14px}.panel .body{padding:14px}.grid,.col{gap:14px}}
 @media(prefers-reduced-motion:reduce){.tabbtn,section.panel,.btn,.editbtn,input,textarea,select,tbody tr{transition:none!important}}
 
-</style>
-
-<style>
+/* ══ [F1 · bloque 4/5 absorbido en la consolidación] ══ */
   /* ═══════════════════ SISTEMA DE DISEÑO DE CABINA ═══════════════════
      Una sola fuente para superficie, línea, texto, color semántico, espacio,
      radio, tipografía, sombra y movimiento. Nada de valores sueltos por
@@ -2429,8 +2424,7 @@ tbody tr:last-child td{border-bottom:0}
       padding-right: max(var(--gut), var(--sobra));
     }
   }
-</style>
-<style id="cabina-unified-estudio-system">
+/* ══ [F1 · bloque 5/5 absorbido en la consolidación] ══ */
 /* CABINA · sistema visual unificado inspirado en ESTUDIO.
    Capa de presentación únicamente: no altera cálculos, estado ni persistencia. */
 :root{
@@ -3217,11 +3211,11 @@ body.editing .check li > .tools button { min-width: 34px; min-height: 34px; }
 
 /* Cabina · interfaz operativa clara. Presentación solamente. */
 
-/* Tema claro · paridad Bitácora (papel cálido + Geist).
+/* Tema claro · paridad Bitácora (papel cálido + Plex).
    La base oscura y Visual Themes V2 siguen intactas; este bloque sólo pinta light. */
 :root:not([data-cabina-theme="dark"]) {
   color-scheme: light !important;
-  /* Bitácora warm light: #FAF8F4 / #16915B / #D6483B + Geist. Control borders
+  /* Bitácora warm light: #FAF8F4 / #16915B / #D6483B + Plex. Control borders
      keep the AA contract from Concepto A so data-entry stays measurable. */
   --bg: #faf8f4 !important;
   --surface: #ffffff !important;
@@ -3244,8 +3238,8 @@ body.editing .check li > .tools button { min-width: 34px; min-height: 34px; }
   --bad-soft: rgba(214,72,59,.07) !important;
   --warn-soft: rgba(184,121,25,.08) !important;
   --info-soft: rgba(61,111,176,.07) !important;
-  --font-ui: Geist, "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
-  --font-display: Geist, "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+  --font-ui: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+  --font-display: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
   --sh-1: 0 1px 2px rgba(22,24,28,.035) !important;
   --sh-2: 0 8px 22px -16px rgba(22,24,28,.18) !important;
   --r-sm: 6px !important;
@@ -6258,7 +6252,7 @@ html[data-cabina-view="redesign"] #tabnav > .tabbtn.flow-on {
    la acción primaria (.btn.primary) se distingue por tamaño, peso y
    sombra. Solo CSS sobre el DOM existente: sin reordenar datos ni
    lógica, cero hex nuevo, suelos ≥44px/≥11px intactos. */
-.tab[data-tab] .deck-t { font-size: var(--rd-t-2xl); font-weight: 800; line-height: var(--rd-lh-tight); letter-spacing: -.03em; color: var(--rd-text); }
+.tab[data-tab] .deck-t { font-size: var(--rd-t-display); font-weight: 800; line-height: var(--rd-lh-tight); letter-spacing: -.03em; color: var(--rd-text); }
 .tab[data-tab] .deck .meta, .tab[data-tab] .deck-parts { color: var(--rd-text-2); font-size: var(--rd-t-xs); }
 .tab[data-tab] .panel > header h2, .tab[data-tab] .panel > header h3 { font-size: var(--rd-t-lg); font-weight: 700; color: var(--rd-text); }
 .tab[data-tab] .panel > header .meta { color: var(--rd-text-2); font-size: var(--rd-t-xs); }
@@ -6267,7 +6261,7 @@ html[data-cabina-view="redesign"] #tabnav > .tabbtn.flow-on {
   box-shadow: inset 0 3px 0 var(--rd-accent), var(--rd-shadow-1);
 }
 .tab[data-tab] .tiles > .tile:first-child .v, .tab[data-tab] .kpis > div:first-child .v, .tab[data-tab] .lab-kpis > .lab-kpi:first-child .v {
-  font-size: var(--rd-t-2xl); font-weight: 800; line-height: var(--rd-lh-tight);
+  font-size: var(--rd-t-hero); font-weight: 800; line-height: var(--rd-lh-tight);
   letter-spacing: -.03em; white-space: normal; overflow-wrap: anywhere;
 }
 .tab[data-tab] .tiles > .tile:first-child .lab, .tab[data-tab] .kpis > div:first-child .k, .tab[data-tab] .lab-kpis > .lab-kpi:first-child .k {
@@ -6298,7 +6292,7 @@ html[data-cabina-view="redesign"] #tabnav > .tabbtn.flow-on {
 /* Operaciones reestructura su grupo en .metric-overview + «Más métricas»:
    el héroe es la primera cifra del overview y el resto es contexto. */
 .tab[data-tab] .metric-overview > :first-child :is(.v, .qv) {
-  font-size: var(--rd-t-2xl); font-weight: 800; line-height: var(--rd-lh-tight);
+  font-size: var(--rd-t-hero); font-weight: 800; line-height: var(--rd-lh-tight);
   letter-spacing: -.03em; white-space: normal; overflow-wrap: anywhere;
 }
 .tab[data-tab] .metric-overview > :not(:first-child) :is(.v, .qv),
@@ -7516,6 +7510,63 @@ html[data-cabina-view="redesign"] textarea:disabled{
 #itTrace { font-size: 12px; line-height: 1.55; }
 #itTrace code { font-family: var(--font-mono); }
 @media (max-width: 560px) { #calcTools .calc-form { grid-template-columns: 1fr; } }
+/* ══ FASE 1 · SISTEMA VISUAL ÚNICO (reconstrucción, plan v2 §6–§8) ══════
+   Cierre de la consolidación: los cinco bloques históricos viven ya en
+   ESTE único bloque de estilos unico, en su orden de
+   cascada original. Destino de capas (§8): C1 absorbida · C3 absorbida
+   y completada abajo · C4 ELIMINADA (ninguna regla antepone otra familia;
+   la familia es IBM Plex) · C5 generada (los temas son salidas del
+   motor LCH de appearance.js, no paletas sueltas) · C10 absorbida
+   (escala --rd-bp-* de PR7) · C12 absorbida (tokens de motion de PR9,
+   completados abajo). Toda regla nueva nace aquí y solo desde tokens. */
+:root {
+  /* Tipografía §6: roles que faltaban (la escala --rd-t-* de PR2 queda). */
+  --rd-t-display: 28px;  /* título héroe de vista (era --rd-t-2xl en PR5) */
+  --rd-t-hero: 28px;     /* cifra héroe: PnL del día, room-left (#74) */
+  --rd-t-th: 11px;       /* cabecera de tabla densa, Plex Condensed (#73) */
+  --rd-lh-display: 1.1;
+  --rd-lh-dato: 1.25;
+  /* Espaciado §7.1 con el nombre del plan (alias de --rd-space-*). */
+  --rd-sp-1: var(--rd-space-1); --rd-sp-2: var(--rd-space-2);
+  --rd-sp-3: var(--rd-space-3); --rd-sp-4: var(--rd-space-4);
+  --rd-sp-5: var(--rd-space-5); --rd-sp-6: var(--rd-space-6);
+  /* Radios §7.2 y sombras §7.3 que faltaban. */
+  --rd-radius-sheet: 20px;
+  --rd-radius-full: var(--rd-radius-pill);
+  --rd-shadow-0: none;
+  --rd-shadow-3: 0 18px 44px -18px rgba(0, 0, 0, .45);
+  /* Motion §7.5 que faltaba (fast/slow/ease-out ya viven en PR1/PR9:
+     --rd-motion-slow resuelve 240ms, defendido por rendimiento-redesign;
+     el plan lo anota como «~320ms» y no se altera el valor medido). */
+  --rd-motion-base: 200ms;
+}
+/* #71 · Tabulares GLOBALES: ninguna cifra nace proporcional. */
+body { font-variant-numeric: tabular-nums; }
+/* #72 · Cero con barra solo en mono, con tabulares. */
+.mono, code, kbd, samp {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "zero" 1, "tnum" 1;
+}
+/* #73 · Cabeceras de tabla densa en Plex Sans Condensed (rol --rd-t-th). */
+table.t th {
+  font-family: "IBM Plex Sans Condensed", "IBM Plex Sans", sans-serif;
+  font-size: var(--rd-t-th); line-height: var(--rd-lh-dato);
+  letter-spacing: .04em;
+}
+/* #84 · Foco visible UNIFICADO sobre --rd-focus en todo interactivo,
+   incluidas las capas pre-redesign que anulaban el outline en :focus.
+   Foco ≠ activo: el activo pinta fondo --rd-accent-soft; el foco es
+   anillo (outline + sombra --rd-focus), nunca fondo. */
+:where(a, button, input, select, textarea, summary, [tabindex],
+  [role="button"], [role="tab"], [contenteditable]):focus-visible {
+  outline: 2px solid var(--rd-accent); outline-offset: 2px;
+  box-shadow: var(--rd-focus);
+}
+input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 2px solid var(--rd-accent); outline-offset: 1px;
+  box-shadow: var(--rd-focus);
+}
+
 </style>
 </head>
 <body>
@@ -8033,6 +8084,7 @@ html[data-cabina-view="redesign"] textarea:disabled{
       <label class="atmosphere cab-theme-card" style="--theme-preview-bg:#f6efe3;--theme-preview-accent:#9a3412"><input type="radio" name="cabAtmosphere" value="arena"><span class="cab-theme-art" aria-hidden="true"><i></i><b></b><b></b></span><span class="atmosphere-name">Arena<span class="atmosphere-check" aria-hidden="true">✓</span></span></label>
       <label class="atmosphere cab-theme-card" style="--theme-preview-bg:#e8f4ee;--theme-preview-accent:#0f766e"><input type="radio" name="cabAtmosphere" value="menta"><span class="cab-theme-art" aria-hidden="true"><i></i><b></b><b></b></span><span class="atmosphere-name">Menta<span class="atmosphere-check" aria-hidden="true">✓</span></span></label>
       <label class="atmosphere"><input type="radio" name="cabAtmosphere" value="noche"><span class="atmosphere-art noche" aria-hidden="true"><i></i><span><b></b><b></b><b></b></span></span><span class="atmosphere-name">Noche<span class="atmosphere-check" aria-hidden="true">✓</span></span></label>
+      <label class="atmosphere cab-theme-card" style="--theme-preview-bg:#000000;--theme-preview-accent:#ffd700"><input type="radio" name="cabAtmosphere" value="contraste"><span class="cab-theme-art" aria-hidden="true"><i></i><b></b><b></b></span><span class="atmosphere-name">Contraste 7:1<span class="atmosphere-check" aria-hidden="true">✓</span></span></label>
 
     </div>
     <div class="settings-appearance-layout">

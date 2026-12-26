@@ -109,7 +109,7 @@ try {
       t+' · checkbox y slider respetan accent personalizable', datos.checkboxAccent);
     ok(datos.pickerType === 'color', t+' · el selector de color conserva su tipo nativo');
     ok(datos.filters.every(x=>x.good),t+' · doce filtros mantienen label accesible');
-    ok(datos.styleCount === 5, t+' · siguen cinco bloques style');
+    ok(datos.styleCount === 1, t+' · un solo bloque style (Fase 1)');
     ok(!jsErrors.length, t+' · sin errores JS', jsErrors.join(' | '));
 
     await p.locator('#probeNumber').focus();
