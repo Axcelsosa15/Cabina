@@ -58,6 +58,37 @@ for (const id of ['cabDesignAccent', 'cabDesignGlass', 'cabDesignDensity', 'cabD
     'calor anima lento solo transform/opacity (sin layout)');
 }
 
+/* Carbón Oro: mismo peor compuesto que calor (mancha dorada al máximo,
+   sin contar el blur) medido sobre su propia regla: velo, mancha y base
+   se leen de la regla carbon, no se suponen. */
+{
+  const seg = capa.slice(capa.indexOf('data-rd-background="carbon"'));
+  const veloC = Number((seg.match(/linear-gradient\(color-mix\(in srgb,black (\d+)%/) || [])[1]) / 100;
+  const manchaC = Number((seg.match(/--rd-warn\) (\d+)%/) || [])[1]) / 100;
+  const baseC = (100 - Number((seg.match(/black (\d+)%,var\(--rd-warn\)/) || [])[1])) / 100;
+  ok(veloC > 0 && manchaC > 0 && baseC > 0 && capa.includes('@keyframes rd-carbon')
+    && capa.includes('data-rd-background="carbon"') && seg.includes('blur(42px)'),
+    'fondo carbón oro: resplandores dorados difusos con velo y blur grande', `velo ${veloC} · mancha ${manchaC} · base ${baseC}`);
+  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const over = (fg, a, bg) => fg.map((v, i) => v * a + bg[i] * (1 - a));
+  const lum = c => { const f = v => { const n = v / 255; return n <= .04045 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4; };
+    return .2126 * f(c[0]) + .7152 * f(c[1]) + .0722 * f(c[2]); };
+  const cr = (a, b2) => { const x = lum(a), y = lum(b2); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+  const warn = rgb('#E0A458');
+  const base = warn.map(v => v * baseC); // black 94% + warn
+  const fondo = over([0, 0, 0], veloC, over(warn, manchaC, base));
+  const cristal = over(rgb('#12161D'), .72, fondo);
+  for (const [nombre, hex] of [['--text', '#E8ECF2'], ['--muted', '#A2AAB9'], ['--dim', '#848EA1']]) {
+    ok(cr(rgb(hex), fondo) >= 4.5, `carbón: ${nombre} AA directo sobre la mancha`, cr(rgb(hex), fondo).toFixed(2));
+    ok(cr(rgb(hex), cristal) >= 4.5, `carbón: ${nombre} AA sobre cristal`, cr(rgb(hex), cristal).toFixed(2));
+  }
+  ok(/data-rd-background="carbon"\] body::before\{[^}]*animation:rd-carbon 22s/.test(seg.replace(/\s+/g, ' '))
+    || /animation:rd-carbon 22s/.test(seg),
+    'carbón anima lento (22s) solo transform/opacity (sin layout)');
+  ok(appearance.includes("'carbon'") && appearance.includes("['carbon','Carbón Oro']"),
+    'carbón es la 4ª opción del selector de fondo');
+}
+
 const srv = sirvePublicado(html);
 await new Promise(r => srv.listen(0, '127.0.0.1', r));
 const BASE = `http://127.0.0.1:${srv.address().port}/`;
@@ -167,6 +198,36 @@ await pag.selectOption('#cabDesignMotion', 'reducido');
 const calorQuieto = await pag.evaluate(() =>
   getComputedStyle(document.body, '::before').animationName);
 ok(calorQuieto === 'none', 'motion reducido deja el calor estático', calorQuieto);
+await pag.selectOption('#cabDesignMotion', 'completo');
+
+// Carbón Oro: aplica, fuerza oscuro, deriva 22s, persiste y respeta reducido.
+await pag.selectOption('#cabDesignBackground', 'carbon');
+e = await estado();
+const carbon = await pag.evaluate(() => {
+  const cs = getComputedStyle(document.body, '::before');
+  return { anim: cs.animationName, dur: cs.animationDuration, filtro: cs.filter };
+});
+ok(e.rdBackground === 'carbon' && e.theme === 'dark',
+  'carbón oro aplica y fuerza esquema oscuro en Redesign', `${e.rdBackground}/${e.theme}`);
+ok(carbon.anim === 'rd-carbon' && carbon.dur === '22s' && carbon.filtro.includes('blur(42px)'),
+  'resplandores dorados en deriva lenta (22s) con blur grande', JSON.stringify(carbon));
+await pag.emulateMedia({ reducedMotion: 'reduce' });
+const carbonPRM = await pag.evaluate(() =>
+  getComputedStyle(document.body, '::before').animationName);
+ok(carbonPRM === 'none', 'prefers-reduced-motion deja el carbón estático', carbonPRM);
+await pag.emulateMedia({ reducedMotion: null });
+await pag.reload();
+await pag.waitForFunction(() => typeof window.FUT !== 'undefined', null, { timeout: 20000 });
+e = await estado();
+ok(e.rdBackground === 'carbon' && e.prefs.rdBackground === 'carbon',
+  'fondo carbón persiste tras recargar', JSON.stringify(e.prefs.rdBackground));
+await pag.evaluate(() => { location.hash = 'ajustes'; });
+await pag.waitForTimeout(600);
+await pag.waitForSelector('#cabDesignBackground', { timeout: 10000 });
+await pag.selectOption('#cabDesignMotion', 'reducido');
+const carbonQuieto = await pag.evaluate(() =>
+  getComputedStyle(document.body, '::before').animationName);
+ok(carbonQuieto === 'none', 'motion reducido deja el carbón estático', carbonQuieto);
 await pag.selectOption('#cabDesignMotion', 'completo');
 await pag.selectOption('#cabDesignBackground', 'ninguno');
 const sinFondo = await pag.evaluate(() =>

@@ -184,7 +184,7 @@
   const RD_GLASS = new Set(['suave','normal','fuerte']);
   const RD_DENSITIES = new Set(['comoda','compacta']);
   const RD_MOTIONS = new Set(['completo','reducido']);
-  const RD_BACKGROUNDS = new Set(['aurora','calor','ninguno']);
+  const RD_BACKGROUNDS = new Set(['aurora','calor','carbon','ninguno']);
   const RD_DEFAULTS = Object.freeze({ rdAccent: 'lima', rdGlass: 'normal', rdDensity: 'comoda', rdMotion: 'completo', rdBackground: 'aurora' });
   const parse = value => {
     const obj = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -246,17 +246,22 @@
      minimo que deja los cinco temas a cero. No se oscurece la paleta que
      eligieron: se corrige solo lo que ya era derivado. */
   const SUELO_VISUAL = 5.2;
-  /* Calor oscuro ES un diseño oscuro: solo en Redesign fuerza el esquema
-     oscuro (sin tocar tu modo guardado); aurora/ninguno o Clásica lo
-     restauran. Así el texto sobre las manchas nace AA del tema oscuro. */
+  /* Calor oscuro y Carbón Oro SON diseños oscuros: solo en Redesign fuerzan
+     el esquema oscuro (sin tocar tu modo guardado); aurora/ninguno o
+     Clásica lo restauran. Así el texto sobre las manchas nace AA del tema
+     oscuro. Carbón se mide igual que calor en test/diseno-nuevo-editable:
+     su peor compuesto (mancha dorada al máximo, sin contar el blur) deja
+     --dim en 5.26:1 directo y 5.44:1 sobre el cristal. */
   const esCalor = choice => choice.view==='redesign' && choice.rdBackground==='calor';
-  function effectiveMode(choice=prefs) { return esCalor(choice) ? 'dark' : TEMAS_GENERADOS[choice.atmosphere] ? (TEMAS_GENERADOS[choice.atmosphere].scheme||'dark') : choice.mode==='system'?(media&&media.matches?'dark':'light'):choice.mode; }
+  const esCarbon = choice => choice.view==='redesign' && choice.rdBackground==='carbon';
+  const esFondoOscuro = choice => esCalor(choice) || esCarbon(choice);
+  function effectiveMode(choice=prefs) { return esFondoOscuro(choice) ? 'dark' : TEMAS_GENERADOS[choice.atmosphere] ? (TEMAS_GENERADOS[choice.atmosphere].scheme||'dark') : choice.mode==='system'?(media&&media.matches?'dark':'light'):choice.mode; }
   function effectiveAccent(choice,dark) {
     /* Con una paleta visual el acento se corrige contra el fondo MAS CLARO que
        va a tener debajo, que es --surface-2: si llega a AA sobre ese, llega
        sobre --surface y sobre --bg, que son mas oscuros. Vale para el acento
        propio del tema y para el que elija el usuario. */
-    const tema=esCalor(choice)?null:TEMAS_GENERADOS[choice.atmosphere],fondo=tema?tema.surface2:undefined;
+    const tema=esFondoOscuro(choice)?null:TEMAS_GENERADOS[choice.atmosphere],fondo=tema?tema.surface2:undefined;
     if (tema && choice.accent==='default') return accessibleColor(tema.accent,tema.scheme!=='light',fondo,SUELO_VISUAL);
     /* calma: verde cercano a Bitácora que ya llega a AA sobre chips soft
        (el #16915B de marca falla en soft y accessibleColor lo empeora al
@@ -270,7 +275,7 @@
     return accessibleColor(colors[choice.accent],tema?tema.scheme!=='light':dark,fondo,fondo?SUELO_VISUAL:undefined);
   }
   function palette(choice) {
-    if (!esCalor(choice) && TEMAS_GENERADOS[choice.atmosphere]) { const t=TEMAS_GENERADOS[choice.atmosphere];return t.scheme==='light'?{...t,good:'#157659',warn:'#92400e',warnBg:'#fff4e5'}:{...t,good:'#83d6ac',warn:'#f2bd75',warnBg:'#30261c'}; }
+    if (!esFondoOscuro(choice) && TEMAS_GENERADOS[choice.atmosphere]) { const t=TEMAS_GENERADOS[choice.atmosphere];return t.scheme==='light'?{...t,good:'#157659',warn:'#92400e',warnBg:'#fff4e5'}:{...t,good:'#83d6ac',warn:'#f2bd75',warnBg:'#30261c'}; }
     const dark=effectiveMode(choice)==='dark',warm=choice.atmosphere==='estudio';
     return dark?{bg:'#0b0e13',surface:'#111720',line:'#344253',text:'#e8ecf2',muted:'#b2bdcc',good:'#83d6ac',warn:'#f2bd75',warnBg:'#30261c'}:
       {bg:warm?'#f5f2ec':'#faf8f4',surface:warm?'#fffdf8':'#ffffff',line:warm?'#ddd6ca':'#e7e4dc',text:'#16181C',muted:warm?'#4a5568':'#635f56',good:'#157659',warn:'#92400e',warnBg:'#fff4e5'};
@@ -282,14 +287,14 @@
     root.dataset.rdDensity=prefs.rdDensity;root.dataset.rdMotion=prefs.rdMotion;
     root.dataset.rdBackground=prefs.rdBackground;
     root.dataset.cabinaTheme=scheme;root.dataset.cabinaAccent=prefs.accent;root.dataset.cabinaAtmosphere=prefs.atmosphere;
-    if (!esCalor(prefs) && TEMAS_GENERADOS[prefs.atmosphere]) root.dataset.cabinaVisualTheme=prefs.atmosphere;
+    if (!esFondoOscuro(prefs) && TEMAS_GENERADOS[prefs.atmosphere]) root.dataset.cabinaVisualTheme=prefs.atmosphere;
     else delete root.dataset.cabinaVisualTheme;
     const set=(k,v)=>root.style.setProperty(k,v,'important');
     set('--accent',color);set('--accent-ink',contrast(channels,[255,255,255])>=4.5?'#f8fafc':'#0b0e13');
     set('--accent-soft','rgba('+channels.join(',')+',.12)');set('--ui-focus','0 0 0 3px rgba('+channels.join(',')+',.18)');
     set('--font-ui',FONTS[prefs.font]);set('--font-display',FONTS[prefs.font]);
     ['body','meta','label'].forEach((name,i)=>set('--appearance-'+name,TEXT[prefs.text][i]+'px'));
-    if (!esCalor(prefs) && TEMAS_GENERADOS[prefs.atmosphere]) {
+    if (!esFondoOscuro(prefs) && TEMAS_GENERADOS[prefs.atmosphere]) {
       set('--bg',p.bg);set('--surface',p.surface);set('--surface-2',p.surface2);set('--surface-3',p.surface2);
       set('--line',p.line);set('--line-strong',p.line);set('--text',p.text);set('--muted',p.muted);
       set('--control-bg',p.surface2);set('--control-border',p.line);
@@ -466,7 +471,7 @@
         ['cabDesignGlass','Intensidad de cristal','rdGlass',[['suave','Suave'],['normal','Normal'],['fuerte','Fuerte']]],
         ['cabDesignDensity','Densidad del diseño','rdDensity',[['comoda','Cómoda'],['compacta','Compacta']]],
         ['cabDesignMotion','Motion','rdMotion',[['completo','Completo'],['reducido','Reducido']]],
-        ['cabDesignBackground','Fondo','rdBackground',[['aurora','Aurora'],['calor','Calor oscuro'],['ninguno','Ninguno']]]
+        ['cabDesignBackground','Fondo','rdBackground',[['aurora','Aurora'],['calor','Calor oscuro'],['carbon','Carbón Oro'],['ninguno','Ninguno']]]
       ];
       controls.forEach(([id,label,key,options])=>{
         const r=document.createElement('div');r.className='setting-row';
