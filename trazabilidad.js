@@ -131,6 +131,81 @@
         formula: 'ganadoras ÷ cerradas',
         insumos: { ganadoras: comp.lineas.filter(l => l.centavos > 0).length, cerradas: n },
       } : null,
+      /* Concentración: mejor día ÷ PnL neto, LA MISMA definición que la
+       * tile (futStats.bestShare). Una hoja de trazabilidad que mostrara
+       * otro denominador «verificaría» una cifra distinta de la tocada.
+       * Puede pasar de 100% cuando el neto es menor que el mejor día
+       * (los demás días restaron): es la señal, no un error. Sin neto
+       * positivo o sin día en positivo, la tile tampoco muestra cifra. */
+      concentracion: (() => {
+        const dias = comp && Array.isArray(comp.porFecha) ? comp.porFecha : [];
+        const mejor = dias.reduce((m, d) => (m === null || d.centavos > m.centavos ? d : m), null);
+        if (!mejor || !(mejor.monto > 0) || !(total > 0)) return {
+          valor: null, formula: 'mejor día ÷ PnL neto del alcance',
+          insumos: { pnlNeto: total },
+          nota: 'sin PnL neto positivo o sin día en positivo: la concentración no está definida',
+        };
+        return {
+          valor: mejor.monto / total,
+          formula: 'mejor día ÷ PnL neto del alcance',
+          insumos: { mejorDia: mejor.fecha, mejorDiaMonto: mejor.monto, pnlNeto: total },
+        };
+      })(),
+      /* R acumulada: suma del R real registrado por operación. Las que no
+       * tienen R no suman ni se inventan: se cuentan aparte, igual que
+       * las operaciones sin PnL en la composición. */
+      totalR: (() => {
+        const conR = (comp ? comp.lineas : []).filter(l => l.rReal !== null);
+        if (!conR.length) return {
+          valor: null, formula: 'suma del R real por operación',
+          insumos: { conR: 0, sinR: n },
+          nota: 'ninguna operación del alcance tiene R registrado',
+        };
+        const suma = conR.reduce((s, l) => s + l.rReal, 0);
+        return {
+          valor: suma,
+          formula: 'suma del R real por operación',
+          insumos: { conR: conR.length, sinR: n - conR.length },
+          nota: `ΣR sobre ${conR.length} operaciones con R registrado${n - conR.length ? ` · ${n - conR.length} sin R no suman` : ''}`,
+        };
+      })(),
+      /* Mejor y peor día del alcance, desde porFecha (que ya suma cada
+       * día al centavo). Con un solo día, mejor y peor son el mismo. */
+      diasExtremos: (() => {
+        const dias = comp && Array.isArray(comp.porFecha) ? comp.porFecha : [];
+        if (!dias.length) return null;
+        const mejor = dias.reduce((m, d) => (d.centavos > m.centavos ? d : m), dias[0]);
+        const peor = dias.reduce((m, d) => (d.centavos < m.centavos ? d : m), dias[0]);
+        return {
+          mejor: { fecha: mejor.fecha, monto: mejor.monto, n: mejor.n },
+          peor: { fecha: peor.fecha, monto: peor.monto, n: peor.n },
+          formula: 'PnL neto del día sumando sus operaciones, al centavo',
+        };
+      })(),
+    };
+  }
+
+  /* Máximo drawdown de la curva acumulada del alcance: mayor caída de un
+   * pico a un valle POSTERIOR, con las fechas de ambos. Las líneas ya
+   * vienen ordenadas por fecha y hora desde composicion(). El valor va
+   * en negativo (o 0 si la curva nunca cayó desde un pico). */
+  function drawdown(comp) {
+    const lineas = comp ? comp.lineas : [];
+    if (!lineas.length) return null;
+    let acumulado = 0, pico = 0, fechaPico = lineas[0].fecha;
+    let maxDDCent = 0, ddPico = lineas[0].fecha, ddValle = lineas[0].fecha, picoCent = 0;
+    for (const l of lineas) {
+      acumulado += l.centavos;
+      if (acumulado > pico) { pico = acumulado; fechaPico = l.fecha; }
+      const caida = pico - acumulado;
+      if (caida > maxDDCent) { maxDDCent = caida; ddPico = fechaPico; ddValle = l.fecha; picoCent = pico; }
+    }
+    return {
+      valor: deCentavos(-maxDDCent),
+      fechaPico: ddPico, fechaValle: ddValle,
+      picoAcumulado: deCentavos(picoCent),
+      formula: 'mayor caída pico → valle posterior de la curva acumulada del alcance',
+      insumos: { operaciones: lineas.length },
     };
   }
 
@@ -216,7 +291,7 @@
     return { escenarios: salida, params: { riesgo, acierto, payoffR: payoff, operaciones: ops, colchon, objetivo } };
   }
 
-  const API = { ventana, composicion, derivadas, composicionBalance, escenarios, aCentavos, mondayOf };
+  const API = { ventana, composicion, derivadas, drawdown, composicionBalance, escenarios, aCentavos, mondayOf };
   root.CabinaTraza = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);
