@@ -1,6 +1,10 @@
-/* CabinaDinamicasUI · «¿Puedo operar?» + tarjeta Dinámicas.
+/* CabinaDinamicasUI · «¿Puedo operar?» + tarjeta Dinámicas + publicación.
  *
- * Capa de interfaz SOLO: no calcula dinero, no escribe datos, no sincroniza.
+ * Capa de interfaz: no calcula dinero ni toca los datos de trading. Lo
+ * único que escribe es SU propio resumen de sesión (cabina_snapshot) en
+ * la cuenta del dueño, con su sesión, y solo cuando hay sesión y datos:
+ * es la publicación que alimenta widgets y avisos. La sesión la renueva
+ * app.js (su única dueña); aquí solo se lee y, si caducó, se dice.
  * Si window.CabinaDinamicas (el motor, otro módulo) no existe, esta capa no
  * inyecta nada: sin motor no hay veredicto que mostrar y un botón huérfano
  * sería un Frankenstein. Si el motor existe pero no devuelve un veredicto
@@ -95,6 +99,93 @@
     return { datos: null, fuente: 'ninguna' };
   }
   const lista = x => Array.isArray(x) ? x : obj(x) ? Object.values(x) : [];
+
+  /* ── Nube de Dinámicas (Supabase del dueño, su sesión) ─────────────
+   * Misma URL y clave pública que app.js (la clave es publicable; la
+   * seguridad la pone RLS con auth.uid()). La sesión vive en
+   * localStorage 'cabina-sesion:v1' y la renueva app.js: aquí NO se
+   * renueva (dos renovadores gastarían el refresh por turnos). Sin
+   * sesión o caducada, cada acción degrada con su motivo, sin inventar. */
+  const NUBE_URL = 'https://lazniuuedlhqomfyykvf.supabase.co';
+  const NUBE_CLAVE = 'sb_publishable_bVnEXWKwvIAnmJ5BfIup3w_B9_7HWAf';
+  const SES_KEY = 'cabina-sesion:v1';
+  function sesLee() {
+    try {
+      const s = obj(JSON.parse(root.localStorage.getItem(SES_KEY) || 'null'));
+      return s && s.at && s.uid ? s : null;
+    } catch (e) { return null; }
+  }
+  async function nubeFetch(ruta, opt) {
+    const o = opt || {};
+    const ses = sesLee();
+    if (!ses) return { ok: false, status: 0, error: 'sin-sesion', json: null };
+    let r, j = null;
+    try {
+      r = await root.fetch(NUBE_URL + ruta, {
+        method: o.method || 'GET',
+        headers: Object.assign({
+          apikey: NUBE_CLAVE,
+          Authorization: 'Bearer ' + ses.at,
+          'Content-Type': 'application/json',
+        }, o.headers || {}),
+        body: o.body == null ? undefined : JSON.stringify(o.body),
+      });
+      const txt = await r.text();
+      try { j = txt ? JSON.parse(txt) : null; } catch (e) { j = null; }
+    } catch (e) {
+      return { ok: false, status: 0, error: 'sin-conexion', json: null };
+    }
+    if (r.status === 401) return { ok: false, status: 401, error: 'sesion-caducada', json: j };
+    return { ok: r.ok, status: r.status,
+      error: r.ok ? null : (j && (j.code || j.error || j.message)) || ('http-' + r.status),
+      json: j };
+  }
+  /* Snapshot publicable: motor + traducción de contrato. Las noticias
+   * salen del día de hoy si la app las guarda ahí; si no, lista vacía. */
+  function construirContrato(datos) {
+    const motor = obj(root.CabinaDinamicas);
+    if (!motor || typeof motor.snapshot !== 'function' ||
+        typeof motor.snapshotContrato !== 'function' || !datos) return null;
+    const snap = motor.snapshot({
+      settings: datos.settings, days: datos.days, trades: datos.trades,
+    });
+    const diaHoy = datos.days && typeof datos.days === 'object'
+      ? (Array.isArray(datos.days)
+        ? datos.days.find(d => d && (d.fecha || d.date) === snap.fecha)
+        : datos.days[snap.fecha]) : null;
+    const noticias = (diaHoy && diaHoy.noticias) ||
+      (datos.settings && datos.settings.noticias) || [];
+    return motor.snapshotContrato(snap, { noticias });
+  }
+  let ultimaPublicacion = null; // { ok, cuando: Date, error }
+  async function publicarSnapshot() {
+    const ses = sesLee();
+    if (!ses) { ultimaPublicacion = { ok: false, error: 'sin-sesion' }; return ultimaPublicacion; }
+    const { datos } = leerDatos();
+    const contrato = construirContrato(datos);
+    if (!contrato || !contrato.fecha) {
+      ultimaPublicacion = { ok: false, error: 'sin-datos' }; return ultimaPublicacion;
+    }
+    const up = await nubeFetch('/rest/v1/cabina_snapshot', {
+      method: 'POST',
+      headers: { Prefer: 'resolution=merge-duplicates' },
+      body: { user_id: ses.uid, snapshot: contrato },
+    });
+    if (!up.ok) { ultimaPublicacion = { ok: false, error: up.error }; return ultimaPublicacion; }
+    ultimaPublicacion = { ok: true, cuando: new Date(), error: null };
+    // Cruces de límite tras publicar: la función decide y deduplica.
+    nubeFetch('/functions/v1/sesion-push', {
+      method: 'POST', body: { modo: 'cruces', user_id: ses.uid },
+    }).catch(() => {});
+    return ultimaPublicacion;
+  }
+  let ultimoDisparo = 0;
+  function publicarSiToca() {
+    const ahoraMs = Date.now();
+    if (ahoraMs - ultimoDisparo < 60000) return;
+    ultimoDisparo = ahoraMs;
+    publicarSnapshot().then(pintarEstado).catch(() => {});
+  }
   function regla(settings, role) {
     const rules = settings && Array.isArray(settings.rules) ? settings.rules : [];
     const r = rules.find(x => x && x.role === role);
@@ -389,6 +480,15 @@ html[data-cabina-view="redesign"] .cdin-verdict{border-radius:var(--rd-radius-md
     els = { style, fab, panel, riesgo, setup, franja, verdict, vTitle, vList, vOrigen };
     inyectarEnAjustesYMas();
     refresh();
+    // Publicación del snapshot: al montar, al volver a la app y cada
+    // 5 minutos (con throttle de 60 s entre disparos). Sin sesión no
+    // reintenta en bucle: el estado lo dice en la tarjeta.
+    publicarSiToca();
+    root.addEventListener('focus', publicarSiToca);
+    if (d.addEventListener) d.addEventListener('visibilitychange', () => {
+      if (!d.hidden) publicarSiToca();
+    });
+    setInterval(publicarSiToca, 5 * 60000);
   }
   /* Tarjeta en Ajustes y acceso en Más: anclas existentes, sin tocar su
    * navegación. Si un ancla no está (otra vista/versión), se omite esa
@@ -403,8 +503,10 @@ html[data-cabina-view="redesign"] .cdin-verdict{border-radius:var(--rd-radius-md
         'contra tus reglas guardadas y lo que llevas hoy.');
       const btn = el('button', 'cdin-open', '¿Puedo operar?');
       btn.type = 'button'; btn.addEventListener('click', open);
-      card.append(h, p, btn);
+      const estado = el('p', 'cdin-origen'); estado.id = 'cdinEstado';
+      card.append(h, p, btn, estado);
       shell.append(card);
+      pintarEstado();
     }
     const grid = d.querySelector('#mobileMoreOv .mobile-more-grid');
     if (grid && !d.getElementById(IDS.more)) {
@@ -417,6 +519,24 @@ html[data-cabina-view="redesign"] .cdin-verdict{border-radius:var(--rd-radius-md
       });
       grid.append(btn);
     }
+  }
+  function pintarEstado() {
+    const n = doc() && doc().getElementById('cdinEstado');
+    if (!n) return;
+    if (!sesLee()) {
+      n.textContent = 'Widgets y avisos: inicia sesión en Cabina para publicar tu snapshot.';
+      return;
+    }
+    if (!ultimaPublicacion) {
+      n.textContent = 'Widgets y avisos: publicando tu snapshot…';
+      return;
+    }
+    n.textContent = ultimaPublicacion.ok
+      ? 'Snapshot publicado ' + ultimaPublicacion.cuando.toLocaleTimeString('es', {
+          hour: '2-digit', minute: '2-digit' }) +
+        ': widgets y avisos leen tus cifras de hoy.'
+      : 'Snapshot sin publicar (' + (ultimaPublicacion.error || 'error') +
+        '): widgets y avisos no tienen tus cifras de hoy.';
   }
   function poblarSetups(datos) {
     const actual = els.setup.value;
@@ -452,7 +572,7 @@ html[data-cabina-view="redesign"] .cdin-verdict{border-radius:var(--rd-radius-md
       ' · datos: ' + (fuente === 'window' ? 'expuestos por la app'
         : fuente === 'local' ? 'copia local de este navegador'
         : 'sin copia local en este navegador') +
-      '. No guarda ni sincroniza nada.';
+      '. El veredicto solo lee; lo único que se publica es tu snapshot de sesión.';
     return veredicto;
   }
   function programarRefresh() {
@@ -504,6 +624,7 @@ html[data-cabina-view="redesign"] .cdin-verdict{border-radius:var(--rd-radius-md
   }
   root.CabinaDinamicasUI = Object.freeze({
     VERSION, mount, unmount, refresh, open, close: closePanel,
-    _evaluar: evaluar, _normaliza: normaliza,
+    publicarSnapshot,
+    _evaluar: evaluar, _normaliza: normaliza, _construirContrato: construirContrato,
   });
 })(typeof globalThis !== 'undefined' ? globalThis : window);
