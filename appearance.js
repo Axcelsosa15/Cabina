@@ -94,7 +94,7 @@
     else if (mq.addListener) mq.addListener(onChange);
   }
   const media = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;
-  const ATMOSPHERES = new Set(['calma','estudio','precision','noche','midnight','navy','forest','arena','menta']);
+  const ATMOSPHERES = new Set(['calma','estudio','precision','noche','midnight','navy','forest','arena','menta','contraste']);
   // Visual themes only. All financial data and view preferences remain untouched.
   const VISUAL_THEMES = Object.freeze({
     midnight: {bg:'#0b0b0c',surface:'#191b1d',surface2:'#25282b',line:'#393d42',text:'#ffffff',muted:'#bfc5cc',accent:'#c6f432',ink:'#0b0b0c'},
@@ -103,6 +103,64 @@
     arena: {scheme:'light',bg:'#f6efe3',surface:'#fffaf0',surface2:'#efe4d0',line:'#d8c9ae',text:'#2b2118',muted:'#5c4f3d',accent:'#9a3412',ink:'#fff7ed'},
     menta: {scheme:'light',bg:'#e8f4ee',surface:'#f7fcfa',surface2:'#d9ece2',line:'#b7d3c4',text:'#17352a',muted:'#3f5c4f',accent:'#0f766e',ink:'#ecfdf5'}
   });
+  /* ══ MOTOR DE TEMAS LCH (Fase 1 · #63 · capa C5) ══════════════════════
+     Los temas ya no son paletas escritas a mano: son SALIDAS de este
+     motor. Entradas por tema: (base, acento, suelo de contraste). El
+     motor convierte a OKLCH y, si texto/muted no llegan al suelo contra
+     surface2 (la superficie mas clara bajo el texto), mueve SOLO la
+     luminosidad L en pasos de .01 hasta llegar. Si ya llegan, la salida
+     es identica a la semilla: paridad visual con las paletas de antes,
+     con AA garantizado por construccion y medido en
+     test/fase1-temas-lch.mjs. */
+  function hexAOklch(hexColor) {
+    const lin = rgb(hexColor).map(v => { const n = v / 255; return n <= .04045 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4; });
+    const l = Math.cbrt(.4122214708 * lin[0] + .5363325363 * lin[1] + .0514459929 * lin[2]);
+    const m = Math.cbrt(.2119034982 * lin[0] + .6806995451 * lin[1] + .1073969566 * lin[2]);
+    const s = Math.cbrt(.0883024619 * lin[0] + .2817188376 * lin[1] + .6299787005 * lin[2]);
+    const A = 1.9779984951 * l - 2.4285922050 * m + .4505937099 * s;
+    const B = .0259040371 * l + .7827717662 * m - .8086757660 * s;
+    return { l: .2104542553 * l + .7936177850 * m - .0040720468 * s, c: Math.hypot(A, B), h: (Math.atan2(B, A) * 180 / Math.PI + 360) % 360 };
+  }
+  function oklchAHex(L, C, H) {
+    const hr = H * Math.PI / 180, A = C * Math.cos(hr), B = C * Math.sin(hr);
+    const l = L + .3963377774 * A + .2158037573 * B, m = L - .1055613458 * A - .0638541728 * B, s = L - .0894841775 * A - 1.2914855480 * B;
+    const cubos = [l ** 3, m ** 3, s ** 3];
+    const lin = [4.0767416621 * cubos[0] - 3.3077115913 * cubos[1] + .2309699292 * cubos[2],
+      -1.2684380046 * cubos[0] + 2.6097574011 * cubos[1] - .3413193965 * cubos[2],
+      -.0041960863 * cubos[0] - .7034186147 * cubos[1] + 1.7076147010 * cubos[2]];
+    return hex(lin.map(n => { const g = n <= .0031308 ? 12.92 * n : 1.055 * n ** (1 / 2.4) - .055; return Math.min(255, Math.max(0, g * 255)); }));
+  }
+  function conSueloLCH(hexColor, fondo, suelo, oscuro) {
+    if (contrast(rgb(hexColor), rgb(fondo)) >= suelo) return hexColor;
+    const o = hexAOklch(hexColor);
+    for (let i = 1; i <= 100; i++) {
+      const cand = oklchAHex(Math.min(.99, Math.max(.01, o.l + (oscuro ? i : -i) * .01)), o.c, o.h);
+      if (contrast(rgb(cand), rgb(fondo)) >= suelo) return cand;
+    }
+    return oscuro ? '#ffffff' : '#000000';
+  }
+  function generarTema(semilla, suelo) {
+    const t = { ...semilla }, oscuro = t.scheme !== 'light';
+    t.text = conSueloLCH(t.text, t.surface2, suelo, oscuro);
+    t.muted = conSueloLCH(t.muted, t.surface2, suelo, oscuro);
+    /* El acento es UI, no texto: suelo 3:1 (en runtime effectiveAccent
+       lo sigue corrigiendo a 5.2 como hasta ahora). */
+    t.accent = conSueloLCH(t.accent, t.surface2, 3, oscuro);
+    return Object.freeze(t);
+  }
+  /* Tema «Contraste» (#85): generado con suelo 7:1 en texto. */
+  const SEMILLA_CONTRASTE = Object.freeze({ scheme: 'dark', bg: '#000000', surface: '#0d0d0d', surface2: '#1a1a1a', line: '#6b6b6b', text: '#ffffff', muted: '#e8e8e8', accent: '#ffd700', ink: '#000000' });
+  const TEMAS_GENERADOS = Object.freeze({ ...Object.fromEntries(Object.entries(VISUAL_THEMES).map(([k, t]) => [k, generarTema(t, 4.5)])), contraste: generarTema(SEMILLA_CONTRASTE, 7) });
+  /* Generar un tema nuevo desde las 3 entradas (base, acento, suelo):
+     las superficies derivan de la base por saltos de L en OKLCH. */
+  function generarDesdeEntradas(base, acento, suelo) {
+    const b = hexAOklch(base), oscuro = b.l < .5, d = oscuro ? 1 : -1;
+    const sup = dl => oklchAHex(Math.min(.99, Math.max(.01, b.l + dl * d)), b.c, b.h);
+    return generarTema({ scheme: oscuro ? 'dark' : 'light', bg: base, surface: sup(.035), surface2: sup(.07), line: sup(.16),
+      text: oscuro ? '#ffffff' : '#111111', muted: oscuro ? '#d7dce3' : '#3f4750', accent: acento, ink: oscuro ? '#0b0b0c' : '#ffffff' }, suelo || 4.5);
+  }
+  window.CabinaTemas = Object.freeze({ generar: generarDesdeEntradas, temas: TEMAS_GENERADOS, oklch: hexAOklch });
+
   /* Los cinco colores semanticos tal y como los define :root en index.html.
      Estan aqui porque una paleta visual tiene que corregirlos contra SU fondo,
      y leerlos del documento no sirve: una vez que apply() los sobreescribe con
@@ -113,7 +171,8 @@
      cinco valores son EXACTAMENTE los de :root. Si alguien cambia --dim alli y
      no aqui, sale en rojo. */
   const SEMANTICOS = Object.freeze({'--dim':'#848EA1','--info':'#6E9BD8','--positive':'#5BC489','--negative':'#E26959','--warning':'#E0A458'});
-  const FONTS = { system: 'Geist, "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif', humanist: 'Geist, "IBM Plex Sans", "Avenir Next", "Trebuchet MS", sans-serif', serif: 'Georgia, "Times New Roman", serif' };
+  /* F1-T5 · C4 eliminada: ninguna familia antepone otra; manda IBM Plex. */
+  const FONTS = { system: '"IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif', humanist: '"IBM Plex Sans", "Avenir Next", "Trebuchet MS", sans-serif', serif: 'Georgia, "Times New Roman", serif' };
   // PR10: la preferencia de texto vive en la escala PR2 (11/12.5/14/16):
   // normal ya no es la segunda tipografía de 15px que midió la auditoría.
   const TEXT = { small: [12.5,11,11], normal: [14,12.5,12.5], large: [16,14,14] };
@@ -191,13 +250,13 @@
      oscuro (sin tocar tu modo guardado); aurora/ninguno o Clásica lo
      restauran. Así el texto sobre las manchas nace AA del tema oscuro. */
   const esCalor = choice => choice.view==='redesign' && choice.rdBackground==='calor';
-  function effectiveMode(choice=prefs) { return esCalor(choice) ? 'dark' : VISUAL_THEMES[choice.atmosphere] ? (VISUAL_THEMES[choice.atmosphere].scheme||'dark') : choice.mode==='system'?(media&&media.matches?'dark':'light'):choice.mode; }
+  function effectiveMode(choice=prefs) { return esCalor(choice) ? 'dark' : TEMAS_GENERADOS[choice.atmosphere] ? (TEMAS_GENERADOS[choice.atmosphere].scheme||'dark') : choice.mode==='system'?(media&&media.matches?'dark':'light'):choice.mode; }
   function effectiveAccent(choice,dark) {
     /* Con una paleta visual el acento se corrige contra el fondo MAS CLARO que
        va a tener debajo, que es --surface-2: si llega a AA sobre ese, llega
        sobre --surface y sobre --bg, que son mas oscuros. Vale para el acento
        propio del tema y para el que elija el usuario. */
-    const tema=esCalor(choice)?null:VISUAL_THEMES[choice.atmosphere],fondo=tema?tema.surface2:undefined;
+    const tema=esCalor(choice)?null:TEMAS_GENERADOS[choice.atmosphere],fondo=tema?tema.surface2:undefined;
     if (tema && choice.accent==='default') return accessibleColor(tema.accent,tema.scheme!=='light',fondo,SUELO_VISUAL);
     /* calma: verde cercano a Bitácora que ya llega a AA sobre chips soft
        (el #16915B de marca falla en soft y accessibleColor lo empeora al
@@ -211,7 +270,7 @@
     return accessibleColor(colors[choice.accent],tema?tema.scheme!=='light':dark,fondo,fondo?SUELO_VISUAL:undefined);
   }
   function palette(choice) {
-    if (!esCalor(choice) && VISUAL_THEMES[choice.atmosphere]) { const t=VISUAL_THEMES[choice.atmosphere];return t.scheme==='light'?{...t,good:'#157659',warn:'#92400e',warnBg:'#fff4e5'}:{...t,good:'#83d6ac',warn:'#f2bd75',warnBg:'#30261c'}; }
+    if (!esCalor(choice) && TEMAS_GENERADOS[choice.atmosphere]) { const t=TEMAS_GENERADOS[choice.atmosphere];return t.scheme==='light'?{...t,good:'#157659',warn:'#92400e',warnBg:'#fff4e5'}:{...t,good:'#83d6ac',warn:'#f2bd75',warnBg:'#30261c'}; }
     const dark=effectiveMode(choice)==='dark',warm=choice.atmosphere==='estudio';
     return dark?{bg:'#0b0e13',surface:'#111720',line:'#344253',text:'#e8ecf2',muted:'#b2bdcc',good:'#83d6ac',warn:'#f2bd75',warnBg:'#30261c'}:
       {bg:warm?'#f5f2ec':'#faf8f4',surface:warm?'#fffdf8':'#ffffff',line:warm?'#ddd6ca':'#e7e4dc',text:'#16181C',muted:warm?'#4a5568':'#635f56',good:'#157659',warn:'#92400e',warnBg:'#fff4e5'};
@@ -223,14 +282,14 @@
     root.dataset.rdDensity=prefs.rdDensity;root.dataset.rdMotion=prefs.rdMotion;
     root.dataset.rdBackground=prefs.rdBackground;
     root.dataset.cabinaTheme=scheme;root.dataset.cabinaAccent=prefs.accent;root.dataset.cabinaAtmosphere=prefs.atmosphere;
-    if (!esCalor(prefs) && VISUAL_THEMES[prefs.atmosphere]) root.dataset.cabinaVisualTheme=prefs.atmosphere;
+    if (!esCalor(prefs) && TEMAS_GENERADOS[prefs.atmosphere]) root.dataset.cabinaVisualTheme=prefs.atmosphere;
     else delete root.dataset.cabinaVisualTheme;
     const set=(k,v)=>root.style.setProperty(k,v,'important');
     set('--accent',color);set('--accent-ink',contrast(channels,[255,255,255])>=4.5?'#f8fafc':'#0b0e13');
     set('--accent-soft','rgba('+channels.join(',')+',.12)');set('--ui-focus','0 0 0 3px rgba('+channels.join(',')+',.18)');
     set('--font-ui',FONTS[prefs.font]);set('--font-display',FONTS[prefs.font]);
     ['body','meta','label'].forEach((name,i)=>set('--appearance-'+name,TEXT[prefs.text][i]+'px'));
-    if (!esCalor(prefs) && VISUAL_THEMES[prefs.atmosphere]) {
+    if (!esCalor(prefs) && TEMAS_GENERADOS[prefs.atmosphere]) {
       set('--bg',p.bg);set('--surface',p.surface);set('--surface-2',p.surface2);set('--surface-3',p.surface2);
       set('--line',p.line);set('--line-strong',p.line);set('--text',p.text);set('--muted',p.muted);
       set('--control-bg',p.surface2);set('--control-border',p.line);
@@ -242,6 +301,15 @@
       [...Object.keys(SEMANTICOS),'--surface-2','--surface-3','--line-strong','--text','--muted','--control-bg','--control-border'].forEach(k=>root.style.removeProperty(k));
       set('--bg',p.bg);set('--surface',p.surface);set('--line',p.line);
     } else [...Object.keys(SEMANTICOS),'--bg','--surface','--surface-2','--surface-3','--line','--line-strong','--text','--muted','--control-bg','--control-border'].forEach(k=>root.style.removeProperty(k));
+    /* F1-T4 · El diseño editable escribe TOKENS del motor, no reglas
+       sueltas: motion y densidad de Redesign se vuelcan en --rd-motion-*
+       y --rd-density-* (el acento ya fluye por effectiveAccent y el
+       cristal por --rd-glass-* vía dataset). Valor por defecto = se
+       retira el inline y manda la escala del bloque de tokens. */
+    if (prefs.rdMotion === 'reducido') { set('--rd-motion-fast', '0ms'); set('--rd-motion-base', '0ms'); set('--rd-motion-slow', '0ms'); }
+    else ['--rd-motion-fast', '--rd-motion-base', '--rd-motion-slow'].forEach(k => root.style.removeProperty(k));
+    if (prefs.rdDensity === 'compacta') { set('--rd-density-panel', '12px'); set('--rd-density-row', '10px'); set('--rd-density-gap', '10px'); set('--rd-density-table', '8px'); }
+    else ['--rd-density-panel', '--rd-density-row', '--rd-density-gap', '--rd-density-table'].forEach(k => root.style.removeProperty(k));
     if(document.body)document.body.dataset.density=prefs.density;
     const metaColor=document.querySelector('meta[name="theme-color"]'),metaScheme=document.querySelector('meta[name="color-scheme"]');
     if(metaColor)metaColor.setAttribute('content',p.bg);if(metaScheme)metaScheme.setAttribute('content',scheme);
@@ -445,8 +513,8 @@
     if(!byId('cabAppearanceMode'))return;
     render();apply();
     const fields={Mode:'mode',Accent:'accent',Custom:'custom',Font:'font',Text:'text',Density:'density'};
-    Object.entries(fields).forEach(([id,key])=>byId('cabAppearance'+id).addEventListener(key==='custom'?'input':'change',e=>{draft=parse({...draft,[key]:e.target.value,...(key==='custom'?{accent:'custom'}:{}),...(key==='mode'&&VISUAL_THEMES[draft.atmosphere]?{atmosphere:e.target.value==='dark'?'noche':'calma'}:{})});render();}));
-    document.querySelectorAll('[name="cabAtmosphere"]').forEach(el=>el.addEventListener('change',()=>{if(!el.checked)return;draft=parse({...draft,atmosphere:el.value,mode:(el.value==='noche'||VISUAL_THEMES[el.value])?'dark':'light',accent:'default'});render();}));
+    Object.entries(fields).forEach(([id,key])=>byId('cabAppearance'+id).addEventListener(key==='custom'?'input':'change',e=>{draft=parse({...draft,[key]:e.target.value,...(key==='custom'?{accent:'custom'}:{}),...(key==='mode'&&TEMAS_GENERADOS[draft.atmosphere]?{atmosphere:e.target.value==='dark'?'noche':'calma'}:{})});render();}));
+    document.querySelectorAll('[name="cabAtmosphere"]').forEach(el=>el.addEventListener('change',()=>{if(!el.checked)return;draft=parse({...draft,atmosphere:el.value,mode:(el.value==='noche'||TEMAS_GENERADOS[el.value])?'dark':'light',accent:'default'});render();}));
     document.querySelectorAll('[name="cabAccent"]').forEach(el=>el.addEventListener('change',()=>{if(el.checked){draft.accent=el.value;render();}}));
     byId('cabAppearanceApply').addEventListener('click',commit);
     byId('cabAppearanceCancel').addEventListener('click',()=>{if(conflict)prefs=read();draft={...prefs};conflict=false;apply();render('Cambios descartados');});

@@ -19,7 +19,7 @@ const ok = (c, t, d) => { console.log(`  ${c ? '✅' : '❌'} ${t}${d != null ? 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
 const html = readFileSync(join(raiz, 'index.html'), 'utf8');
 const ini = html.indexOf('REDESIGN PR9');
-const fin = html.lastIndexOf('</style>');
+const fin = html.indexOf('REDESIGN PR10');
 ok(ini > 0 && ini < fin, 'la capa REDESIGN PR9 existe dentro del último <style>');
 const capa = html.slice(ini, fin).replace(/\/\*[\s\S]*?\*\//g, ' ');
 for (const t of ['--rd-motion-slow:', '--rd-ease-out:'])

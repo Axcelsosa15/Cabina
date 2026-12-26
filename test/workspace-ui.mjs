@@ -55,8 +55,8 @@ try {
       });
       check(cabina.active && cabina.panels && cabina.checklist && cabina.editingControls,
         width + 'px · paneles y controles de Resumen conservados');
-      check(cabina.radius >= 8 && cabina.radius <= 12,
-        width + 'px · superficies de Resumen usan radio sobrio', String(cabina.radius));
+      check(cabina.radius === 14,
+        width + 'px · superficies de Resumen usan el radio de panel del sistema (14px, plan §7.2)', String(cabina.radius));
       const cabOrder = await page.evaluate(() => {
         /* Resumen del día → preparación → registro → revisión → cuentas/prep/hist. */
         const ids=['jStrip','cabAcct','qtGo','jNote','panelAccts','panelCheck','panelHist','panelRules','panelLevels','panelCabCal'];

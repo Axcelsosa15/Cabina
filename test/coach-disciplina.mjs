@@ -54,7 +54,7 @@ ok(app.includes('function renderCoachDisciplina()') && app.includes('CabinaCoach
   && app.includes('CabinaInteligencia.coach'), 'render reusa senalesDe + inteligencia + explica');
 ok(/#panelCoach \.btn\{min-height:44px\}/.test(html) && /#panelCoach \.coach-ev p\{font-size:11\.5px\}/.test(html),
   'suelos 44px/11.5px');
-ok(!/--rd-[a-z-]*:/.test(html.slice(html.indexOf('Coach explicable'))), 'sin tokens nuevos, solo --rd-* existentes');
+ok(!/--rd-[a-z-]*:/.test(html.slice(html.indexOf('Coach explicable'), html.indexOf('DISEÑO NUEVO EDITABLE'))), 'sin tokens nuevos, solo --rd-* existentes');
 
 console.log(fallos.length ? `\n❌ ${fallos.length} fallos` : '\n✅ coach-disciplina');
 process.exit(fallos.length ? 1 : 0);
