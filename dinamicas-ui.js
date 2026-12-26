@@ -1,6 +1,10 @@
-/* CabinaDinamicasUI · «¿Puedo operar?» + tarjeta Dinámicas.
+/* CabinaDinamicasUI · «¿Puedo operar?» + tarjeta Dinámicas + publicación.
  *
- * Capa de interfaz SOLO: no calcula dinero, no escribe datos, no sincroniza.
+ * Capa de interfaz: no calcula dinero ni toca los datos de trading. Lo
+ * único que escribe es SU propio resumen de sesión (cabina_snapshot) en
+ * la cuenta del dueño, con su sesión, y solo cuando hay sesión y datos:
+ * es la publicación que alimenta widgets y avisos. La sesión la renueva
+ * app.js (su única dueña); aquí solo se lee y, si caducó, se dice.
  * Si window.CabinaDinamicas (el motor, otro módulo) no existe, esta capa no
  * inyecta nada: sin motor no hay veredicto que mostrar y un botón huérfano
  * sería un Frankenstein. Si el motor existe pero no devuelve un veredicto
@@ -95,6 +99,261 @@
     return { datos: null, fuente: 'ninguna' };
   }
   const lista = x => Array.isArray(x) ? x : obj(x) ? Object.values(x) : [];
+
+  /* ── Nube de Dinámicas (Supabase del dueño, su sesión) ─────────────
+   * Misma URL y clave pública que app.js (la clave es publicable; la
+   * seguridad la pone RLS con auth.uid()). La sesión vive en
+   * localStorage 'cabina-sesion:v1' y la renueva app.js: aquí NO se
+   * renueva (dos renovadores gastarían el refresh por turnos). Sin
+   * sesión o caducada, cada acción degrada con su motivo, sin inventar. */
+  const NUBE_URL = 'https://lazniuuedlhqomfyykvf.supabase.co';
+  const NUBE_CLAVE = 'sb_publishable_bVnEXWKwvIAnmJ5BfIup3w_B9_7HWAf';
+  const SES_KEY = 'cabina-sesion:v1';
+  function sesLee() {
+    try {
+      const s = obj(JSON.parse(root.localStorage.getItem(SES_KEY) || 'null'));
+      return s && s.at && s.uid ? s : null;
+    } catch (e) { return null; }
+  }
+  async function nubeFetch(ruta, opt) {
+    const o = opt || {};
+    const ses = sesLee();
+    if (!ses) return { ok: false, status: 0, error: 'sin-sesion', json: null };
+    let r, j = null;
+    try {
+      r = await root.fetch(NUBE_URL + ruta, {
+        method: o.method || 'GET',
+        headers: Object.assign({
+          apikey: NUBE_CLAVE,
+          Authorization: 'Bearer ' + ses.at,
+          'Content-Type': 'application/json',
+        }, o.headers || {}),
+        body: o.body == null ? undefined : JSON.stringify(o.body),
+      });
+      const txt = await r.text();
+      try { j = txt ? JSON.parse(txt) : null; } catch (e) { j = null; }
+    } catch (e) {
+      return { ok: false, status: 0, error: 'sin-conexion', json: null };
+    }
+    if (r.status === 401) return { ok: false, status: 401, error: 'sesion-caducada', json: j };
+    return { ok: r.ok, status: r.status,
+      error: r.ok ? null : (j && (j.code || j.error || j.message)) || ('http-' + r.status),
+      json: j };
+  }
+  /* Snapshot publicable: motor + traducción de contrato. Las noticias
+   * salen del día de hoy si la app las guarda ahí; si no, lista vacía. */
+  function construirContrato(datos) {
+    const motor = obj(root.CabinaDinamicas);
+    if (!motor || typeof motor.snapshot !== 'function' ||
+        typeof motor.snapshotContrato !== 'function' || !datos) return null;
+    const snap = motor.snapshot({
+      settings: datos.settings, days: datos.days, trades: datos.trades,
+    });
+    const diaHoy = datos.days && typeof datos.days === 'object'
+      ? (Array.isArray(datos.days)
+        ? datos.days.find(d => d && (d.fecha || d.date) === snap.fecha)
+        : datos.days[snap.fecha]) : null;
+    const noticias = (diaHoy && diaHoy.noticias) ||
+      (datos.settings && datos.settings.noticias) || [];
+    const contrato = motor.snapshotContrato(snap, { noticias });
+    // Los widgets enseñan la edad del dato con esta hora de publicación.
+    contrato.publicadoEn = new Date().toISOString();
+    return contrato;
+  }
+  let ultimaPublicacion = null; // { ok, cuando: Date, error }
+  async function publicarSnapshot() {
+    const ses = sesLee();
+    if (!ses) { ultimaPublicacion = { ok: false, error: 'sin-sesion' }; return ultimaPublicacion; }
+    const { datos } = leerDatos();
+    const contrato = construirContrato(datos);
+    if (!contrato || !contrato.fecha) {
+      ultimaPublicacion = { ok: false, error: 'sin-datos' }; return ultimaPublicacion;
+    }
+    const up = await nubeFetch('/rest/v1/cabina_snapshot', {
+      method: 'POST',
+      headers: { Prefer: 'resolution=merge-duplicates' },
+      body: { user_id: ses.uid, snapshot: contrato },
+    });
+    if (!up.ok) { ultimaPublicacion = { ok: false, error: up.error }; return ultimaPublicacion; }
+    ultimaPublicacion = { ok: true, cuando: new Date(), error: null };
+    // Cruces de límite tras publicar: la función decide y deduplica.
+    nubeFetch('/functions/v1/sesion-push', {
+      method: 'POST', body: { modo: 'cruces', user_id: ses.uid },
+    }).catch(() => {});
+    return ultimaPublicacion;
+  }
+  /* ── Tokens del widget ────────────────────────────────────────────
+   * El token se genera aquí (≥32 bytes aleatorios), se muestra UNA vez
+   * y a la base solo sube su sha256 hex: cabina_tokens ni acepta otra
+   * cosa (su constraint rechaza el token en claro). Revocar = sellar
+   * revoked_at; el grant del cliente solo permite esa columna. */
+  const b64urlDe = bytes => {
+    let s = '';
+    for (const b of bytes) s += String.fromCharCode(b);
+    return root.btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  };
+  async function sha256hex(textoPlano) {
+    const buf = await root.crypto.subtle.digest('SHA-256',
+      new root.TextEncoder().encode(textoPlano));
+    return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+  async function generarToken() {
+    if (!sesLee()) return { ok: false, error: 'sin-sesion' };
+    const bytes = new Uint8Array(32);
+    root.crypto.getRandomValues(bytes);
+    const token = b64urlDe(bytes);
+    const hash = await sha256hex(token);
+    const r = await nubeFetch('/rest/v1/cabina_tokens', {
+      method: 'POST', headers: { Prefer: 'return=minimal' },
+      body: { token_hash: hash },
+    });
+    return r.ok ? { ok: true, token } : { ok: false, error: r.error };
+  }
+  async function listarTokens() {
+    const r = await nubeFetch(
+      '/rest/v1/cabina_tokens?select=id,created_at,revoked_at&order=created_at.desc&limit=10');
+    return r.ok && Array.isArray(r.json) ? { ok: true, tokens: r.json }
+      : { ok: false, error: r.error || 'sin-datos' };
+  }
+  async function revocarToken(id) {
+    const r = await nubeFetch('/rest/v1/cabina_tokens?id=eq.' +
+      encodeURIComponent(id), {
+      method: 'PATCH', headers: { Prefer: 'return=minimal' },
+      body: { revoked_at: new Date().toISOString() },
+    });
+    return r.ok ? { ok: true } : { ok: false, error: r.error };
+  }
+
+  /* ── Diagnóstico de activación ────────────────────────────────────
+   * Estado por pieza, leído de la propia cuenta; jamás valores de
+   * secretos: de la función solo se enseña su respuesta (que ya nombra
+   * faltantes sin valores). El reloj pg_cron no se puede leer desde el
+   * cliente: se dice, y su evidencia indirecta es el historial. */
+  let ultimaPrueba = null; // { cuando, respuesta } de sesion-push
+  async function probarFuncion() {
+    const ses = sesLee();
+    if (!ses) return { ok: false, error: 'sin-sesion' };
+    const r = await nubeFetch('/functions/v1/sesion-push', {
+      method: 'POST', body: { modo: 'prueba', user_id: ses.uid },
+    });
+    ultimaPrueba = { cuando: new Date(), respuesta: r.json || { error: r.error } };
+    return { ok: r.ok, respuesta: ultimaPrueba.respuesta };
+  }
+  async function diagnostico() {
+    const ses = sesLee();
+    const salida = { sesion: !!ses, snapshot: null, tokens: null,
+      suscripciones: null, prueba: ultimaPrueba };
+    if (!ses) return salida;
+    const s = await nubeFetch('/rest/v1/cabina_snapshot?select=updated_at,snapshot');
+    if (s.ok && Array.isArray(s.json) && s.json.length) {
+      const fila = s.json[0];
+      const edadMin = Math.max(0, Math.round(
+        (Date.now() - new Date(fila.updated_at).getTime()) / 60000));
+      salida.snapshot = { actualizadoHaceMin: edadMin,
+        fecha: fila.snapshot && fila.snapshot.fecha || null };
+    } else if (s.ok) salida.snapshot = { actualizadoHaceMin: null, fecha: null };
+    const t = await listarTokens();
+    if (t.ok) salida.tokens = t.tokens.filter(x => !x.revoked_at).length;
+    const sub = await nubeFetch(
+      '/rest/v1/cabina_push_subscriptions?select=id&limit=20');
+    if (sub.ok && Array.isArray(sub.json)) salida.suscripciones = sub.json.length;
+    return salida;
+  }
+  function textoPrueba(p) {
+    if (!p) return 'Función de avisos: sin probar todavía (usa «Probar avisos»).';
+    const r = p.respuesta || {};
+    if (r.error === 'faltan-secretos-vapid') {
+      return 'Función desplegada, faltan secretos: ' +
+        (Array.isArray(r.faltan) ? r.faltan.join(', ') : '') +
+        '. Créalos en Supabase → Edge Functions → Secrets (la privada, nunca por chat).';
+    }
+    if (r.error === 'vapid-invalido') {
+      return 'Función desplegada, secreto mal formado: ' + (r.campo || '') +
+        '. Regenera el par y vuelve a crear ese secreto.';
+    }
+    if (r.error === 'sin-suscripcion') {
+      return 'Función y secretos correctos; este aparato aún no tiene suscripción: activa los avisos en este aparato.';
+    }
+    if (typeof r.enviadas === 'number') {
+      return 'Función correcta: prueba enviada a ' + r.enviadas + ' aparato(s).';
+    }
+    return 'Función respondió: ' + (r.error || 'respuesta sin detalle') + '.';
+  }
+
+  /* ── Simulador de avisos ──────────────────────────────────────────
+   * «Qué avisaría hoy» sin enviar nada: el motor evalúa el snapshot
+   * actual. Las vistas previas por regla se generan con el MISMO motor
+   * y entradas sintéticas mínimas (p. ej. pérdida al 100% del límite),
+   * así el texto que se enseña es el que saldría, con tus cifras. */
+  function horaETTexto() {
+    const et = ahoraET();
+    if (!et) return null;
+    return String(Math.floor(et.minutos / 60)).padStart(2, '0') + ':' +
+      String(et.minutos % 60).padStart(2, '0');
+  }
+  function simularAhora(datos) {
+    const motor = obj(root.CabinaDinamicas);
+    const contrato = construirContrato(datos);
+    if (!motor || typeof motor.reglasNotificacion !== 'function' || !contrato)
+      return null;
+    const noticia = (contrato.noticias || [])[0] || null;
+    const avisos = motor.reglasNotificacion({
+      snapshot: contrato, ahoraET: horaETTexto(),
+      noticiaAltaImpacto: noticia
+        ? { titulo: noticia.titulo, hora: noticia.hora } : null,
+    });
+    return { contrato, avisos };
+  }
+  function previewsReglas(datos) {
+    const motor = obj(root.CabinaDinamicas);
+    const contrato = construirContrato(datos);
+    if (!motor || typeof motor.reglasNotificacion !== 'function' || !contrato)
+      return [];
+    const lim = contrato.limiteDiario;
+    const conPnl = pnl => ({ ...contrato, pnlHoy: pnl,
+      perdidaHoy: Math.max(0, -pnl),
+      pctLimite: lim ? Math.max(0, -pnl) / lim : null,
+      riesgoRestante: lim ? Math.max(0, lim - Math.max(0, -pnl)) : null });
+    const intentos = [
+      { id: 'limite-100', cuando: 'Si tu pérdida llega al 100% del límite',
+        entrada: lim ? { snapshot: conPnl(-lim), ahoraET: '10:00' } : null },
+      { id: 'limite-80', cuando: 'Si tu pérdida llega al 80% del límite',
+        entrada: lim ? { snapshot: conPnl(-0.8 * lim), ahoraET: '10:00' } : null },
+      { id: 'killzone', cuando: 'Al abrir una kill zone con checklist incompleto o noticia cerca',
+        entrada: { snapshot: { ...contrato,
+            checklist: { hechos: 0, total: Math.max(1, contrato.checklist.total || 1), faltan: contrato.checklist.faltan },
+            proximaKillZone: { nombre: 'NY AM', inicioET: '08:30', minutosFaltan: 10 } },
+          ahoraET: '10:00' } },
+      { id: 'noticia', cuando: 'Con una noticia de alto impacto hoy',
+        entrada: { snapshot: contrato, ahoraET: '10:00',
+          noticiaAltaImpacto: { titulo: (contrato.noticias[0] || {}).titulo || 'Noticia', hora: (contrato.noticias[0] || {}).hora || '08:30' } } },
+      { id: 'cierre', cuando: 'A 15 minutos del cierre de tu ventana',
+        entrada: { snapshot: { ...contrato, operacionesHoy: Math.max(1, contrato.operacionesHoy || 0) }, ahoraET: '16:45' } },
+    ];
+    const salida = [];
+    for (const intento of intentos) {
+      if (!intento.entrada) {
+        salida.push({ id: intento.id, cuando: intento.cuando, aviso: null,
+          motivo: 'Sin límite diario configurado: esta regla no tiene cifra contra la que disparar.' });
+        continue;
+      }
+      const avisos = motor.reglasNotificacion(intento.entrada);
+      const aviso = avisos.find(a => a.id === intento.id) ||
+        (intento.id === 'killzone' ? avisos.find(a => a.id === 'killzone') : null);
+      salida.push({ id: intento.id, cuando: intento.cuando,
+        aviso: aviso || null,
+        motivo: aviso ? null : 'Con tus datos actuales el motor no la dispararía ni en el ejemplo.' });
+    }
+    return salida;
+  }
+
+  let ultimoDisparo = 0;
+  function publicarSiToca() {
+    const ahoraMs = Date.now();
+    if (ahoraMs - ultimoDisparo < 60000) return;
+    ultimoDisparo = ahoraMs;
+    publicarSnapshot().then(pintarEstado).catch(() => {});
+  }
   function regla(settings, role) {
     const rules = settings && Array.isArray(settings.rules) ? settings.rules : [];
     const r = rules.find(x => x && x.role === role);
@@ -296,6 +555,13 @@
 .cdin-verdict h3{margin:0 0 6px;font-size:15px}
 .cdin-verdict ul{margin:0;padding-left:18px;color:var(--muted,#a2aab9);font-size:13px}
 .cdin-origen{margin:10px 0 0;font-size:11px;color:var(--dim,var(--muted,#848ea1))}
+.cdin-sec{margin-top:16px;padding-top:12px;border-top:1px solid var(--line,#1e2531)}
+.cdin-sec h3{margin:0 0 8px;font-size:14px}
+.cdin-tokrow{display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:8px 0;border-bottom:1px solid var(--line,#1e2531);font-size:13px}
+.cdin-tokrow button{min-height:44px;padding:0 12px;border-radius:var(--cab-control-radius);
+  border:1px solid var(--line-strong,var(--line,#2c3442));background:transparent;
+  color:var(--text,#e8ecf2);cursor:pointer;font:600 13px/1 var(--font-ui,system-ui,sans-serif)}
 .cdin-card{margin-top:16px;padding:16px;border-radius:var(--cab-card-radius);
   border:1px solid var(--line,#1e2531);background:var(--surface,#12161d);
   color:var(--text,#e8ecf2);font:400 14px/1.45 var(--font-ui,system-ui,sans-serif)}
@@ -320,7 +586,79 @@ html[data-cabina-view="redesign"] .cdin-verdict{border-radius:var(--rd-radius-md
   .cdin-fab,.cdin-panel,.cdin-card{transition:none!important;animation:none!important}}`;
 
   /* ── DOM ────────────────────────────────────────────────────────────── */
-  let els = null, ultimoFoco = null, temporizador = null;
+  let els = null, elsTok = null, elsSim = null, ultimoFoco = null, temporizador = null;
+  function pintarSimulador(box, kzLinea) {
+    const { datos } = leerDatos();
+    const sim = simularAhora(datos);
+    if (kzLinea) {
+      const kz = sim && sim.contrato.proximaKillZone;
+      kzLinea.textContent = kz
+        ? 'Próxima kill zone: ' + kz.nombre + ' · ' + kz.inicioET + ' ET · ' +
+          (kz.minutosFaltan <= 0 ? 'abriendo ahora' : 'en ' + kz.minutosFaltan + ' min')
+        : 'Sin próxima kill zone calculable con tus datos.';
+    }
+    if (!box) return;
+    box.replaceChildren();
+    if (!sim) {
+      box.append(el('p', 'cdin-origen',
+        'Sin motor o sin datos: no se puede simular sin inventar.'));
+      return;
+    }
+    box.append(el('p', 'cdin-origen', sim.avisos.length
+      ? 'Ahora mismo dispararía ' + sim.avisos.length + ' aviso(s) (simulación, no se envía nada):'
+      : 'Ahora mismo no dispararía ningún aviso con tu snapshot actual.'));
+    for (const a of sim.avisos) {
+      const fila = el('div', 'cdin-tokrow');
+      const txt = el('span', null, a.titulo + ' — ' + a.cuerpo);
+      fila.append(txt);
+      box.append(fila);
+    }
+    box.append(el('p', 'cdin-origen', 'Así se vería cada aviso (con tus cifras):'));
+    for (const p of previewsReglas(datos)) {
+      const fila = el('div', 'cdin-tokrow');
+      const txt = el('span', null, p.aviso
+        ? p.cuando + ': «' + p.aviso.titulo + ' — ' + p.aviso.cuerpo + '»'
+        : p.cuando + ': ' + (p.motivo || ''));
+      fila.append(txt);
+      box.append(fila);
+    }
+  }
+  async function pintarTokens() {
+    if (!elsTok) return;
+    const r = await listarTokens();
+    elsTok.tokLista.replaceChildren();
+    if (!r.ok) {
+      elsTok.tokMsg.textContent = 'Tokens: sin sesión o sin conexión (' +
+        (r.error || 'error') + ').';
+      return;
+    }
+    if (!r.tokens.length) {
+      elsTok.tokMsg.textContent = 'Aún no tienes tokens del widget.';
+      return;
+    }
+    elsTok.tokMsg.textContent = '';
+    for (const t of r.tokens) {
+      const fila = el('div', 'cdin-tokrow');
+      const cuando = new Date(t.created_at);
+      const txt = el('span', null,
+        'Token del ' + cuando.toLocaleDateString('es') + ' · ' +
+        (t.revoked_at ? 'revocado' : 'vigente'));
+      fila.append(txt);
+      if (!t.revoked_at) {
+        const rev = el('button', null, 'Revocar');
+        rev.type = 'button';
+        rev.addEventListener('click', async () => {
+          rev.disabled = true;
+          const rr = await revocarToken(t.id);
+          if (!rr.ok) elsTok.tokMsg.textContent =
+            'No se pudo revocar (' + (rr.error || 'error') + ').';
+          pintarTokens();
+        });
+        fila.append(rev);
+      }
+      elsTok.tokLista.append(fila);
+    }
+  }
   const doc = () => root.document;
   function el(tag, cls, texto) {
     const n = doc().createElement(tag);
@@ -369,11 +707,50 @@ html[data-cabina-view="redesign"] .cdin-verdict{border-radius:var(--rd-radius-md
     verdict.setAttribute('aria-live', 'polite');
     const vTitle = el('h3'); const vList = el('ul'); const vOrigen = el('p', 'cdin-origen');
     verdict.append(vTitle, vList, vOrigen);
+
+    const secTok = el('div', 'cdin-sec');
+    const tokH = el('h3', null, 'Widget (Scriptable)');
+    const tokBtn = el('button', 'cdin-open', 'Generar token del widget');
+    tokBtn.type = 'button';
+    const tokUna = el('div', 'cdin-field'); tokUna.hidden = true;
+    const tokInput = el('input');
+    tokInput.type = 'text'; tokInput.readOnly = true;
+    tokInput.setAttribute('aria-label', 'Token del widget, se muestra una sola vez');
+    const tokNota = el('p', 'cdin-origen',
+      'Se muestra una sola vez: cópialo ahora a Scriptable. En Cabina solo queda su huella (sha256).');
+    tokUna.append(tokInput, tokNota);
+    const tokMsg = el('p', 'cdin-origen');
+    const tokLista = el('div');
+    secTok.append(tokH, tokBtn, tokUna, tokMsg, tokLista);
+    tokBtn.addEventListener('click', async () => {
+      tokBtn.disabled = true;
+      const r = await generarToken();
+      tokBtn.disabled = false;
+      if (r.ok) {
+        tokInput.value = r.token; tokUna.hidden = false; tokMsg.textContent = '';
+        pintarTokens();
+      } else {
+        tokMsg.textContent = 'No se pudo generar (' + (r.error || 'error') +
+          '): hace falta sesión iniciada en Cabina.';
+      }
+    });
+
+    const secAvisos = el('div', 'cdin-sec');
+    const avH = el('h3', null, 'Avisos de sesión');
+    const kzLinea = el('p', 'cdin-origen'); kzLinea.id = 'cdinKz';
+    const simBtn = el('button', 'cdin-open', 'Qué avisaría hoy');
+    simBtn.type = 'button';
+    const simBox = el('div'); simBox.id = 'cdinSim';
+    simBtn.addEventListener('click', () => pintarSimulador(simBox, kzLinea));
+    secAvisos.append(avH, kzLinea, simBtn, simBox);
+
     panel.append(head,
       campo('cdinRiesgo', 'Riesgo de esta operación (USD)', riesgo),
       campo('cdinSetup', 'Setup', setup),
       campo('cdinFranja', 'Franja', franja),
-      verdict);
+      verdict, secTok, secAvisos);
+    elsTok = { tokLista, tokMsg };
+    elsSim = { simBox, kzLinea };
 
     fab.addEventListener('click', () => panel.hidden ? open() : closePanel());
     close.addEventListener('click', closePanel);
@@ -389,6 +766,15 @@ html[data-cabina-view="redesign"] .cdin-verdict{border-radius:var(--rd-radius-md
     els = { style, fab, panel, riesgo, setup, franja, verdict, vTitle, vList, vOrigen };
     inyectarEnAjustesYMas();
     refresh();
+    // Publicación del snapshot: al montar, al volver a la app y cada
+    // 5 minutos (con throttle de 60 s entre disparos). Sin sesión no
+    // reintenta en bucle: el estado lo dice en la tarjeta.
+    publicarSiToca();
+    root.addEventListener('focus', publicarSiToca);
+    if (d.addEventListener) d.addEventListener('visibilitychange', () => {
+      if (!d.hidden) publicarSiToca();
+    });
+    setInterval(publicarSiToca, 5 * 60000);
   }
   /* Tarjeta en Ajustes y acceso en Más: anclas existentes, sin tocar su
    * navegación. Si un ancla no está (otra vista/versión), se omite esa
@@ -403,8 +789,27 @@ html[data-cabina-view="redesign"] .cdin-verdict{border-radius:var(--rd-radius-md
         'contra tus reglas guardadas y lo que llevas hoy.');
       const btn = el('button', 'cdin-open', '¿Puedo operar?');
       btn.type = 'button'; btn.addEventListener('click', open);
-      card.append(h, p, btn);
+      const estado = el('p', 'cdin-origen'); estado.id = 'cdinEstado';
+      const diagBtn = el('button', 'cdin-open', 'Revisar activación');
+      diagBtn.type = 'button'; diagBtn.id = 'cdinDiagBtn';
+      const pruebaBtn = el('button', 'cdin-open', 'Probar avisos');
+      pruebaBtn.type = 'button'; pruebaBtn.id = 'cdinPruebaBtn';
+      const diagBox = el('div'); diagBox.id = 'cdinDiag';
+      diagBtn.addEventListener('click', async () => {
+        diagBtn.disabled = true;
+        const d = await diagnostico();
+        diagBtn.disabled = false;
+        pintarDiag(diagBox, d);
+      });
+      pruebaBtn.addEventListener('click', async () => {
+        pruebaBtn.disabled = true;
+        await probarFuncion();
+        pruebaBtn.disabled = false;
+        pintarDiag(diagBox, await diagnostico());
+      });
+      card.append(h, p, btn, estado, diagBtn, pruebaBtn, diagBox);
       shell.append(card);
+      pintarEstado();
     }
     const grid = d.querySelector('#mobileMoreOv .mobile-more-grid');
     if (grid && !d.getElementById(IDS.more)) {
@@ -417,6 +822,46 @@ html[data-cabina-view="redesign"] .cdin-verdict{border-radius:var(--rd-radius-md
       });
       grid.append(btn);
     }
+  }
+  function pintarEstado() {
+    const n = doc() && doc().getElementById('cdinEstado');
+    if (!n) return;
+    if (!sesLee()) {
+      n.textContent = 'Widgets y avisos: inicia sesión en Cabina para publicar tu snapshot.';
+      return;
+    }
+    if (!ultimaPublicacion) {
+      n.textContent = 'Widgets y avisos: publicando tu snapshot…';
+      return;
+    }
+    n.textContent = ultimaPublicacion.ok
+      ? 'Snapshot publicado ' + ultimaPublicacion.cuando.toLocaleTimeString('es', {
+          hour: '2-digit', minute: '2-digit' }) +
+        ': widgets y avisos leen tus cifras de hoy.'
+      : 'Snapshot sin publicar (' + (ultimaPublicacion.error || 'error') +
+        '): widgets y avisos no tienen tus cifras de hoy.';
+  }
+  function pintarDiag(box, d) {
+    if (!box) return;
+    box.replaceChildren();
+    const fila = (etiqueta, valor) => {
+      const row = el('div', 'cdin-tokrow');
+      row.append(el('span', null, etiqueta), el('span', null, valor));
+      box.append(row);
+    };
+    fila('Sesión de Cabina', d.sesion ? 'Iniciada' : 'Sin iniciar: inicia sesión para activar');
+    fila('Snapshot publicado', !d.sesion ? '—'
+      : d.snapshot == null ? 'Sin leer (sin conexión)'
+      : d.snapshot.fecha == null ? 'Todavía ninguno: abre Cabina con sesión y vuelve a revisar'
+      : 'Sí, de ' + d.snapshot.fecha + ' (hace ' + d.snapshot.actualizadoHaceMin + ' min)');
+    fila('Tokens del widget', !d.sesion ? '—'
+      : d.tokens == null ? 'Sin leer' : d.tokens + ' vigente(s)');
+    fila('Aparatos con avisos', !d.sesion ? '—'
+      : d.suscripciones == null ? 'Sin leer' : String(d.suscripciones));
+    const p = el('p', 'cdin-origen', textoPrueba(d.prueba));
+    box.append(p);
+    box.append(el('p', 'cdin-origen',
+      'Reloj de avisos (pg_cron): no se puede leer desde la app; su evidencia es el historial de avisos enviados.'));
   }
   function poblarSetups(datos) {
     const actual = els.setup.value;
@@ -452,7 +897,7 @@ html[data-cabina-view="redesign"] .cdin-verdict{border-radius:var(--rd-radius-md
       ' · datos: ' + (fuente === 'window' ? 'expuestos por la app'
         : fuente === 'local' ? 'copia local de este navegador'
         : 'sin copia local en este navegador') +
-      '. No guarda ni sincroniza nada.';
+      '. El veredicto solo lee; lo único que se publica es tu snapshot de sesión.';
     return veredicto;
   }
   function programarRefresh() {
@@ -465,6 +910,8 @@ html[data-cabina-view="redesign"] .cdin-verdict{border-radius:var(--rd-radius-md
     els.panel.hidden = false;
     els.fab.setAttribute('aria-expanded', 'true');
     refresh();
+    pintarTokens();
+    if (elsSim) pintarSimulador(elsSim.simBox, elsSim.kzLinea);
     els.riesgo.focus();
   }
   function closePanel() {
@@ -504,6 +951,10 @@ html[data-cabina-view="redesign"] .cdin-verdict{border-radius:var(--rd-radius-md
   }
   root.CabinaDinamicasUI = Object.freeze({
     VERSION, mount, unmount, refresh, open, close: closePanel,
-    _evaluar: evaluar, _normaliza: normaliza,
+    publicarSnapshot,
+    _evaluar: evaluar, _normaliza: normaliza, _construirContrato: construirContrato,
+    _tokens: { generarToken, listarTokens, revocarToken },
+    _diagnostico: diagnostico, _probarFuncion: probarFuncion, _textoPrueba: textoPrueba,
+    _simularAhora: simularAhora, _previewsReglas: previewsReglas,
   });
 })(typeof globalThis !== 'undefined' ? globalThis : window);

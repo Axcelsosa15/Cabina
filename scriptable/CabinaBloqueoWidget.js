@@ -70,6 +70,30 @@ function resumenChecklist(checklist) {
   return null;
 }
 
+
+// ── Frescura: si el snapshot no es de hoy ET, no se pinta como de hoy. ──
+function hoyET() {
+  return new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+}
+function esDeHoy(snap) {
+  return !!snap && typeof snap.fecha === "string" && snap.fecha === hoyET();
+}
+
+function widgetSinHoy(snap) {
+  const widget = baseWidget();
+  const titulo = widget.addText("CABINA · SIN DATOS DE HOY");
+  titulo.font = Font.boldSystemFont(11);
+  titulo.textColor = COLOR.ambar;
+  titulo.lineLimit = 1;
+  const t = widget.addText(
+    "Último snapshot: " + (snap && snap.fecha ? snap.fecha : "—") +
+    ". Abre Cabina para actualizar.");
+  t.font = Font.systemFont(12);
+  t.textColor = COLOR.crema;
+  t.lineLimit = 2;
+  return widget;
+}
+
 // ── Datos: RPC cabina_snapshot_con_token ────────────────────────────────────
 
 async function cargarSnapshot() {
@@ -145,6 +169,7 @@ async function crearWidget() {
   let snap;
   try {
     snap = await cargarSnapshot();
+    if (!esDeHoy(snap)) return widgetSinHoy(snap);
   } catch (e) {
     return widgetError(e.message || "No se pudo cargar Cabina.");
   }

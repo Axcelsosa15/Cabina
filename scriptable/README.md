@@ -12,6 +12,14 @@ texto crema. Tocar cualquier widget abre
 | `CabinaBloqueoWidget.js` | Rectangular (pantalla de bloqueo) | Estado en una palabra — `PUEDES OPERAR`, `CHECKLIST 3/5`, `CUIDADO` o `BLOQUEADO` — con riesgo restante, riesgo sugerido y P&L. |
 | `CabinaCuentasWidget.js` | Mediano (pantalla de inicio) | Tus cuentas priorizadas (hasta 4), en orden: la 1 es la que toca operar. Muestra estado/motivo y riesgo restante o P&L por cuenta. |
 
+**Frescura:** el snapshot es de un día civil ET. Si su fecha no es hoy,
+los cuatro widgets muestran «Sin datos de hoy» con la fecha del último
+snapshot y la acción (abrir Cabina), en vez de pintar cifras de otro día
+como si fueran de hoy. Si es de hoy, los medianos enseñan su edad
+(«Actualizado hace X min», desde la hora de publicación). El de Sesión
+enseña además la cuenta atrás de la próxima kill zone («8:30 ET · en
+42 min»).
+
 Si un dato no viene en el snapshot, el widget muestra `—` en su lugar; no
 inventa números. Si algo falla (sin configurar, token vencido, sin
 internet), el widget muestra el error en lenguaje claro, sin exponer tu
