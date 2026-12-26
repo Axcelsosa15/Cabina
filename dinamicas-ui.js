@@ -254,34 +254,38 @@
     return { veredicto: veredictoMotor(ctx) || veredictoLocal(ctx), fuente, et };
   }
 
-  /* ── Estilos: tokens de la app; glass solo en Redesign ──────────────── */
+  /* ── Estilos: SOLO tokens del sistema (radios de las escalas base,
+     de controles y --rd-; sombras --sh-2, --cab-shadow-card y
+     --rd-glass-shadow; blur del cristal --rd-glass-blur). Antes esta
+     hoja hablaba otro idioma: radios, sombras y blur escritos a mano,
+     fuera de toda escala. ── */
   const CSS = `
 .cdin-fab{position:fixed;right:16px;bottom:calc(env(safe-area-inset-bottom,0px) + 88px);
   z-index:var(--rd-z-dock,80);min-height:48px;min-width:44px;padding:0 18px;
-  border-radius:999px;border:1px solid var(--line-strong,var(--line,#2c3442));
+  border-radius:var(--r-pill);border:1px solid var(--line-strong,var(--line,#2c3442));
   background:var(--surface,#12161d);color:var(--text,#e8ecf2);
   font:600 14px/1 var(--font-ui,system-ui,sans-serif);cursor:pointer;
-  box-shadow:0 8px 24px rgba(0,0,0,.28)}
+  box-shadow:var(--cab-shadow-card)}
 .cdin-fab:hover{border-color:var(--accent,#4fb3a0)}
 .cdin-panel{position:fixed;right:16px;bottom:calc(env(safe-area-inset-bottom,0px) + 148px);
   z-index:var(--rd-z-sheet,120);width:min(360px,calc(100vw - 32px));
-  max-height:min(72vh,640px);overflow:auto;padding:16px;border-radius:14px;
+  max-height:min(72vh,640px);overflow:auto;padding:16px;border-radius:var(--cab-card-radius);
   border:1px solid var(--line,#1e2531);background:var(--surface,#12161d);
   color:var(--text,#e8ecf2);font:400 14px/1.45 var(--font-ui,system-ui,sans-serif);
-  box-shadow:0 16px 40px rgba(0,0,0,.32)}
+  box-shadow:var(--sh-2)}
 .cdin-panel[hidden]{display:none}
 .cdin-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .cdin-head h2{margin:0;font-size:16px}
-.cdin-close{min-width:44px;min-height:44px;border:0;border-radius:10px;
+.cdin-close{min-width:44px;min-height:44px;border:0;border-radius:var(--cab-control-radius);
   background:transparent;color:var(--muted,#a2aab9);font-size:20px;cursor:pointer}
 .cdin-field{display:grid;gap:6px;margin-top:12px}
 .cdin-field label{font-size:12px;font-weight:600;color:var(--muted,#a2aab9)}
 .cdin-field input,.cdin-field select{min-height:44px;width:100%;box-sizing:border-box;
-  padding:0 12px;border-radius:var(--control-radius,8px);
+  padding:0 12px;border-radius:var(--cab-control-radius);
   border:1px solid var(--control-border,var(--line-strong,#2c3442));
   background:var(--control-bg,var(--surface-2,#181d26));
   color:var(--control-text,var(--text,#e8ecf2));font:inherit}
-.cdin-verdict{margin-top:16px;padding:12px;border-radius:12px;
+.cdin-verdict{margin-top:16px;padding:12px;border-radius:var(--r-lg);
   border:1px solid var(--line,#1e2531);background:var(--surface-2,#181d26)}
 .cdin-verdict[data-nivel="si"]{border-color:var(--positive,#5bc489);
   background:var(--good-soft,rgba(91,196,137,.13))}
@@ -292,12 +296,12 @@
 .cdin-verdict h3{margin:0 0 6px;font-size:15px}
 .cdin-verdict ul{margin:0;padding-left:18px;color:var(--muted,#a2aab9);font-size:13px}
 .cdin-origen{margin:10px 0 0;font-size:11px;color:var(--dim,var(--muted,#848ea1))}
-.cdin-card{margin-top:16px;padding:16px;border-radius:14px;
+.cdin-card{margin-top:16px;padding:16px;border-radius:var(--cab-card-radius);
   border:1px solid var(--line,#1e2531);background:var(--surface,#12161d);
   color:var(--text,#e8ecf2);font:400 14px/1.45 var(--font-ui,system-ui,sans-serif)}
 .cdin-card h2{margin:0 0 6px;font-size:16px}
 .cdin-card p{margin:0 0 12px;color:var(--muted,#a2aab9)}
-.cdin-open{min-height:44px;padding:0 16px;border-radius:10px;cursor:pointer;
+.cdin-open{min-height:44px;padding:0 16px;border-radius:var(--cab-control-radius);cursor:pointer;
   border:1px solid var(--accent,#4fb3a0);background:var(--accent-soft,rgba(79,179,160,.13));
   color:var(--text,#e8ecf2);font:600 14px/1 var(--font-ui,system-ui,sans-serif)}
 .cdin-fab:focus-visible,.cdin-close:focus-visible,.cdin-open:focus-visible,
@@ -307,10 +311,10 @@ html[data-cabina-view="redesign"] .cdin-fab,
 html[data-cabina-view="redesign"] .cdin-panel,
 html[data-cabina-view="redesign"] .cdin-card{
   background:color-mix(in srgb,var(--surface,#12161d) 72%,transparent);
-  -webkit-backdrop-filter:blur(18px) saturate(160%);
-  backdrop-filter:blur(18px) saturate(160%);border-radius:18px;
-  box-shadow:0 18px 44px rgba(0,0,0,.30)}
-html[data-cabina-view="redesign"] .cdin-verdict{border-radius:16px}
+  -webkit-backdrop-filter:blur(var(--rd-glass-blur)) saturate(1.35);
+  backdrop-filter:blur(var(--rd-glass-blur)) saturate(1.35);border-radius:var(--rd-radius-lg);
+  box-shadow:var(--rd-glass-shadow)}
+html[data-cabina-view="redesign"] .cdin-verdict{border-radius:var(--rd-radius-md)}
 @media (min-width:900px){.cdin-fab{bottom:24px}.cdin-panel{bottom:84px}}
 @media (prefers-reduced-motion:reduce){
   .cdin-fab,.cdin-panel,.cdin-card{transition:none!important;animation:none!important}}`;
