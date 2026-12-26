@@ -198,6 +198,39 @@ self.addEventListener('message', function (e) {
   ));
 });
 
+/* Avisos de sesión (Web Push de Dinámicas): sin este listener el push
+   llega y no se muestra nada. La carga la manda sesion-push:
+   { title, body, tag, url, regla }. Al tocar, se enfoca la ventana de
+   Cabina si ya está abierta o se abre en la dirección del scope. */
+self.addEventListener('push', function (e) {
+  var datos = {};
+  try { datos = e.data ? e.data.json() : {}; } catch (_) {
+    try { datos = { body: e.data ? e.data.text() : '' }; } catch (__) { datos = {}; }
+  }
+  var titulo = datos.title || 'Cabina · sesión';
+  e.waitUntil(self.registration.showNotification(titulo, {
+    body: datos.body || '',
+    tag: datos.tag || 'cabina-sesion',
+    icon: './icon-192.png',
+    data: { url: datos.url || './' },
+  }));
+});
+
+self.addEventListener('notificationclick', function (e) {
+  e.notification.close();
+  var destino = (e.notification.data && e.notification.data.url) || './';
+  var urlAbs = new URL(destino, self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    .then(function (ventanas) {
+      for (var i = 0; i < ventanas.length; i++) {
+        if (ventanas[i].url.indexOf(self.registration.scope) === 0 && 'focus' in ventanas[i]) {
+          return ventanas[i].focus();
+        }
+      }
+      return self.clients.openWindow(urlAbs);
+    }));
+});
+
 self.addEventListener('fetch', function (e) {
   var req = e.request;
   if (req.method !== 'GET') return;
