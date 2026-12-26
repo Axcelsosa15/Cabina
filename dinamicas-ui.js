@@ -21,6 +21,11 @@
  * cargara después; montar dos veces es no-op. API: CabinaDinamicasUI
  * { VERSION, mount, unmount, refresh, open, close }.
  *
+ * La tarjeta de Ajustes trae además el generador de llaves VAPID de los
+ * avisos push: el par se genera en el aparato con WebCrypto, la pública
+ * queda en su campo y la privada se muestra una sola vez, sin guardarse
+ * en storage, red ni documentos (docs/DINAMICAS.md, paso 2).
+ *
  * Estilo: tokens de la app (--surface/--line/--text/--accent…), sobrio en
  * Clásica; en Redesign (html[data-cabina-view="redesign"]) la misma tarjeta
  * pasa a glass translúcido. Sin colores propios salvo fallbacks de token.
@@ -30,7 +35,9 @@
   const VERSION = '1.0.0';
   const LS_KEY = 'cabina-mnq:v1';
   const IDS = { style: 'cdinStyle', fab: 'cdinFab', panel: 'cdinPanel',
-    card: 'cdinCard', more: 'cdinMoreBtn' };
+    card: 'cdinCard', more: 'cdinMoreBtn', vapidBtn: 'cdinVapidBtn',
+    vapidPub: 'cdinVapidPub', vapidPriv: 'cdinVapidPriv',
+    vapidPrivWrap: 'cdinVapidPrivWrap', vapidMsg: 'cdinVapidMsg' };
   const FRANJAS = [
     ['ahora', 'Ahora mismo'],
     ['pre', 'Pre-apertura (antes de 9:30 ET)'],
@@ -254,6 +261,57 @@
     return { veredicto: veredictoMotor(ctx) || veredictoLocal(ctx), fuente, et };
   }
 
+  /* ── Llaves VAPID ───────────────────────────────────────────────────────
+   * El par de los avisos push se genera AQUÍ, en el aparato del dueño,
+   * con WebCrypto (ECDSA P-256, como el generador del panel): la pública
+   * es el punto sin comprimir (65 bytes en base64url) que el navegador
+   * usa para suscribirse y que va al secreto VAPID_PUBLIC_KEY; la
+   * privada es el escalar del JWK (32 bytes en base64url), el formato
+   * que acepta web-push y que valida sesion-push. La privada NO se
+   * guarda: vive solo en la memoria de esta página y en el campo que la
+   * muestra una sola vez; al recargar, desaparece. Generar no activa
+   * nada: los secretos se crean en Supabase (docs/DINAMICAS.md). */
+  function b64urlDeBytes(bytes) {
+    let bin = '';
+    for (const b of bytes) bin += String.fromCharCode(b);
+    return root.btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function bytesDeB64url(texto) {
+    if (typeof texto !== 'string' || !/^[A-Za-z0-9_-]+$/.test(texto)) return null;
+    let b64 = texto.replace(/-/g, '+').replace(/_/g, '/');
+    while (b64.length % 4) b64 += '=';
+    try {
+      const bin = root.atob(b64);
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    } catch (e) { return null; }
+  }
+  /* El formato exacto que la función sesion-push comprueba antes de
+   * enviar: pública de 65 bytes con el prefijo 0x04 del punto sin
+   * comprimir y privada de 32 bytes. Lo que no lo cumple no se enseña
+   * como si sirviera. */
+  function formatoVapid(par) {
+    const pub = par ? bytesDeB64url(par.publica) : null;
+    const priv = par ? bytesDeB64url(par.privada) : null;
+    return !!(pub && pub.length === 65 && pub[0] === 4 &&
+      priv && priv.length === 32);
+  }
+  async function generarVapid(subtle) {
+    const cripto = subtle || (root.crypto && root.crypto.subtle);
+    if (!cripto) throw new Error('este navegador no ofrece WebCrypto; ' +
+      'abre Cabina por https o desde el icono instalado y vuelve a intentarlo.');
+    const par = await cripto.generateKey(
+      { name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    const pubCruda = new Uint8Array(await cripto.exportKey('raw', par.publicKey));
+    const jwk = await cripto.exportKey('jwk', par.privateKey);
+    const claves = { publica: b64urlDeBytes(pubCruda),
+      privada: jwk && jwk.d ? String(jwk.d) : '' };
+    if (!formatoVapid(claves))
+      throw new Error('el par generado no pasó la comprobación de formato; inténtalo de nuevo.');
+    return claves;
+  }
+
   /* ── Estilos: SOLO tokens del sistema (radios de las escalas base,
      de controles y --rd-; sombras --sh-2, --cab-shadow-card y
      --rd-glass-shadow; blur del cristal --rd-glass-blur). Antes esta
@@ -304,7 +362,21 @@
 .cdin-open{min-height:44px;padding:0 16px;border-radius:var(--cab-control-radius);cursor:pointer;
   border:1px solid var(--accent,#4fb3a0);background:var(--accent-soft,rgba(79,179,160,.13));
   color:var(--text,#e8ecf2);font:600 14px/1 var(--font-ui,system-ui,sans-serif)}
+.cdin-vapid{margin-top:16px;padding-top:14px;border-top:1px solid var(--line,#1e2531)}
+.cdin-vapid h3{margin:0 0 6px;font-size:14px}
+.cdin-vapid p{margin:0 0 10px;color:var(--muted,#a2aab9);font-size:13px}
+.cdin-vapid .cdin-field{margin-top:10px}
+.cdin-vapid-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.cdin-copy{min-height:44px;padding:0 14px;border-radius:var(--cab-control-radius);cursor:pointer;
+  border:1px solid var(--control-border,var(--line-strong,#2c3442));
+  background:var(--control-bg,var(--surface-2,#181d26));
+  color:var(--control-text,var(--text,#e8ecf2));font:600 13px/1 var(--font-ui,system-ui,sans-serif)}
+.cdin-copy:hover{border-color:var(--accent,#4fb3a0)}
+.cdin-copy:disabled,.cdin-open:disabled{opacity:.55;cursor:wait}
+.cdin-vapid-msg{margin:10px 0 0!important;font-size:12.5px;color:var(--muted,#a2aab9)}
+.cdin-vapid-msg[data-tipo="error"]{color:var(--negative,#e26959)}
 .cdin-fab:focus-visible,.cdin-close:focus-visible,.cdin-open:focus-visible,
+.cdin-copy:focus-visible,
 .cdin-field input:focus-visible,.cdin-field select:focus-visible{
   outline:2px solid var(--accent,#4fb3a0);outline-offset:2px}
 html[data-cabina-view="redesign"] .cdin-fab,
@@ -390,6 +462,105 @@ html[data-cabina-view="redesign"] .cdin-verdict{border-radius:var(--rd-radius-md
     inyectarEnAjustesYMas();
     refresh();
   }
+  /* Sección «Llaves VAPID» de la tarjeta de Ajustes. Sus mensajes y
+   * errores viven en su propio renglón, junto a la sección: ninguna
+   * acción de aquí espera al refresco del veredicto ni a la red. La
+   * privada queda solo en `vapidPrivada` (memoria de la página) y en el
+   * campo que la muestra; no pasa por storage, red ni documentos. */
+  let vapidPrivada = null;
+  function seccionVapid() {
+    const wrap = el('div', 'cdin-vapid');
+    const h = el('h3', null, 'Llaves VAPID · avisos push');
+    const p = el('p', null, 'Genera el par aquí mismo, en tu aparato. ' +
+      'La pública queda en su campo: es la del secreto VAPID_PUBLIC_KEY ' +
+      'y la que este navegador usa para suscribirse. La privada se ' +
+      'muestra una sola vez: cópiala directo al secreto ' +
+      'VAPID_PRIVATE_KEY de Supabase. Cabina no la guarda en ningún sitio.');
+    const btn = el('button', 'cdin-open', 'Generar llaves');
+    btn.type = 'button'; btn.id = IDS.vapidBtn;
+    const pub = el('input');
+    pub.readOnly = true; pub.id = IDS.vapidPub;
+    pub.placeholder = 'Se rellena al generar';
+    pub.autocomplete = 'off';
+    const filaPub = el('div', 'cdin-vapid-row');
+    const copiarPub = el('button', 'cdin-copy', 'Copiar pública');
+    copiarPub.type = 'button';
+    filaPub.append(copiarPub);
+    const privWrap = el('div'); privWrap.id = IDS.vapidPrivWrap; privWrap.hidden = true;
+    const priv = el('input');
+    priv.type = 'password'; priv.readOnly = true; priv.id = IDS.vapidPriv;
+    priv.autocomplete = 'off';
+    const filaPriv = el('div', 'cdin-vapid-row');
+    const copiarPriv = el('button', 'cdin-copy', 'Copiar privada');
+    copiarPriv.type = 'button';
+    const verPriv = el('button', 'cdin-copy', 'Mostrar');
+    verPriv.type = 'button'; verPriv.setAttribute('aria-pressed', 'false');
+    filaPriv.append(copiarPriv, verPriv);
+    privWrap.append(
+      campo(IDS.vapidPriv, 'Clave privada VAPID · una sola vez', priv), filaPriv);
+    const msg = el('p', 'cdin-vapid-msg');
+    msg.id = IDS.vapidMsg;
+    msg.setAttribute('role', 'status');
+    msg.setAttribute('aria-live', 'polite');
+    const decir = (texto, esError) => {
+      msg.textContent = texto;
+      if (esError) msg.dataset.tipo = 'error'; else delete msg.dataset.tipo;
+    };
+    async function copiar(input, valor, nombre) {
+      if (!valor) {
+        decir('Todavía no hay ' + nombre + ': pulsa «Generar llaves» primero.', true);
+        return;
+      }
+      try {
+        if (root.navigator && root.navigator.clipboard &&
+            root.navigator.clipboard.writeText) {
+          await root.navigator.clipboard.writeText(valor);
+        } else {
+          input.focus(); input.select();
+          if (!doc().execCommand || !doc().execCommand('copy')) throw new Error('sin portapapeles');
+        }
+        decir(nombre + ' copiada. Pégala en su secreto de Supabase.', false);
+      } catch (e) {
+        decir('No se pudo copiar sola: toca el campo de la ' + nombre +
+          ', selecciona todo y cópiala a mano.', true);
+      }
+    }
+    copiarPub.addEventListener('click', () => copiar(pub, pub.value, 'clave pública'));
+    copiarPriv.addEventListener('click', () => copiar(priv, vapidPrivada, 'clave privada'));
+    verPriv.addEventListener('click', () => {
+      const mostrar = priv.type === 'password';
+      priv.type = mostrar ? 'text' : 'password';
+      verPriv.textContent = mostrar ? 'Ocultar' : 'Mostrar';
+      verPriv.setAttribute('aria-pressed', mostrar ? 'true' : 'false');
+    });
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      decir('Generando el par en este aparato…', false);
+      try {
+        const claves = await generarVapid();
+        vapidPrivada = claves.privada;
+        pub.value = claves.publica;
+        priv.value = claves.privada;
+        priv.type = 'password';
+        verPriv.textContent = 'Mostrar';
+        verPriv.setAttribute('aria-pressed', 'false');
+        privWrap.hidden = false;
+        decir('Par generado y con el formato comprobado. Copia ahora la ' +
+          'privada al secreto VAPID_PRIVATE_KEY y la pública a ' +
+          'VAPID_PUBLIC_KEY; crea también VAPID_SUBJECT con «mailto:» y ' +
+          'tu correo. Si recargas sin copiar la privada, genera otro par.', false);
+      } catch (e) {
+        vapidPrivada = null;
+        priv.value = '';
+        privWrap.hidden = true;
+        decir('No se pudo generar: ' +
+          (e && e.message ? e.message : 'error inesperado.'), true);
+      } finally { btn.disabled = false; }
+    });
+    wrap.append(h, p, btn,
+      campo(IDS.vapidPub, 'Clave pública VAPID', pub), filaPub, privWrap, msg);
+    return wrap;
+  }
   /* Tarjeta en Ajustes y acceso en Más: anclas existentes, sin tocar su
    * navegación. Si un ancla no está (otra vista/versión), se omite esa
    * pieza y queda el botón flotante; nunca se fuerza el DOM ajeno. */
@@ -403,7 +574,7 @@ html[data-cabina-view="redesign"] .cdin-verdict{border-radius:var(--rd-radius-md
         'contra tus reglas guardadas y lo que llevas hoy.');
       const btn = el('button', 'cdin-open', '¿Puedo operar?');
       btn.type = 'button'; btn.addEventListener('click', open);
-      card.append(h, p, btn);
+      card.append(h, p, btn, seccionVapid());
       shell.append(card);
     }
     const grid = d.querySelector('#mobileMoreOv .mobile-more-grid');
@@ -481,6 +652,7 @@ html[data-cabina-view="redesign"] .cdin-verdict{border-radius:var(--rd-radius-md
     return true;
   }
   function unmount() {
+    vapidPrivada = null;
     if (!els) return;
     for (const id of Object.values(IDS)) {
       const n = doc().getElementById(id);
@@ -505,5 +677,7 @@ html[data-cabina-view="redesign"] .cdin-verdict{border-radius:var(--rd-radius-md
   root.CabinaDinamicasUI = Object.freeze({
     VERSION, mount, unmount, refresh, open, close: closePanel,
     _evaluar: evaluar, _normaliza: normaliza,
+    _vapid: Object.freeze({ generar: generarVapid, formato: formatoVapid,
+      bytesDeB64url }),
   });
 })(typeof globalThis !== 'undefined' ? globalThis : window);

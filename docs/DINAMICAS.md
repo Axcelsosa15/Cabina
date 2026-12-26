@@ -115,10 +115,26 @@ que las 4 tablas existen con RLS forzada y que la RPC aparece en
 Database → Functions. Rollback: está escrito al inicio de la migración;
 no pierde data de trading.
 
-### 2. Generar las claves VAPID en el navegador
+### 2. Generar las claves VAPID en la propia Cabina
 
-En la consola del navegador (una página https cualquiera, p. ej. la
-propia Cabina), sin pegar la privada en ningún chat ni en el repo:
+En Cabina: **Ajustes → tarjeta «Dinámicas» → sección «Llaves VAPID ·
+avisos push» → «Generar llaves»**. El par se genera en el aparato con
+WebCrypto (ECDSA P-256) y la propia sección comprueba el formato antes
+de enseñarlo: la pública queda rellenada en su campo (65 bytes en
+base64url, 87 caracteres) y la privada (32 bytes en base64url) se
+muestra **una sola vez** en la misma sección, con botones de copiar y
+de mostrar/ocultar. La privada no se guarda en Cabina ni en ningún
+archivo: vive solo en esa pantalla hasta que recargas; si la pierdes,
+genera otro par y repite los pasos 2–4.
+
+La pública también va en el cliente (es pública: el navegador la usa
+para suscribirse). La privada va **directo** de esa sección al paso 3 y
+a ningún otro sitio: ni chat, ni repo, ni captura. Si se filtra, se
+genera otro par y se repiten los pasos 2–4 (las suscripciones existentes
+quedan inválidas y hay que reactivar los avisos en cada aparato).
+
+Alternativa, solo si el generador no estuviera disponible: el mismo par
+desde la consola del navegador (una página https cualquiera):
 
 ```js
 const par = await crypto.subtle.generateKey(
@@ -130,12 +146,6 @@ const b64url = (bytes) => btoa(String.fromCharCode(...bytes))
 console.log("VAPID_PUBLIC_KEY =", b64url(pub));       // 65 bytes → 87 caracteres
 console.log("VAPID_PRIVATE_KEY =", jwk.d);            // ya viene en base64url
 ```
-
-La pública también va en el cliente (es pública: el navegador la usa
-para suscribirse). La privada va **directo** de esa consola al paso 3 y
-a ningún otro sitio: ni chat, ni repo, ni captura. Si se filtra, se
-genera otro par y se repiten los pasos 2–4 (las suscripciones existentes
-quedan inválidas y hay que reactivar los avisos en cada aparato).
 
 ### 3. Crear los secretos
 
