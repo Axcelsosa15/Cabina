@@ -76,8 +76,8 @@ npm run compuerta    # todas las pruebas + la tabla de la cadena (lo que corre C
 
 | | |
 |---|---|
-| suites | **183** suites, **5.597 aserciones** de navegador y guardianes en 172 archivos + 2 del motor |
-| compuerta | **52 PASS · 0 FAIL · 5 UNKNOWN** de 57 filas (4 fronteras de plataforma —una, que un teléfono real instale la app— y 1 que depende de un CSV real del bróker) |
+| suites | **185**, más de 5.000 aserciones de navegador y guardianes en 173 archivos + 2 del motor |
+| compuerta | **50 PASS · 5 FAIL · 6 UNKNOWN** de 61 filas en la medición del 26 dic 2026 sobre esta rama (177/185 suites de navegador, 5.492 aserciones); las filas en FAIL reproducen igual en `main` (capa2/token sin definir, jerarquía, pestañas demo, lienzo fantasma y `vista`, todas preexistentes) |
 | despliegue | Vercel sirve el dominio canónico. Tras `pruebas` en verde, la verificación compara los archivos en producción byte a byte |
 
 ## Darle Cabina a otra persona

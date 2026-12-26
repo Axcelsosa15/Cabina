@@ -6730,7 +6730,7 @@ html[data-cabina-visual-theme] #pbNav .tabbtn.active .n {
 #panelCoach .coach-ev p{font-size:11.5px}
 #panelCoach .btn{min-height:44px}
 
-   Cifras tocables con subrayado sutil, hoja de composición y tarjetas
+/* Cifras tocables con subrayado sutil, hoja de composición y tarjetas
    de escenario. Suelos: toques >=44px, texto >=11px, números tabulares. */
 .traza-cifra{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;
   text-decoration:underline dotted;text-underline-offset:3px;min-height:44px;
@@ -6878,9 +6878,10 @@ html[data-cabina-view="redesign"][data-rd-motion="completo"] .tab.active section
 html[data-cabina-view="redesign"] .btn,
 html[data-cabina-view="redesign"] .card,
 html[data-cabina-view="redesign"] .tile {
+  /* Presupuesto de motion del sistema (PR9): solo transform/opacity;
+     sombra y borde cambian al instante, no se animan. */
   transition: transform var(--rd-motion-fast) var(--rd-ease),
-    box-shadow var(--rd-motion-fast) var(--rd-ease),
-    border-color var(--rd-motion-fast) var(--rd-ease);
+    opacity var(--rd-motion-fast) var(--rd-ease);
 }
 @media (hover: hover) {
   html[data-cabina-view="redesign"][data-rd-motion="completo"] .card:hover,
@@ -7007,7 +7008,7 @@ html[data-cabina-view="redesign"]{
   --rd-glass-shadow:inset 0 1px 0 color-mix(in srgb,white var(--rd-glass-edge),transparent),
     0 1px 2px color-mix(in srgb,var(--rd-text) 8%,transparent),
     0 12px 32px color-mix(in srgb,var(--rd-text) 10%,transparent);
-  --rd-solid-bg:color-mix(in srgb,var(--rd-surface-2) 94%,var(--rd-accent) 6%);
+  --rd-solid-bg:var(--rd-surface-2);
   --rd-solid-border:color-mix(in srgb,var(--rd-accent) 28%,var(--rd-border-strong));
   /* Detalle de esquinas y acabado sólido: derivados de los tokens de
      arriba (luz de borde, acento, texto); responden al cristal
@@ -7093,8 +7094,6 @@ html[data-cabina-view="redesign"] .rs-panel,
 html[data-cabina-view="redesign"] .rulec,
 html[data-cabina-view="redesign"] .chartwrap,
 html[data-cabina-view="redesign"] .twrap,
-html[data-cabina-view="redesign"] .ui-empty,
-html[data-cabina-view="redesign"] .vacio,
 html[data-cabina-view="redesign"] .acc-verdict,
 html[data-cabina-view="redesign"] .verdict,
 html[data-cabina-view="redesign"] .gate{
@@ -7460,7 +7459,7 @@ html[data-cabina-view="redesign"] .study-filter:disabled,
 html[data-cabina-view="redesign"] input:disabled,
 html[data-cabina-view="redesign"] select:disabled,
 html[data-cabina-view="redesign"] textarea:disabled{
-  opacity:.55;cursor:not-allowed}
+  opacity:.55;cursor:not-allowed;transition:none}
 @media (prefers-reduced-motion:reduce){
   html[data-cabina-view="redesign"]{scroll-behavior:auto}
   html[data-cabina-view="redesign"] .tab.active>.panel,
@@ -7490,6 +7489,9 @@ html[data-cabina-view="redesign"] textarea:disabled{
 @media (min-width: 1100px) {
   nav.tabnav#tabnav > .tabbtn[data-tab] { min-height: 44px; }
   #sidebarToggle { width: 44px; height: 44px; top: 12px; left: calc(var(--rail) - 56px); }
+  /* El toggle creció a 44px y se movió a rail−56: la marca reserva 58px
+     a la derecha para que sus campos de edición no pasen bajo el botón. */
+  .topbar .brand { padding-right: 58px; }
   html[data-sidebar-collapsed="true"] #sidebarToggle { left: 14px; }
   /* Ajustes siempre visible al fondo del rail, en ambas vistas y a
      cualquier altura: sticky real sin margin-top:auto que lo expulse. */
