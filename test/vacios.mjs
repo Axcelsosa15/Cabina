@@ -187,9 +187,15 @@ console.log('\n§3 · la marca llega con el vacío y se va con el dato');
   await quieto(p, 80, 2500);
   const vuelta = await cuantos();
 
-  ok(antes === 0, 'con datos, ningún tile de FUTUROS está marcado', `${antes} de ${total}`);
+  /* «P&L semana» y «P&L mes» dependen del calendario contra la semilla: el día
+     que la semilla cae fuera de la semana/mes corrientes muestran «—» con la
+     marca puesta, y eso es correcto (§1). El punto de §3 es el ciclo
+     poner/quitar con el filtro de cuenta, no un cero absoluto. */
+  const esperados = await p.evaluate(() => [...document.querySelectorAll('#ftTiles .tile')]
+    .filter(t => /^[—\s/]*—[—\s/]*$/.test((t.querySelector('.v')?.textContent || '').trim())).length);
+  ok(antes === esperados, 'con datos, solo se marcan los tiles cuyo valor es «—»', `${antes} de ${total} · esperados ${esperados}`);
   ok(vacia === total && total > 0, 'con la cuenta vacía se marcan todos', `${vacia} de ${total}`);
-  ok(vuelta === 0, 'al volver el dato la marca se retira', `${vuelta} de ${total}`);
+  ok(vuelta === esperados, 'al volver el dato la marca vuelve a su estado', `${vuelta} de ${total} · esperados ${esperados}`);
   await ctx.close();
 }
 
