@@ -328,6 +328,65 @@ ok(diag.sesion === true && diag.snapshot.fecha === '2026-12-26' &&
   'diagnóstico: sesión, edad del snapshot, tokens vigentes y aparatos, de la propia cuenta');
 delete globalThis.fetch;
 
+/* ── Llaves VAPID: generador en la propia Cabina ─────────────────────── */
+ok(src.includes('Llaves VAPID') && src.includes('Generar llaves') &&
+   src.includes('Clave pública VAPID') && src.includes('Clave privada VAPID'),
+  'sección Llaves VAPID con generar, pública y privada en la tarjeta');
+ok(src.includes('cdinVapidPub') && src.includes('cdinVapidPriv') &&
+   src.includes('cdinVapidMsg') && src.includes('seccionVapid()') &&
+   src.includes('seccionVapid())'),
+  'la sección vive en la tarjeta Dinámicas de Ajustes, mensajes en su renglón');
+ok(src.includes("name: 'ECDSA'") && src.includes("namedCurve: 'P-256'") &&
+   src.includes("exportKey('raw'") && src.includes("exportKey('jwk'"),
+  'par WebCrypto ECDSA P-256: pública cruda y privada del JWK');
+ok(/\.cdin-copy\{min-height:44px/.test(src) && src.includes('.cdin-vapid-msg'),
+  'botones de copiar ≥44px y renglón de mensajes de la sección');
+ok(!!UI._vapid && typeof UI._vapid.generar === 'function' &&
+   typeof UI._vapid.formato === 'function' &&
+   typeof UI._vapid.bytesDeB64url === 'function',
+  'API de prueba _vapid { generar, formato, bytesDeB64url }');
+
+let escriturasVapid = 0;
+globalThis.localStorage = {
+  getItem: () => null,
+  setItem: () => { escriturasVapid++; },
+  removeItem: () => { escriturasVapid++; },
+  clear: () => { escriturasVapid++; },
+};
+const parVapid = await UI._vapid.generar();
+ok(escriturasVapid === 0,
+  'generar el par no escribe en localStorage: la privada no se persiste');
+ok(/^[A-Za-z0-9_-]{87}$/.test(parVapid.publica) &&
+   /^[A-Za-z0-9_-]{43}$/.test(parVapid.privada),
+  'base64url exacto: pública de 87 caracteres y privada de 43');
+const pubBytesVapid = UI._vapid.bytesDeB64url(parVapid.publica);
+const privBytesVapid = UI._vapid.bytesDeB64url(parVapid.privada);
+ok(pubBytesVapid && pubBytesVapid.length === 65 && pubBytesVapid[0] === 4,
+  'la pública decodifica al punto sin comprimir de 65 bytes (prefijo 0x04)');
+ok(privBytesVapid && privBytesVapid.length === 32,
+  'la privada decodifica al escalar de 32 bytes que valida sesion-push');
+ok(UI._vapid.formato(parVapid) === true &&
+   UI._vapid.formato({ publica: parVapid.privada, privada: parVapid.publica }) === false &&
+   UI._vapid.formato({ publica: 'no-es-base64url!!', privada: '' }) === false &&
+   UI._vapid.formato(null) === false,
+  'formatoVapid acepta el par y rechaza cruzadas, basura y null');
+{
+  const b64url = bytes => Buffer.from(bytes).toString('base64url');
+  const jwkVapid = { kty: 'EC', crv: 'P-256', ext: true,
+    x: b64url(pubBytesVapid.slice(1, 33)), y: b64url(pubBytesVapid.slice(33, 65)),
+    d: parVapid.privada };
+  const clavePriv = await crypto.subtle.importKey('jwk', jwkVapid,
+    { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  const clavePub = await crypto.subtle.importKey('raw', pubBytesVapid,
+    { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+  const datosVapid = new TextEncoder().encode('cabina-vapid');
+  const firmaVapid = await crypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' }, clavePriv, datosVapid);
+  ok(await crypto.subtle.verify(
+    { name: 'ECDSA', hash: 'SHA-256' }, clavePub, firmaVapid, datosVapid),
+    'el par generado se corresponde: firma con la privada y verifica con la pública');
+}
+
 delete globalThis.CabinaDinamicas;
 delete globalThis.localStorage;
 
