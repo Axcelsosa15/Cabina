@@ -85,6 +85,7 @@ try {
     return [...document.querySelectorAll('.cab-workspace .panel')].map(el => {
       const r = el.getBoundingClientRect();
       return { id: el.id, oculto: el.classList.contains('user-view-hidden'),
+               conCaja: r.width > 0 && r.height > 0,
                y: Math.max(0, Math.round((r.top - bounds.top) / 52)) };
     });
   });
@@ -94,15 +95,36 @@ try {
     const out = {};
     for (const item of cap?.items || []) {
       const m = antes[item.id];
-      if (m && !m.oculto) out[item.id] = item.y - m.y;
+      /* Sólo se le puede pedir invariancia a un panel que se MIDE de verdad.
+         #panelCabCal no es uno de ellos: la hoja de estilos lo retira con
+         display:none !important desde el rescate del #180 (PR #191), así que
+         no tiene caja (conCaja=false) y su «medida» es el fantasma 3x6 en
+         (0,0) que esta misma suite describe en §1. Contarlo como visible
+         ponía la fila en rojo por SU posición capturada (59→51 al ocultar
+         panelHist) aunque ningún panel pintado se moviese: los siete con
+         caja coincidían en las dos corridas. Su propiedad exigible no es la
+         invariancia —no hay posición medida que conservar— sino no pisar a
+         ningún panel pintado, y se comprueba aparte, en las dos corridas. */
+      if (m && !m.oculto && m.conCaja) out[item.id] = item.y - m.y;
     }
-    return { out, cap };
+    return { out, cap, antes };
+  };
+  const pisaAUnPintado = ({ cap, antes }) => {
+    const items = cap?.items || [];
+    const sinCaja = items.filter(i => antes[i.id] && !antes[i.id].conCaja && !antes[i.id].oculto);
+    const pintados = items.filter(i => antes[i.id]?.conCaja);
+    return sinCaja.filter(s => pintados.some(p => s.x < p.x + p.w && s.x + s.w > p.x && s.y < p.y + p.h && s.y + s.h > p.y));
   };
 
   await arranca(); await limpia(); await arranca();
   const refer = await desplazamientos();
   ok(Object.keys(refer.out).length > 1, 'hay una referencia con todos los paneles visibles',
      `${Object.keys(refer.out).length} paneles · desplazamientos ${JSON.stringify(refer.out)}`);
+  ok(refer.antes.panelCabCal && !refer.antes.panelCabCal.conCaja,
+     'el calendario de Inicio no se pinta (display:none desde el PR #191) y por eso no entra en la comparación',
+     'panelCabCal sin caja: se le exige no pisar a los pintados, no invariancia');
+  ok(pisaAUnPintado(refer).length === 0, 'el panel sin caja no pisa a ningún panel pintado en la captura',
+     pisaAUnPintado(refer).map(i => i.id).join(' · ') || 'sin solapes');
 
   await limpia(); await arranca();
   await page.click('#viewPrefsOpen');
@@ -121,9 +143,15 @@ try {
      peores.length ? peores.slice(0, 4).map(id => `${id} ${refer.out[id]}→${conOculto.out[id]}`).join(' · ')
                    : `${Object.keys(conOculto.out).length} paneles con el mismo desplazamiento que sin ocultar nada`);
 
-  /* Y el oculto va DEBAJO: si vuelve a mostrarse debe tener hueco propio. */
+  ok(pisaAUnPintado(conOculto).length === 0, 'ni con un panel oculto, el panel sin caja pisa a un pintado',
+     pisaAUnPintado(conOculto).map(i => i.id).join(' · ') || 'sin solapes');
+
+  /* Y el oculto va DEBAJO: si vuelve a mostrarse debe tener hueco propio.
+     El fondo se mide sobre los paneles PINTADOS: el sin caja también va
+     debajo (lo coloca el mismo grupo de ocultos), pero no es un visible
+     contra el que comparar. */
   const fantasma = (conOculto.cap?.items || []).find(i => i.id === 'panelHist');
-  const fondo = (conOculto.cap?.items || []).filter(i => i.id !== 'panelHist').reduce((m, i) => Math.max(m, i.y), 0);
+  const fondo = (conOculto.cap?.items || []).filter(i => i.id !== 'panelHist' && conOculto.antes[i.id]?.conCaja).reduce((m, i) => Math.max(m, i.y), 0);
   ok(!!fantasma && fantasma.y >= fondo, 'el panel oculto se coloca debajo de los visibles',
      fantasma ? `oculto y=${fantasma.y} · visible más bajo y=${fondo}` : 'no aparece');
 
