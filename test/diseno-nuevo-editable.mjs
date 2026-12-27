@@ -89,6 +89,39 @@ for (const id of ['cabDesignAccent', 'cabDesignGlass', 'cabDesignDensity', 'cabD
     'carbón es la 4ª opción del selector de fondo');
 }
 
+/* Océano Profundo: mismo peor compuesto medido sobre su propia regla
+   (mancha azul al máximo y mancha verde secundaria, sin contar el blur). */
+{
+  const seg = capa.slice(capa.indexOf('data-rd-background="oceano"'));
+  const veloO = Number((seg.match(/linear-gradient\(color-mix\(in srgb,black (\d+)%/) || [])[1]) / 100;
+  const manchaO = Number((seg.match(/--rd-info\) (\d+)%/) || [])[1]) / 100;
+  const manchaPos = Number((seg.match(/--rd-pos\) (\d+)%/) || [])[1]) / 100;
+  const baseO = (100 - Number((seg.match(/black (\d+)%,var\(--rd-info\)/) || [])[1])) / 100;
+  ok(veloO > 0 && manchaO > 0 && baseO > 0 && capa.includes('@keyframes rd-oceano')
+    && capa.includes('data-rd-background="oceano"') && seg.includes('blur(42px)'),
+    'fondo océano: profundidad verde-azul difusa con velo y blur grande', `velo ${veloO} · mancha ${manchaO} · verde ${manchaPos} · base ${baseO}`);
+  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const over = (fg, a, bg) => fg.map((v, i) => v * a + bg[i] * (1 - a));
+  const lum = c => { const f = v => { const n = v / 255; return n <= .04045 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4; };
+    return .2126 * f(c[0]) + .7152 * f(c[1]) + .0722 * f(c[2]); };
+  const cr = (a, b2) => { const x = lum(a), y = lum(b2); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+  const info = rgb('#6E9BD8');
+  const base = info.map(v => v * baseO); // black 92% + info
+  const fondo = over([0, 0, 0], veloO, over(info, manchaO, base));
+  const cristal = over(rgb('#12161D'), .72, fondo);
+  for (const [nombre, hex] of [['--text', '#E8ECF2'], ['--muted', '#A2AAB9'], ['--dim', '#848EA1']]) {
+    ok(cr(rgb(hex), fondo) >= 4.5, `océano: ${nombre} AA directo sobre la mancha`, cr(rgb(hex), fondo).toFixed(2));
+    ok(cr(rgb(hex), cristal) >= 4.5, `océano: ${nombre} AA sobre cristal`, cr(rgb(hex), cristal).toFixed(2));
+  }
+  const fondoPos = over([0, 0, 0], veloO, over(rgb('#5BC489'), manchaPos, base));
+  const cristalPos = over(rgb('#12161D'), .72, fondoPos);
+  ok(cr(rgb('#848EA1'), fondoPos) >= 4.5 && cr(rgb('#848EA1'), cristalPos) >= 4.5,
+    'océano: --dim AA también sobre la mancha verde', `${cr(rgb('#848EA1'), fondoPos).toFixed(2)}/${cr(rgb('#848EA1'), cristalPos).toFixed(2)}`);
+  ok(/animation:rd-oceano 24s/.test(seg), 'océano anima lento (24s) solo transform/opacity (sin layout)');
+  ok(appearance.includes("'oceano'") && appearance.includes("['oceano','Océano Profundo']"),
+    'océano es la 5ª opción del selector de fondo');
+}
+
 const srv = sirvePublicado(html);
 await new Promise(r => srv.listen(0, '127.0.0.1', r));
 const BASE = `http://127.0.0.1:${srv.address().port}/`;
@@ -228,6 +261,36 @@ await pag.selectOption('#cabDesignMotion', 'reducido');
 const carbonQuieto = await pag.evaluate(() =>
   getComputedStyle(document.body, '::before').animationName);
 ok(carbonQuieto === 'none', 'motion reducido deja el carbón estático', carbonQuieto);
+await pag.selectOption('#cabDesignMotion', 'completo');
+
+// Océano Profundo: aplica, fuerza oscuro, oleadas 24s, persiste y respeta reducido.
+await pag.selectOption('#cabDesignBackground', 'oceano');
+e = await estado();
+const oceano = await pag.evaluate(() => {
+  const cs = getComputedStyle(document.body, '::before');
+  return { anim: cs.animationName, dur: cs.animationDuration, filtro: cs.filter };
+});
+ok(e.rdBackground === 'oceano' && e.theme === 'dark',
+  'océano profundo aplica y fuerza esquema oscuro en Redesign', `${e.rdBackground}/${e.theme}`);
+ok(oceano.anim === 'rd-oceano' && oceano.dur === '24s' && oceano.filtro.includes('blur(42px)'),
+  'profundidad verde-azul en oleadas lentas (24s) con blur grande', JSON.stringify(oceano));
+await pag.emulateMedia({ reducedMotion: 'reduce' });
+const oceanoPRM = await pag.evaluate(() =>
+  getComputedStyle(document.body, '::before').animationName);
+ok(oceanoPRM === 'none', 'prefers-reduced-motion deja el océano estático', oceanoPRM);
+await pag.emulateMedia({ reducedMotion: null });
+await pag.reload();
+await pag.waitForFunction(() => typeof window.FUT !== 'undefined', null, { timeout: 20000 });
+e = await estado();
+ok(e.rdBackground === 'oceano' && e.prefs.rdBackground === 'oceano',
+  'fondo océano persiste tras recargar', JSON.stringify(e.prefs.rdBackground));
+await pag.evaluate(() => { location.hash = 'ajustes'; });
+await pag.waitForTimeout(600);
+await pag.waitForSelector('#cabDesignBackground', { timeout: 10000 });
+await pag.selectOption('#cabDesignMotion', 'reducido');
+const oceanoQuieto = await pag.evaluate(() =>
+  getComputedStyle(document.body, '::before').animationName);
+ok(oceanoQuieto === 'none', 'motion reducido deja el océano estático', oceanoQuieto);
 await pag.selectOption('#cabDesignMotion', 'completo');
 await pag.selectOption('#cabDesignBackground', 'ninguno');
 const sinFondo = await pag.evaluate(() =>
