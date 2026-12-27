@@ -184,10 +184,21 @@ for (const [w, h, nombre] of ANCHOS) {
        caducado — y es justo lo que el comentario de arriba advierte. Lo que se
        afirma es que Shift+Tab desde el primer control lleva AL ÚLTIMO, sea cual
        sea. */
-    const ultimo = await p.evaluate(() =>
-      [...document.querySelectorAll('#mobileMoreOv [data-mobile-more-tab]')].pop()?.dataset.mobileMoreTab);
+    /* Y EL ÚLTIMO DEJÓ DE SER UNA PESTAÑA. Esto preguntaba por el último
+       [data-mobile-more-tab], y Dinámicas añadió al final de la rejilla su
+       propio botón (#cdinMoreBtn, que abre su panel y no es pestaña): la
+       trampa envolvía bien —al último control enfocable, ese botón— y el
+       aserto esperaba 5 s a que el foco cayera en «ajustes». Se pregunta por
+       el último control ENFOCABLE del menú, con el mismo criterio que usa la
+       propia trampa en app.js, y se le identifica por id o por pestaña. */
+    const ultimo = await p.evaluate(() => {
+      const items = [...document.querySelectorAll('#mobileMoreOv button:not([disabled]), #mobileMoreOv [href], #mobileMoreOv input:not([disabled]), #mobileMoreOv select:not([disabled]), #mobileMoreOv textarea:not([disabled]), #mobileMoreOv [tabindex]:not([tabindex="-1"])')]
+        .filter(el => el.tabIndex >= 0 && !el.hidden && el.getClientRects().length > 0);
+      const u = items.pop();
+      return u ? (u.id || u.dataset.mobileMoreTab || '') : '';
+    });
     await p.keyboard.press('Shift+Tab');
-    await p.waitForFunction(t => document.activeElement?.dataset?.mobileMoreTab === t, ultimo, { timeout: 5000 });
+    await p.waitForFunction(t => { const a = document.activeElement; return !!a && (a.id || a.dataset?.mobileMoreTab || '') === t; }, ultimo, { timeout: 5000 });
     ok(true, 'el foco queda dentro del menú al retroceder desde el primer control', 'último: ' + ultimo);
     await p.keyboard.press('Tab');
     await p.waitForFunction(() => document.activeElement?.id === 'mobileMoreClose', null, { timeout: 5000 });
