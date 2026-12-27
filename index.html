@@ -308,7 +308,7 @@ svg.chart .hp2, .chart .hp2 { fill: #91a4b3 !important; }
 svg.chart .dd, svg.chart .uw, .chart .dd, .chart .uw { fill: #e0604f !important; }
 
 /* CABINA VISUAL SYSTEM v2 — refinamiento global de lectura, jerarquía y estados */
-:root{--cab-card-radius:14px;--cab-control-radius:9px;--cab-shadow-card:0 8px 24px rgba(0,0,0,.16);--cab-focus:0 0 0 3px rgba(112,224,207,.16)}
+:root{--cab-card-radius:12px;--cab-control-radius:8px;--cab-shadow-card:0 8px 24px rgba(0,0,0,.16);--cab-focus:0 0 0 3px rgba(112,224,207,.16)}
 body{letter-spacing:-.006em}
 ::selection{background:rgba(112,224,207,.26);color:#f4fffd}
 .topbar{gap:14px 22px;padding-block:20px 16px}
@@ -478,7 +478,7 @@ tbody tr:last-child td{border-bottom:0}
     --t-meta:    10.5px; /* la nota al pie de un dato */
 
     /* ── ELEVACIÓN · dos sombras; una interfaz plana no necesita más ── */
-    --sh-1: 0 1px 2px rgba(0,0,0,.30);
+    --sh-1: 0 1px 2px rgba(0,0,0,.35);
     --sh-2: 0 12px 32px rgba(0,0,0,.45);
 
     /* ── MOVIMIENTO · confirma un cambio, no lo celebra ────────────────
@@ -3242,9 +3242,9 @@ body.editing .check li > .tools button { min-width: 34px; min-height: 34px; }
   --font-display: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
   --sh-1: 0 1px 2px rgba(22,24,28,.035) !important;
   --sh-2: 0 8px 22px -16px rgba(22,24,28,.18) !important;
-  --r-sm: 6px !important;
-  --r-md: 10px !important;
-  --r-lg: 14px !important;
+  --r-sm: 4px !important;
+  --r-md: 8px !important;
+  --r-lg: 12px !important;
   --ui-glow: transparent !important;
   --ui-panel: #ffffff !important;
   --ui-panel-raised: #f7f6f2 !important;
@@ -5284,8 +5284,6 @@ html:has(.cab-canvas-editing) { overflow-anchor:none; }
 
 /* Oscuro · acabado propio, no inversión barata ni glow teal. */
 html[data-cabina-theme="dark"] {
-  --sh-1: 0 1px 2px rgba(0,0,0,.35);
-  --sh-2: 0 12px 32px rgba(0,0,0,.45);
   --ui-glow: transparent;
 }
 html[data-cabina-theme="dark"] .topbar {
