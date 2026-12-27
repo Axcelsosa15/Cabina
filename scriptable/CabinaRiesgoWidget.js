@@ -17,7 +17,7 @@ const COLOR = {
   ambar: new Color("#f59e0b"),
   crema: new Color("#f5ead9"),
   suave: new Color("#b8a88f"),
-  tenue: new Color("#7d6f5a"),
+  tenue: new Color("#97876c"),
   verde: new Color("#86efac"),
   rojo: new Color("#f87171"),
 };
@@ -78,7 +78,11 @@ function edadTexto(snap) {
   const min = Math.max(0, Math.round(ms / 60000));
   if (min < 1) return "Actualizado ahora";
   if (min < 60) return "Actualizado hace " + min + " min";
-  return "Actualizado hace " + Math.floor(min / 60) + " h " + (min % 60) + " min";
+  const horas = Math.floor(min / 60);
+  const resto = min % 60;
+  return resto === 0
+    ? "Actualizado hace " + horas + " h"
+    : "Actualizado hace " + horas + " h " + resto + " min";
 }
 
 function widgetSinHoy(snap, titulo) {
@@ -174,13 +178,13 @@ function etiqueta(stack, textoEtiqueta) {
 
 function barraRiesgo(widget, restante, limite) {
   // Proporción de riesgo aún disponible; sin límite no hay barra que pintar.
+  if (restante === null || limite === null || limite <= 0) return;
   const anchoTotal = 292;
   const pista = widget.addStack();
   pista.layoutHorizontally();
   pista.size = new Size(anchoTotal, 7);
   pista.cornerRadius = 4;
   pista.backgroundColor = COLOR.superficie;
-  if (restante === null || limite === null || limite <= 0) return;
   const fraccion = Math.max(0, Math.min(1, restante / limite));
   const relleno = pista.addStack();
   relleno.size = new Size(Math.max(7, Math.round(anchoTotal * fraccion)), 7);
@@ -288,7 +292,8 @@ async function crearWidget() {
     s.lineLimit = 1;
     if (snap.porque) {
       filaSugerido.addSpacer(8);
-      const porque = filaSugerido.addText(texto(snap.porque));
+      const porque = filaSugerido.addText(
+        Array.isArray(snap.porque) ? snap.porque.join(" ") : texto(snap.porque));
       porque.font = Font.systemFont(11);
       porque.textColor = COLOR.suave;
       porque.lineLimit = 2;

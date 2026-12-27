@@ -17,7 +17,7 @@ const COLOR = {
   ambar: new Color("#f59e0b"),
   crema: new Color("#f5ead9"),
   suave: new Color("#b8a88f"),
-  tenue: new Color("#7d6f5a"),
+  tenue: new Color("#97876c"),
   verde: new Color("#86efac"),
   rojo: new Color("#f87171"),
 };
@@ -130,7 +130,11 @@ function edadTexto(snap) {
   const min = Math.max(0, Math.round(ms / 60000));
   if (min < 1) return "Actualizado ahora";
   if (min < 60) return "Actualizado hace " + min + " min";
-  return "Actualizado hace " + Math.floor(min / 60) + " h " + (min % 60) + " min";
+  const horas = Math.floor(min / 60);
+  const resto = min % 60;
+  return resto === 0
+    ? "Actualizado hace " + horas + " h"
+    : "Actualizado hace " + horas + " h " + resto + " min";
 }
 
 function widgetSinHoy(snap, titulo) {

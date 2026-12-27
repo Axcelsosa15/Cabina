@@ -445,6 +445,28 @@ ok(motorSrc.includes('`Kill Zone ${kz.nombre} en ${kz.minutosFaltan} min`') &&
    reglasSrc.includes('`Kill Zone de ${kz.nombre}:'),
   'micro: título del aviso y cuerpo push usan la misma forma «Kill Zone»');
 
+/* ── Micro-detalle de widgets (medido con la paleta real) ─────────── */
+for (const n of archivos.slice(0, 3)) {
+  const w = W(n);
+  ok(w.includes('tenue: new Color("#97876c")') && !w.includes('#7d6f5a'),
+    n + ': tenue #97876c = 5.41:1 sobre el fondo (antes #7d6f5a = 3.87:1, bajo 4.5)');
+  ok(w.includes('resto === 0') && w.includes('"Actualizado hace " + horas + " h"'),
+    n + ': la edad no dice «0 min» en horas exactas («hace 2 h», no «2 h 0 min»)');
+}
+const riesgoW = W('CabinaRiesgoWidget.js');
+ok(riesgoW.indexOf('if (restante === null || limite === null || limite <= 0) return;') <
+   riesgoW.indexOf('const pista = widget.addStack();') &&
+   (riesgoW.match(/limite <= 0\) return;/g) || []).length === 1,
+  'Riesgo: sin límite no se pinta la pista vacía de la barra (retorno antes de crearla)');
+ok(riesgoW.includes('Array.isArray(snap.porque) ? snap.porque.join(" ") : texto(snap.porque)'),
+  'Riesgo: «porque» (arreglo de frases) se une con espacios, no con las comas de String()');
+const cuentasW = W('CabinaCuentasWidget.js');
+ok(cuentasW.includes('"Sin cuentas priorizadas hoy.")') &&
+   !cuentasW.includes('Sin cuentas priorizadas hoy: '),
+  'Cuentas: el estado vacío no deja un «: —» colgando al final de la frase');
+ok(/nombre\.lineLimit = 1;\s*\n\s*nombre\.minimumScaleFactor = 0\.7;/.test(cuentasW),
+  'Cuentas: el nombre largo encoge (0.7) antes de cortarse, como en Bloqueo');
+
 
 console.log('\n' + (count - failed.length) + '/' + count + ' aserciones en verde');
 if (failed.length) { console.error('FALLOS: ' + failed.join(' · ')); process.exit(1); }
