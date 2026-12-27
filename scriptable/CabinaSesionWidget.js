@@ -17,7 +17,7 @@ const COLOR = {
   ambar: new Color("#f59e0b"),
   crema: new Color("#f5ead9"),
   suave: new Color("#b8a88f"),
-  tenue: new Color("#7d6f5a"),
+  tenue: new Color("#97876c"),
   verde: new Color("#86efac"),
   rojo: new Color("#f87171"),
 };
@@ -99,10 +99,63 @@ function resumenKillZone(killZone) {
         ? String(inicio)
         : d.toLocaleTimeString("es", { hour: "numeric", minute: "2-digit" });
     }
+    const faltan = numero(killZone.minutosFaltan);
+    if (faltan !== null && faltan !== undefined) {
+      const cuando = faltan <= 0 ? "abriendo ahora"
+        : faltan === 1 ? "en 1 min" : "en " + faltan + " min";
+      detalle = (killZone.inicioET ? killZone.inicioET + " ET · " : "") + cuando;
+    }
     if (!nombre && !detalle) return null;
-    return { nombre: nombre ? String(nombre) : "Kill zone", detalle };
+    return { nombre: nombre ? String(nombre) : "Kill Zone", detalle };
   }
   return null;
+}
+
+
+// ── Frescura ─────────────────────────────────────────────────────────────
+// El snapshot es de UN día civil ET. Si su fecha no es hoy, este widget
+// NO pinta sus cifras como si fueran de hoy (lo exige la guía): enseña
+// de qué día es y la acción para actualizar. La edad sale de
+// `publicadoEn`, la hora a la que la app publicó el snapshot.
+function hoyET() {
+  return new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+}
+function esDeHoy(snap) {
+  return !!snap && typeof snap.fecha === "string" && snap.fecha === hoyET();
+}
+function edadTexto(snap) {
+  if (!snap || !snap.publicadoEn) return null;
+  const ms = Date.now() - new Date(snap.publicadoEn).getTime();
+  if (isNaN(ms)) return null;
+  const min = Math.max(0, Math.round(ms / 60000));
+  if (min < 1) return "Actualizado ahora";
+  if (min < 60) return "Actualizado hace " + min + " min";
+  const horas = Math.floor(min / 60);
+  const resto = min % 60;
+  return resto === 0
+    ? "Actualizado hace " + horas + " h"
+    : "Actualizado hace " + horas + " h " + resto + " min";
+}
+
+function widgetSinHoy(snap, titulo) {
+  const widget = new ListWidget();
+  widget.backgroundColor = COLOR.fondo;
+  widget.url = URL_CABINA;
+  widget.setPadding(16, 16, 16, 16);
+  encabezado(widget, titulo, snap && snap.fecha);
+  widget.addSpacer(10);
+  const t = widget.addText("Sin datos de hoy");
+  t.font = Font.boldSystemFont(17);
+  t.textColor = COLOR.ambar;
+  widget.addSpacer(6);
+  const p = widget.addText(
+    "El último snapshot es del " + fechaCorta(snap && snap.fecha) +
+    ". Abre Cabina con tu sesión para publicar el de hoy; mientras tanto, " +
+    "este widget no muestra cifras de otro día como si fueran de hoy.");
+  p.font = Font.systemFont(12);
+  p.textColor = COLOR.suave;
+  p.lineLimit = 5;
+  return widget;
 }
 
 // ── Datos: RPC cabina_snapshot_con_token ────────────────────────────────────
@@ -213,6 +266,7 @@ async function crearWidget() {
   let snap;
   try {
     snap = await cargarSnapshot();
+    if (!esDeHoy(snap)) return widgetSinHoy(snap, "Sesión");
   } catch (e) {
     return widgetError(e.message || "No se pudo cargar Cabina.");
   }
@@ -232,16 +286,22 @@ async function crearWidget() {
   widget.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000);
 
   encabezado(widget, "Sesión", snap.fecha);
+  const edadSnap = edadTexto(snap);
+  if (edadSnap) {
+    const edadEl = widget.addText(edadSnap);
+    edadEl.font = Font.systemFont(11);
+    edadEl.textColor = COLOR.tenue;
+  }
   widget.addSpacer(8);
 
-  // Próxima kill zone (titular) + P&L del día a la derecha.
+  // Próxima Kill Zone (titular) + P&L del día a la derecha.
   const fila = widget.addStack();
   fila.layoutHorizontally();
   fila.bottomAlignContent();
 
   const colKz = fila.addStack();
   colKz.layoutVertically();
-  etiqueta(colKz, "Próxima kill zone");
+  etiqueta(colKz, "Próxima Kill Zone");
   const kz = colKz.addText(killZone ? killZone.nombre : SIN_DATO);
   kz.font = Font.boldSystemFont(24);
   kz.textColor = killZone ? COLOR.crema : COLOR.suave;
@@ -305,7 +365,7 @@ async function crearWidget() {
         : "Termina el checklist antes de operar.";
     colorEstado = COLOR.ambar;
   } else if (checklistCompleto) {
-    estado = "Checklist completo. Espera tu kill zone.";
+    estado = "Checklist completo. Espera tu Kill Zone.";
     colorEstado = COLOR.verde;
   } else if (racha !== null && racha > 0) {
     estado = "Racha de pérdidas: " + racha + ".";

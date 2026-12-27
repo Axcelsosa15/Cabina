@@ -36,7 +36,7 @@ export const MAX_POR_DIA = 3;
  *  salvo limite-100, que es el aviso que no puede esperar a mañana. */
 export const VENTANA_ET = { desde: 2 * 60, hasta: 17 * 60 };
 
-/** Killzones (hora ET, inicio). Se avisa en los primeros 15 minutos. */
+/** Kill Zones (hora ET, inicio). Se avisa en los primeros 15 minutos. */
 export const KILLZONES = [
   { id: "londres", nombre: "Londres", inicio: 2 * 60 },
   { id: "nueva-york", nombre: "Nueva York", inicio: 7 * 60 },
@@ -198,7 +198,7 @@ export function reglasReloj(snapshot, ahora) {
       }
       reglas.push({
         regla: `killzone-${kz.id}`,
-        body: `Killzone de ${kz.nombre}: ${motivos.join(" y ")}.`,
+        body: `Kill Zone de ${kz.nombre}: ${motivos.join(" y ")}.`,
       });
     }
   }

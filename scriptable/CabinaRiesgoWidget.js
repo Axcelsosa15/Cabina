@@ -17,7 +17,7 @@ const COLOR = {
   ambar: new Color("#f59e0b"),
   crema: new Color("#f5ead9"),
   suave: new Color("#b8a88f"),
-  tenue: new Color("#7d6f5a"),
+  tenue: new Color("#97876c"),
   verde: new Color("#86efac"),
   rojo: new Color("#f87171"),
 };
@@ -57,6 +57,53 @@ function fechaCorta(valor) {
   const d = new Date(valor);
   if (isNaN(d.getTime())) return texto(valor);
   return d.toLocaleDateString("es", { day: "numeric", month: "short" });
+}
+
+
+// ── Frescura ─────────────────────────────────────────────────────────────
+// El snapshot es de UN día civil ET. Si su fecha no es hoy, este widget
+// NO pinta sus cifras como si fueran de hoy (lo exige la guía): enseña
+// de qué día es y la acción para actualizar. La edad sale de
+// `publicadoEn`, la hora a la que la app publicó el snapshot.
+function hoyET() {
+  return new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+}
+function esDeHoy(snap) {
+  return !!snap && typeof snap.fecha === "string" && snap.fecha === hoyET();
+}
+function edadTexto(snap) {
+  if (!snap || !snap.publicadoEn) return null;
+  const ms = Date.now() - new Date(snap.publicadoEn).getTime();
+  if (isNaN(ms)) return null;
+  const min = Math.max(0, Math.round(ms / 60000));
+  if (min < 1) return "Actualizado ahora";
+  if (min < 60) return "Actualizado hace " + min + " min";
+  const horas = Math.floor(min / 60);
+  const resto = min % 60;
+  return resto === 0
+    ? "Actualizado hace " + horas + " h"
+    : "Actualizado hace " + horas + " h " + resto + " min";
+}
+
+function widgetSinHoy(snap, titulo) {
+  const widget = new ListWidget();
+  widget.backgroundColor = COLOR.fondo;
+  widget.url = URL_CABINA;
+  widget.setPadding(16, 16, 16, 16);
+  encabezado(widget, titulo, snap && snap.fecha);
+  widget.addSpacer(10);
+  const t = widget.addText("Sin datos de hoy");
+  t.font = Font.boldSystemFont(17);
+  t.textColor = COLOR.ambar;
+  widget.addSpacer(6);
+  const p = widget.addText(
+    "El último snapshot es del " + fechaCorta(snap && snap.fecha) +
+    ". Abre Cabina con tu sesión para publicar el de hoy; mientras tanto, " +
+    "este widget no muestra cifras de otro día como si fueran de hoy.");
+  p.font = Font.systemFont(12);
+  p.textColor = COLOR.suave;
+  p.lineLimit = 5;
+  return widget;
 }
 
 // ── Datos: RPC cabina_snapshot_con_token ────────────────────────────────────
@@ -131,13 +178,13 @@ function etiqueta(stack, textoEtiqueta) {
 
 function barraRiesgo(widget, restante, limite) {
   // Proporción de riesgo aún disponible; sin límite no hay barra que pintar.
+  if (restante === null || limite === null || limite <= 0) return;
   const anchoTotal = 292;
   const pista = widget.addStack();
   pista.layoutHorizontally();
   pista.size = new Size(anchoTotal, 7);
   pista.cornerRadius = 4;
   pista.backgroundColor = COLOR.superficie;
-  if (restante === null || limite === null || limite <= 0) return;
   const fraccion = Math.max(0, Math.min(1, restante / limite));
   const relleno = pista.addStack();
   relleno.size = new Size(Math.max(7, Math.round(anchoTotal * fraccion)), 7);
@@ -169,6 +216,7 @@ async function crearWidget() {
   let snap;
   try {
     snap = await cargarSnapshot();
+    if (!esDeHoy(snap)) return widgetSinHoy(snap, "Riesgo de hoy");
   } catch (e) {
     return widgetError(e.message || "No se pudo cargar Cabina.");
   }
@@ -187,6 +235,12 @@ async function crearWidget() {
   widget.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000);
 
   encabezado(widget, "Riesgo de hoy", snap.fecha);
+  const edadSnap = edadTexto(snap);
+  if (edadSnap) {
+    const edadEl = widget.addText(edadSnap);
+    edadEl.font = Font.systemFont(11);
+    edadEl.textColor = COLOR.tenue;
+  }
   widget.addSpacer(8);
 
   const fila = widget.addStack();
@@ -238,7 +292,8 @@ async function crearWidget() {
     s.lineLimit = 1;
     if (snap.porque) {
       filaSugerido.addSpacer(8);
-      const porque = filaSugerido.addText(texto(snap.porque));
+      const porque = filaSugerido.addText(
+        Array.isArray(snap.porque) ? snap.porque.join(" ") : texto(snap.porque));
       porque.font = Font.systemFont(11);
       porque.textColor = COLOR.suave;
       porque.lineLimit = 2;
