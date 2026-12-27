@@ -562,6 +562,43 @@
     if (!sinGuardar.size) sinGuardarMotivo = "";
     setStoreLabel();
   }
+
+  /* ── FASE 3 · GUARDADO EN EL SITIO (#68) Y MODALIDAD DE ENTRADA (#64) ──
+     La confirmación de guardado vive también en el botón que guardó:
+     siSeGuardo es el único «se guardó» de la casa, así que se envuelve
+     aquí y no en cada formulario. Se recuerda el último botón pulsado
+     (en captura, antes de que corra su manejador) y, si el guardado
+     llega dentro de 1,5 s, ese botón dice «Guardado ✓» durante 1,2 s y
+     recupera su contenido. Fuera: navegación, pestañas, segmentos, el
+     dock, los cierres y los botones gated, cuyo rótulo y pastilla
+     gobierna paintGateButtons(). */
+  let kitUltimoBoton = null;
+  document.addEventListener("click", e => {
+    const b = e.target && e.target.closest ? e.target.closest("button") : null;
+    if (!b) return;
+    if (b.closest("#tabnav, .tabnav, .seg, .dock") || b.classList.contains("tabbtn")
+      || b.id === "ftNew" || b.id === "qtGo" || b.dataset.close !== undefined) return;
+    kitUltimoBoton = { el: b, at: Date.now() };
+  }, true);
+  const _siSeGuardoF3 = siSeGuardo;
+  siSeGuardo = function (clave, msg) {
+    _siSeGuardoF3(clave, msg);
+    const u = kitUltimoBoton; kitUltimoBoton = null;
+    if (!u || Date.now() - u.at > 1500 || !u.el.isConnected || u.el.disabled) return;
+    const b = u.el, html0 = b.innerHTML;
+    b.classList.add("guardado-ok"); b.textContent = "Guardado ✓";
+    setTimeout(() => { b.classList.remove("guardado-ok"); b.innerHTML = html0; }, 1200);
+  };
+  /* Modalidad: Tab → teclado (las respuestas al foco son instantáneas);
+     puntero → la física suave de la casa. La CSS cuelga de
+     html[data-input]; el atributo lo mantiene este par de escuchas. */
+  document.addEventListener("keydown", e => {
+    if (e.key === "Tab") document.documentElement.dataset.input = "keyboard";
+  }, true);
+  document.addEventListener("pointerdown", () => {
+    document.documentElement.dataset.input = "pointer";
+  }, true);
+
   const motivoDb = e => (e && e.code) || (e && e.name) || "error";
 
   /* El botón abre el diálogo. No lleva manejador de teclado: un <button> ya
@@ -10581,7 +10618,21 @@ function showTab(name) {
       const b = $(id); if (!b) return;
       b.classList.toggle("gated", g.blocked);
       b.title = tit;
-      b.textContent = g.blocked ? "⚠ " + txt : txt;
+      b.textContent = txt;
+      /* FASE 3 · K1 gated (plan v2 F3-T2): el estado no va dentro del
+         botón como una frase larga; va en una pastilla hermana
+         (.gate-pill), para que la acción se lea a secas y el aviso no
+         se pierda dentro del rótulo. Sin bloqueo, la pastilla se va. */
+      let pill = b.parentElement ? b.parentElement.querySelector(`.gate-pill[data-for="${id}"]`) : null;
+      if (g.blocked) {
+        if (!pill) {
+          pill = document.createElement("span");
+          pill.className = "gate-pill"; pill.dataset.for = id;
+          b.after(pill);
+        }
+        pill.textContent = "⚠ completa la preparación";
+        pill.title = tit;
+      } else if (pill) pill.remove();
     });
   }
 

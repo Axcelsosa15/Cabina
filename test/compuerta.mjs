@@ -457,6 +457,17 @@ dice('humo', 'suite', 'Smoke test de producción: el payload de Pages sobre HTTP
   dice('respaldo-recordatorio', 'suite', 'El aviso de copia dice cuánto no está copiado, se apaga al copiar, se puede callar y se re-arma', 'persistencia');
   dice('layout-datos', 'suite', 'La distribución es presentación: guardarla, cancelarla o restablecerla no toca datos, y rota no tumba el arranque', 'sesión');
   dice('diagnostico', 'suite', 'El diagnóstico dice guardado, pendientes y último error, y se exporta sin datos del diario', 'instalación');
+  /* FASE 3 DE LA RECONSTRUCCIÓN (plan v2 §9 Fase 3). El kit de componentes
+     K1–K18 deja de ser un documento y pasa a ser medible: la suite del kit
+     vigila los estados que la fase cierra (gated como acción + pastilla,
+     deshabilitado honesto, tabla y calendario con respiro, guardado en el
+     sitio, motion por modalidad y la vista de patrones), el auditor T31
+     pone presupuesto de altura a todo estado vacío y la de blur pone
+     presupuesto de capas de desenfoque en móvil. Sin fila propia, estas
+     suites correrían dentro de la agregada y nadie las leería. */
+  dice('fase3-kit', 'suite', 'El kit K1–K18 se cumple: gated separado, deshabilitado honesto, guardado en el sitio y patrones a la vista', 'index.html');
+  dice('fase3-alturas', 'suite', 'Ningún estado vacío supera su presupuesto de altura (auditor T31)', 'index.html');
+  dice('fase3-blur', 'suite', 'El cristal vive en el shell: en móvil no hay más de 3 capas de desenfoque por vista', 'index.html');
 }
 
 /* ── LO QUE LA PLATAFORMA NO PERMITE COMPROBAR ───────────────────────────────
