@@ -26,7 +26,7 @@
  * - settings.window: ventana de sesión "8:30-11:00" u {inicio,fin};
  *   solo mueve la hora de la notificación de cierre (fin - 30 min).
  *
- * Kill zones ET fijas (lun-vie): Londres 2:00, NY AM 8:30, NY PM 13:30.
+ * Kill Zones ET fijas (lun-vie): Londres 2:00, NY AM 8:30, NY PM 13:30.
  * Para el historial por franja, esos nombres significan Londres
  * 2:00-5:00, NY AM 8:30-11:00 y NY PM 13:30-16:00 ET.
  *
@@ -41,7 +41,7 @@
  * devuelve el aviso mientras la condición se cumple (killzone, noticia
  * y cierre pueden repetirse en llamadas seguidas). El llamante debe
  * deduplicar por id antes de mostrar/enviar: guardar los ids ya
- * enviados por fecha (y nombre de kill zone) y no reenviarlos.
+ * enviados por fecha (y nombre de Kill Zone) y no reenviarlos.
  * `anterior` (snapshot previo o lista de ids ya enviados) solo evita
  * re-disparar limite-80/limite-100/killzone ya cruzados; no sustituye
  * la deduplicación del llamante.
@@ -668,7 +668,7 @@
     if (kz && kz.minutosFaltan <= 15 && (checklistIncompleto || hayNoticia) && !kzYaAvisada) {
       avisos.push({
         id: 'killzone',
-        titulo: `Kill zone ${kz.nombre} en ${kz.minutosFaltan} min`,
+        titulo: `Kill Zone ${kz.nombre} en ${kz.minutosFaltan} min`,
         cuerpo: `${kz.nombre} abre ${kz.inicioET} ET.` +
           (checklistIncompleto
             ? ` Checklist ${chk.hechos}/${chk.total}; faltan ${chk.faltan.join(', ')}.`
@@ -829,8 +829,69 @@
     };
   }
 
+  /* ── snapshotContrato ─────────────────────────────────────────────
+   * Forma publicable en cabina_snapshot: lo que calculó snapshot() más
+   * lo que leen las reglas de sesion-push (checklist {done,total},
+   * estado, noticias), que hablan otro dialecto que el motor. Sin esta
+   * traducción la fila publicada no dispararía ni una regla de push.
+   * estado se deriva, no se inventa: límite alcanzado → 'limite';
+   * con operaciones hoy → 'activa'; si no → 'preparacion'. ('cerrada'
+   * la pone el cierre, no este constructor.) noticias se sanea: solo
+   * {hora HH:MM, titulo, impacto} con hora legible; lo demás se cae. */
+  function snapshotContrato(snap, extras) {
+    const s = snap || {};
+    const e = extras || {};
+    const chk = s.checklist || {};
+    let estado = 'preparacion';
+    if (s.pctLimite != null && s.pctLimite >= 1) estado = 'limite';
+    else if ((s.operacionesHoy || 0) > 0) estado = 'activa';
+    if (e.estado === 'cerrada' || e.estado === 'pausa') estado = e.estado;
+    const noticias = (Array.isArray(e.noticias) ? e.noticias : [])
+      .map(n => {
+        if (!n || typeof n !== 'object') return null;
+        const hora = texto(n.hora);
+        if (!hora || !/^\d{1,2}:\d{2}$/.test(hora)) return null;
+        return {
+          hora,
+          titulo: (texto(n.titulo || n.nombre) || 'Noticia').slice(0, 80),
+          impacto: texto(n.impacto) || 'alto',
+        };
+      })
+      .filter(Boolean)
+      .slice(0, 8);
+    return {
+      fecha: s.fecha != null ? s.fecha : null,
+      pnlHoy: s.pnlHoy != null ? s.pnlHoy : null,
+      limiteDiario: s.limiteDiario != null ? s.limiteDiario : null,
+      perdidaHoy: s.perdidaHoy != null ? s.perdidaHoy : null,
+      riesgoRestante: s.riesgoRestante != null ? s.riesgoRestante : null,
+      riesgoSugerido: s.riesgoSugerido != null ? s.riesgoSugerido : null,
+      pctLimite: s.pctLimite != null ? s.pctLimite : null,
+      factorAdaptativo: s.factorAdaptativo != null ? s.factorAdaptativo : null,
+      porque: Array.isArray(s.porque) ? s.porque.slice() : [],
+      rachaPerdidas: s.rachaPerdidas || 0,
+      rachaDiasVerdes: s.rachaDiasVerdes || 0,
+      expectancyReciente: s.expectancyReciente != null ? s.expectancyReciente : null,
+      operacionesHoy: s.operacionesHoy || 0,
+      checklist: {
+        done: chk.hechos || 0,
+        total: chk.total || 0,
+        hechos: chk.hechos || 0,
+        faltan: Array.isArray(chk.faltan) ? chk.faltan.slice() : [],
+      },
+      checklistCompleto: (chk.total || 0) > 0 && chk.hechos >= chk.total,
+      cuentasPriorizadas: Array.isArray(s.cuentasPriorizadas)
+        ? s.cuentasPriorizadas : [],
+      proximaKillZone: s.proximaKillZone || null,
+      ventana: s.ventana || null,
+      estado,
+      noticias,
+    };
+  }
+
   const api = Object.freeze({
-    VERSION, KILL_ZONES, snapshot, puedeOperar, reglasNotificacion, cierreSesion,
+    VERSION, KILL_ZONES, snapshot, snapshotContrato, puedeOperar,
+    reglasNotificacion, cierreSesion,
   });
   root.CabinaDinamicas = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
