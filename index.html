@@ -7903,7 +7903,27 @@ html[data-cabina-view="redesign"] .lightbox img{
   border: 1px solid var(--rd-warn); border-radius: var(--rd-radius-pill);
   background: var(--rd-warn-soft); color: var(--rd-warn);
   font-size: var(--rd-t-sm); font-weight: 600; line-height: var(--rd-lh-dato);
-  white-space: nowrap; vertical-align: middle;
+  max-width: 100%; min-width: 0; white-space: normal;
+  overflow-wrap: anywhere; vertical-align: middle;
+}
+/* En los fondos visuales la tinta de aviso necesita un margen AA mayor.
+   Conserva el borde semántico y no añade colores ajenos al sistema. */
+html[data-cabina-visual-theme] .gate-pill {
+  color: color-mix(in srgb, var(--rd-warn) 35%, white);
+}
+/* Cuando el estado se añade al toolbar, no debe expulsar sus acciones
+   fuera del ancho del panel (especialmente con el rail a 768 px). */
+.cab-futures-actions:has(> .gate-pill) {
+  flex-wrap: wrap; min-width: 0;
+}
+@media (min-width: 701px) and (max-width: 1100px) {
+  .tab[data-tab="futuros"] .toolbar.cab-futures-toolbar:has(.gate-pill) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cab-futures-actions:has(> .gate-pill) { justify-content: flex-start; }
+}
+@media (max-width: 700px) {
+  .cab-futures-actions > .gate-pill { flex-basis: 100%; margin-left: 0; }
 }
 
 /* ── T3 · K1/K5 deshabilitado honesto: un control deshabilitado se ve
