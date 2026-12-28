@@ -82,6 +82,12 @@ try {
     'la equity de la cuenta usa la escala del saldo', lectura.acctTicks.join(' | '));
   ok(lectura.calVisible && lectura.brkVisible && lectura.foldsAround === 0,
     'calendario y desglose se ven sin abrir pliegues', JSON.stringify({ cal: lectura.calVisible, brk: lectura.brkHeads }));
+  const peorSetup = await desk.page.evaluate(() => {
+    const rows = [...document.querySelectorAll('#resBreak > div')].find(d => d.querySelector('h3')?.textContent === 'Por setup');
+    return [...(rows?.querySelectorAll('li b') || [])].map(b => b.textContent.trim());
+  });
+  ok(peorSetup.some(v => v.startsWith('-') || v.startsWith('−')),
+    'el desglose de setup enseña también dónde se perdió', peorSetup.join(' | '));
   ok(['Por setup', 'Por hora', 'Por dirección'].every(x => lectura.brkHeads.includes(x)),
     'el desglose visible cubre setup, hora y dirección', lectura.brkHeads.join(' | '));
 
@@ -148,6 +154,13 @@ try {
   });
   ok(dist.openChip && dist.openBg !== dist.closedBg,
     'una operación abierta se distingue de una cerrada sin leer la nota', JSON.stringify(dist));
+  await desk.page.locator('#ftSeg [data-v="resumen"]').click();
+  await desk.page.locator('#resCal button.d[data-date]').nth(10).click();
+  const dia = await desk.page.evaluate(() => ({
+    view: document.querySelector('.ftview.active')?.dataset.v,
+    day: document.getElementById('dayTitle')?.textContent || '',
+  }));
+  ok(dia.view === 'diario', 'tocar un día del calendario de Resumen abre el journal de ese día', JSON.stringify(dia));
   ok(desk.errors.length === 0, 'cero errores de aplicación en escritorio', desk.errors.join(' | '));
   await desk.ctx.close();
 

@@ -4215,7 +4215,7 @@ function showTab(name) {
     applyViewPrefs();
   });
   document.getElementById("viewPrefsReset").addEventListener("click", () => {
-    const prefs = readViewPrefs(); const tabName = state.tab || "cabina"; delete prefs.pages[tabName]; delete prefs.hidden[tabName]; delete prefs.columns[tabName]; writeViewPrefs(prefs); applyViewPrefs(); renderViewPrefs();
+    const prefs = readViewPrefs(); const tabName = state.tab || "cabina"; delete prefs.pages[tabName]; delete prefs.hidden[tabName]; delete prefs.columns[tabName]; if (tabName === "futuros") prefs.jrPinsCustom = false; writeViewPrefs(prefs); applyViewPrefs(); renderViewPrefs();
   });
   for (const [id, key] of [["viewLayout", "layout"], ["viewCharts", "charts"], ["viewText", "text"]]) {
     document.getElementById(id).addEventListener("change", event => {
@@ -4228,7 +4228,7 @@ function showTab(name) {
     const input = document.getElementById("viewName"); const name = input.value.trim().slice(0,60);
     if (!name) { viewStatus("Escribe un nombre para esta vista."); input.focus(); return; }
     const prefs = readViewPrefs(); const tab = state.tab || "cabina";
-    const snapshot = { name, tab, prefs: { page: prefs.pages[tab] || {}, hidden: prefs.hidden[tab] || [], columns: prefs.columns[tab] || {}, density: window.CabinaAppearance.get().density, help: prefs.help } };
+    const snapshot = { name, tab, prefs: { page: prefs.pages[tab] || {}, hidden: prefs.hidden[tab] || [], columns: prefs.columns[tab] || {}, density: window.CabinaAppearance.get().density, help: prefs.help, jrPinsCustom: prefs.jrPinsCustom === true } };
     const index = prefs.saved.findIndex(v => v.tab === tab && v.name === name);
     if (index >= 0) { viewStatus("Ese nombre ya existe. Usa otro nombre para conservar ambas vistas."); return; }
     if (prefs.saved.length >= 20) { viewStatus("Puedes guardar hasta 20 vistas. Elimina una antes de continuar."); return; }
@@ -4242,6 +4242,7 @@ function showTab(name) {
     if (!snapshot || snapshot.tab !== (state.tab || "cabina")) { viewStatus("Elige una vista de esta página."); return; }
     const tab = snapshot.tab, data = structuredClone(snapshot.prefs);
     prefs.pages[tab] = data.page || {}; prefs.hidden[tab] = data.hidden || []; prefs.columns[tab] = data.columns || {};
+    if (tab === "futuros") prefs.jrPinsCustom = data.jrPinsCustom === true;
     prefs.density = ["compact", "balanced", "comfortable"].includes(data.density) ? data.density : "comfortable";
     if (!window.CabinaAppearance.setDensity(prefs.density)) { document.getElementById("viewPrefsNote").textContent = "No se pudo guardar la densidad de esta vista."; return; }
     prefs.help = data.help === true;
@@ -10004,6 +10005,11 @@ function showTab(name) {
   $("calNext").addEventListener("click", () => { ft.month = shiftMonth(ft.month, 1); renderCalendar(); renderResumenLectura(futFiltered()); });
   if ($("resCalPrev")) $("resCalPrev").addEventListener("click", () => { ft.month = shiftMonth(ft.month, -1); renderCalendar(); renderResumenLectura(futFiltered()); });
   if ($("resCalNext")) $("resCalNext").addEventListener("click", () => { ft.month = shiftMonth(ft.month, 1); renderCalendar(); renderResumenLectura(futFiltered()); });
+  if ($("resCal")) $("resCal").addEventListener("click", e => {
+    const b = e.target.closest("button.d[data-date]"); if (!b) return;
+    ft.day = b.dataset.date; ft.month = b.dataset.date.slice(0, 7);
+    setFtView("diario"); renderCalendar(); renderDay();
+  });
   function shiftMonth(ym, d) { const [y, m] = ym.split("-").map(Number); const t = new Date(Date.UTC(y, m - 1 + d, 1)); return t.toISOString().slice(0, 7); }
 
   /* Comisiones automáticas: APAGADAS por defecto. Encenderlas baja el P&L de TODO el
@@ -12535,14 +12541,47 @@ function showTab(name) {
       <rect id="eqHit" x="${pl}" y="${pt}" width="${W - pl - pr}" height="${H - pt - pb}" fill="transparent"></rect></svg>`;
     hoverLine($("eqChart"), $("eqHit"), $("eqHover"), wrap, W, pl, pr, pts.length - 1, i => { const p = pts[i]; return { x: x(i), y: y(p.v), html: `<div style="color:var(--muted)">${p.t ? p.t.date + (p.t.time ? " " + p.t.time : "") : "inicio"}</div><div>acumulado <strong>${money(p.v)}</strong></div>${p.t ? `<div>${esc(p.t.instrument)} ${p.t.direction === "short" ? "S" : "L"} · ${money(p.t.pnlEff)}</div>` : ""}${p.dd < 0 ? `<div class="neg">drawdown ${money(p.dd)}</div>` : ""}` }; });
   }
+  function resumenCuentas(list) {
+    if (ft.acct === "__none") return [];
+    if (ft.acct && acctById(ft.acct)) return [acctById(ft.acct)];
+    const ids = [...new Set((list || []).map(t => t.accountId).filter(id => acctById(id)))];
+    if (ids.length) return ids.map(acctById);
+    return (state.settings.accounts || []).slice();
+  }
+  function resumenLedger(a, pred) {
+    const led = a.ledger || [];
+    const sum = k => led.filter(e => e.kind === k && pred(e)).reduce((s, e) => s + Math.abs(Number(e.amount) || 0), 0);
+    return sum("deposit") - sum("payout");
+  }
   function resumenCapital(list) {
-    const ac = ft.acct && ft.acct !== "__none" ? acctById(ft.acct) : null;
-    if (ac) return Number(ac.size) || 0;
+    const cuentas = resumenCuentas(list);
+    if (!cuentas.length) return 0;
+    const { desde } = ventanaDe({ rango: ft.range });
+    const ids = new Set(cuentas.map(a => a.id));
     let capital = 0;
-    const ids = new Set((list || []).map(t => t.accountId).filter(Boolean));
-    ids.forEach(id => { const a = acctById(id); if (a) capital += Number(a.size) || 0; });
-    if (!capital) (state.settings.accounts || []).forEach(a => { capital += Number(a.size) || 0; });
+    cuentas.forEach(a => {
+      capital += (Number(a.size) || 0) + (Number(a.total) || 0);
+      capital += resumenLedger(a, e => !desde || !e.date || e.date < desde);
+    });
+    if (desde) {
+      tradesOf("futuros").forEach(t => {
+        if (!ids.has(t.accountId) || t.pnlEff == null || (t.date || "") >= desde) return;
+        if (ft.setup && t.setupId !== ft.setup) return;
+        if (ft.instr && t.instrument !== ft.instr) return;
+        capital += t.pnlEff;
+      });
+    }
     return capital;
+  }
+  function resumenLedgerVentana(list) {
+    const { desde, hasta } = ventanaDe({ rango: ft.range });
+    if (!desde && !hasta) return 0;
+    return resumenCuentas(list).reduce((s, a) => s + resumenLedger(a, e => {
+      if (!e.date) return false;
+      if (desde && e.date < desde) return false;
+      if (hasta && e.date > hasta) return false;
+      return true;
+    }), 0);
   }
   function renderEquityCuenta(list) {
     const wrap = $("eqAcctWrap"), meta = $("eqAcctMeta");
@@ -12554,6 +12593,8 @@ function showTab(name) {
     let eq = capital, peak = capital, maxDD = 0;
     const pts = [{ i: 0, v: capital }];
     closed.forEach((t, i) => { eq += t.pnlEff; if (eq > peak) peak = eq; const dd = eq - peak; if (dd < maxDD) maxDD = dd; pts.push({ i: i + 1, v: eq, t }); });
+    eq += resumenLedgerVentana(list);
+    if (pts.length) pts[pts.length - 1] = Object.assign({}, pts[pts.length - 1], { v: eq });
     const W = chartW(wrap), H = 148, pl = 64, pr = 16, pt = 12, pb = 22;
     const min = Math.min(...pts.map(p => p.v)), max = Math.max(...pts.map(p => p.v));
     const ticks = niceTicks(min, max, 4); const y0 = ticks[0], y1 = ticks[ticks.length - 1];
@@ -12563,18 +12604,18 @@ function showTab(name) {
     const last = pts[pts.length - 1];
     const tono = last.v > capital ? " up" : last.v < capital ? " down" : "";
     const fmtK = v => (Math.abs(v) >= 1e3 && span >= 2500) ? (v < 0 ? "-$" : "$") + (Math.abs(v) / 1e3).toFixed(1) + "k" : money(v);
-    if (meta) meta.innerHTML = `desde ${money(capital, 2)} · ahora <span class="${last.v >= capital ? "pos" : "neg"}">${money(last.v, 2)}</span>`;
+    if (meta) meta.innerHTML = `desde ${money(capital, 2)} · ahora <span class="${eq >= capital ? "pos" : "neg"}">${money(eq, 2)}</span>`;
     wrap.innerHTML = `<svg class="chart" id="eqAcctChart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Equity de la cuenta">
       <g class="grid">${ticks.map(v => `<line x1="${pl}" x2="${W - pr}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"></line><text x="${pl - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${fmtK(v)}</text>`).join("")}</g>
       <path class="s1${tono}" d="${path}"></path>
       <circle class="end${tono}" cx="${x(last.i).toFixed(1)}" cy="${y(last.v).toFixed(1)}" r="4"></circle>
-      <text x="${pl}" y="${H - 6}">inicio</text><text x="${W - pr}" y="${H - 6}" text-anchor="end">${money(last.v, 2)}</text></svg>`;
+      <text x="${pl}" y="${H - 6}">inicio</text><text x="${W - pr}" y="${H - 6}" text-anchor="end">${money(eq, 2)}</text></svg>`;
   }
   let resCalSnapped = false;
   function renderResumenLectura(list) {
     const grid = $("resCal"), title = $("resCalTitle"), meta = $("resCalMeta"), brk = $("resBreak");
     if (grid && title && meta) {
-      if (!resCalSnapped) {
+      if (!resCalSnapped && (list || []).some(t => t && t.date)) {
         resCalSnapped = true;
         if (!(list || []).some(t => String(t.date || "").startsWith(ft.month))) {
           const last = (list || []).map(t => t.date).filter(Boolean).sort().pop();
@@ -12595,7 +12636,8 @@ function showTab(name) {
     brk.innerHTML = groups.map(([name, fn]) => {
       const g = {};
       closed.forEach(t => { const k = fn(t); const o = g[k] || (g[k] = { n: 0, pnl: 0 }); o.n++; o.pnl += t.pnlEff; });
-      const rows = Object.entries(g).sort((a, b) => b[1].pnl - a[1].pnl).slice(0, 5);
+      const rows = Object.entries(g).sort((a, b) => Math.abs(b[1].pnl) - Math.abs(a[1].pnl) || b[1].pnl - a[1].pnl).slice(0, 5)
+        .sort((a, b) => b[1].pnl - a[1].pnl);
       return `<div><h3>${name}</h3><ol>${rows.map(([k, o]) => `<li><span>${esc(k)} · ${o.n}</span><b class="${o.pnl > 0 ? "pos" : o.pnl < 0 ? "neg" : ""}">${money(o.pnl)}</b></li>`).join("")}</ol></div>`;
     }).join("");
   }
@@ -12861,7 +12903,7 @@ function showTab(name) {
     wrap.innerHTML = `<p class="jr-total"><span>Toca una operación para ver el detalle${jrFaltan(totalRango)}</span>${jrSumaHtml(totalRango)}</p><table class="t jr-cards"><thead><tr>${th}<th></th></tr></thead><tbody>${list.map((t, i) => {
       const proto = [t.cStruct, t.cPull, t.cWindow, t.cSize].filter(Boolean).length;
       const estrena = porDia && (!i || (list[i - 1].date || "") !== (t.date || ""));
-      const abiertaOp = t.exit == null;
+      const abiertaOp = t.exit == null && t.pnlEff == null;
       const clases = [jrAbiertas.has(t.id) ? "jr-abierta" : "", abiertaOp ? "jr-trade-open" : ""].filter(Boolean).join(" ");
       return `<tr data-id="${t.id}"${clases ? ` class="${clases}"` : ""}${abiertaOp ? ' data-trade-open="1"' : ""}><td><span class="jr-f"><span class="dim">${dowOf(t.date)}</span> ${(t.date || "").slice(5)}</span>${estrena ? jrDiaHtml(t.date, jrSuma(dias.get(t.date || ""))) : ""}${jrFilaHtml(t, pbName(t.setupId), proto, porDia)}</td><td>${esc(t.time ? h12(t.time) : "—")}</td><td>${sesTag(t)}</td><td class="ui">${esc(acctLabel(t.accountId)) || '<span class="dim">—</span>'}</td><td>${esc(t.instrument)}</td><td class="ui">${esc(pbName(t.setupId)) || '<span class="dim">—</span>'}</td><td class="${t.direction === "short" ? "neg" : "pos"}">${t.direction === "short" ? "S" : "L"}</td><td class="r">${t.qty ?? "—"}</td><td class="r">${t.entry ?? "—"}</td><td class="r">${t.stop ?? "—"}</td><td class="r">${t.exit ?? `<button type="button" class="hitstop" data-act="hitstop" title="Marcar que tocó el stop"${t.stop == null ? " disabled" : ""}>abierta${t.stop != null ? " · tocó el stop" : ""}</button>`}</td><td class="r dim">${t.rPlanned == null ? "—" : t.rPlanned.toFixed(1)}</td><td class="r ${t.rReal > 0 ? "pos" : t.rReal < 0 ? "neg" : ""}">${t.rReal == null ? "—" : (t.rReal >= 0 ? "+" : "") + t.rReal.toFixed(2)}</td><td class="r ${t.pnlEff > 0 ? "pos" : t.pnlEff < 0 ? "neg" : ""}">${t.pnlEff == null ? (t.exit == null ? `<span class="jr-open-chip">Abierta</span>` : t.multUnknown ? `<span class="chip warn" title="No hay valor de punto para ${esc(String(t.instrument || ""))}. Escribe el resultado a mano en «Resultado $» o usa un instrumento conocido.">falta $/punto</span>` : "—") : money(t.pnlEff)}</td><td>${esc(t.quality || "")}</td><td class="${proto === 4 ? "pos" : proto <= 2 ? "neg" : ""}">${proto}/4</td><td>${thumbCell(t)}</td><td class="notes">${esc(t.tags || "")}</td><td class="notes">${esc(t.lesson || "")}</td><td class="execs">${Array.isArray(t.executionLedger) && t.executionLedger.length ? `<details><summary>${plu(t.executionLedger.length, "fill", "fills")}</summary><div style="min-width:230px;max-width:330px;max-height:220px;overflow:auto;padding:7px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2)"><ol style="margin:0;padding-left:20px">${t.executionLedger.map(x => `<li style="margin:5px 0"><strong>${x.role === "entry" ? "Entrada" : "Salida"}</strong> · ${esc(x.date || t.date || "")} ${esc(x.time || "")}<br><span class="mono">${esc(String(x.qty ?? "—"))} × ${esc(String(x.price ?? "—"))}</span> · ${x.side === "buy" ? "buy" : x.side === "sell" ? "sell" : esc(String(x.side || "—"))}<br><span class="dim">Comisión ${money(Number(x.fees) || 0)} · ID ${esc(String(x.executionId || x.fingerprint || "sin ID").slice(0, 48))}</span></li>`).join("")}</ol></div></details>` : '<span class="dim">—</span>'}</td><td class="act"><button type="button" class="icon" data-act="edit" title="Editar">✎<span class="jr-movil"> Editar</span></button><button type="button" class="btn ghost sm" data-act="jr" title="Diario de esa sesión">Diario</button><button type="button" class="btn ghost sm" data-act="est" title="Revisar el día en Estudio">Estudio</button></td></tr>`;
     }).join("")}</tbody></table>${total > visibles.length
