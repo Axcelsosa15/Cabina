@@ -91,6 +91,11 @@ perdí, y si el drawdown de la cuenta prop sigue dentro del contrato.
 - A 390 px la tabla no desborda el documento; el desplazamiento es el de
   la tabla.
 
+**Estado.** Cumplido en esta tanda. Resumen titula «P&L neto desde cero» y
+«Equity de la cuenta», enseña el calendario y el desglose por setup, hora y
+dirección sin pliegues, fija las columnas de lectura y marca la operación
+abierta. Lo vigila `test/etapa2-journal.mjs`.
+
 ## Etapa 3 · Primer uso
 
 **Objetivo.** Quien abre Cabina por primera vez sabe el siguiente paso:
@@ -111,6 +116,10 @@ real. Sin datos de relleno.
   bienvenida no puede ponerse roja).
 - Completar la guía no crea trades ni cuentas. Ya lo vigila
   `test/experiencia-ui.mjs`; se mantiene.
+
+**Estado.** El vacío de Inicio, el aviso de dónde se guardan los datos y la
+plantilla de reglas (carga en un clic y borrado entero) ya están. Lo vigila
+`test/etapa3-primer-uso.mjs`. La guía de tres pasos sigue opcional.
 
 ## Etapa 4 · Que otra persona pueda vivir en ella
 

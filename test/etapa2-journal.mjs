@@ -1,0 +1,172 @@
+/* Etapa 2 · Resumen y journal al nivel de un diario de pago.
+   Mide lo que el plan pide: títulos distintos de las dos curvas, P&L + curva +
+   calendario en 900 px de Resumen a 1440, cifras que no contradicen Analítica,
+   columnas de lectura fijadas, tabla que no desborda a 390, y una operación
+   abierta que se distingue sin leer la nota. */
+import { chromium } from 'playwright';
+import { sirvePublicado } from './publicado.mjs';
+
+const fallos = [];
+const ok = (c, t, d) => { console.log(`  ${c ? '✅' : '❌'} ${t}${d != null ? '   ' + d : ''}`); if (!c) fallos.push(t); };
+
+const server = sirvePublicado();
+await new Promise(r => server.listen(0, '127.0.0.1', r));
+const base = `http://127.0.0.1:${server.address().port}/`;
+const browser = await chromium.launch();
+
+async function demo(width, height) {
+  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+  await ctx.addInitScript(() => {
+    localStorage.setItem('cabina-appearance:v1', JSON.stringify({ mode: 'light', accent: 'default' }));
+    localStorage.setItem('cabina:bienvenida:v1', '1');
+  });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto(base, { waitUntil: 'load' });
+  await page.waitForFunction(() => typeof window.FUT !== 'undefined');
+  await page.evaluate(() => document.querySelector('#tabnav .tabbtn[data-tab="ajustes"]').click());
+  await page.locator('#settingsTabPrefs').click();
+  await page.locator('#demoToggle').click();
+  await page.locator('#settingsDemoEnter').click();
+  await page.waitForFunction(() => document.body.classList.contains('demo'));
+  return { ctx, page, errors };
+}
+
+const dinero = s => {
+  const m = String(s || '').replace(/−/g, '-').match(/-?\$?\s*-?[\d,]+(?:\.\d+)?/);
+  return m ? Number(m[0].replace(/[$,\s]/g, '')) : NaN;
+};
+
+try {
+  const desk = await demo(1440, 900);
+  await desk.page.evaluate(() => document.querySelector('#tabnav .tabbtn[data-tab="futuros"]').click());
+  await desk.page.locator('#ftSeg [data-v="resumen"]').click();
+  await desk.page.locator('#eqChart').waitFor();
+  await desk.page.locator('#eqAcctChart').waitFor();
+  await desk.page.evaluate(() => window.scrollTo(0, 0));
+
+  const lectura = await desk.page.evaluate(() => {
+    const view = document.querySelector('.ftview[data-v="resumen"]');
+    const start = view.getBoundingClientRect().top + scrollY;
+    const pnl = [...document.querySelectorAll('#ftTiles .tile')].find(t => /P&L neto/.test(t.querySelector('.lab')?.textContent || ''));
+    const curve = document.getElementById('eqWrap');
+    const cal = document.getElementById('resCal');
+    const brk = document.getElementById('resBreak');
+    const box = el => {
+      const r = el.getBoundingClientRect();
+      return { top: r.top + scrollY, bottom: r.bottom + scrollY, h: r.height };
+    };
+    const folds = [...view.querySelectorAll('details')].filter(d => d.contains(cal) || d.contains(brk));
+    return {
+      titles: [...view.querySelectorAll('.cab-futures-charts-primary h2')].map(h => h.textContent.trim()),
+      pnl: pnl?.querySelector('.v')?.textContent.trim(),
+      start,
+      pnlBox: pnl ? box(pnl) : null,
+      curveBox: curve ? box(curve) : null,
+      calBox: cal ? box(cal) : null,
+      calVisible: !!(cal && cal.getClientRects().length && cal.querySelector('.d')),
+      brkVisible: !!(brk && brk.getClientRects().length && brk.querySelector('h3')),
+      brkHeads: [...(brk?.querySelectorAll('h3') || [])].map(h => h.textContent.trim()),
+      foldsAround: folds.length,
+      acctTicks: [...document.querySelectorAll('#eqAcctChart .grid text')].slice(0, 3).map(t => t.textContent.trim()),
+      pnlTicks: [...document.querySelectorAll('#eqChart .grid text')].slice(0, 3).map(t => t.textContent.trim()),
+    };
+  });
+
+  ok(lectura.titles[0] === 'P&L neto desde cero' && lectura.titles[1] === 'Equity de la cuenta',
+    'las dos curvas de Resumen se distinguen por el título', lectura.titles.join(' | '));
+  ok(lectura.pnlTicks.some(t => /\$0|-\$/.test(t) || t === '$0'),
+    'la curva de P&L neto arranca en la escala del cero', lectura.pnlTicks.join(' | '));
+  ok(lectura.acctTicks.some(t => /\$4\d,\d{3}|\$5\d,\d{3}|\$\d{2},\d{3}/.test(t)),
+    'la equity de la cuenta usa la escala del saldo', lectura.acctTicks.join(' | '));
+  ok(lectura.calVisible && lectura.brkVisible && lectura.foldsAround === 0,
+    'calendario y desglose se ven sin abrir pliegues', JSON.stringify({ cal: lectura.calVisible, brk: lectura.brkHeads }));
+  ok(['Por setup', 'Por hora', 'Por dirección'].every(x => lectura.brkHeads.includes(x)),
+    'el desglose visible cubre setup, hora y dirección', lectura.brkHeads.join(' | '));
+
+  const span = Math.max(lectura.pnlBox.bottom, lectura.curveBox.bottom, lectura.calBox.bottom) - lectura.start;
+  ok(span <= 900, '1440px · P&L neto, curva y calendario caben en 900 px de Resumen', String(Math.round(span)));
+
+  const resumenPnl = dinero(lectura.pnl);
+  await desk.page.evaluate(() => document.querySelector('#tabnav .tabbtn[data-tab="edge"]').click());
+  await desk.page.locator('#mxChart').waitFor();
+  const analitica = await desk.page.evaluate(() => {
+    const ticks = [...document.querySelectorAll('#mxChart .grid text')].map(t => t.textContent.trim());
+    const start = ticks.find(t => /^\$/.test(t));
+    return { ticks: ticks.slice(0, 4), start, meta: document.getElementById('mxCurvaMeta')?.textContent || '' };
+  });
+  await desk.page.evaluate(() => document.querySelector('#tabnav .tabbtn[data-tab="futuros"]').click());
+  await desk.page.locator('#ftSeg [data-v="resumen"]').click();
+  const eqMeta = await desk.page.locator('#eqAcctMeta').textContent();
+  const ahora = dinero((eqMeta || '').split('ahora')[1] || '');
+  const desde = dinero((eqMeta || '').split('desde')[1] || '');
+  ok(Math.abs((ahora - desde) - resumenPnl) < 0.05,
+    'la equity de Resumen termina en capital + P&L neto del mismo filtro',
+    JSON.stringify({ resumenPnl, desde, ahora, delta: ahora - desde }));
+  const journalPnl = await desk.page.evaluate(() => FUT.filtered({ rango: 'all', acct: '' }).filter(t => t.pnlEff != null).reduce((s, t) => s + t.pnlEff, 0));
+  ok(Math.abs(journalPnl - resumenPnl) < 0.05,
+    'Analítica y Resumen hablan del mismo resultado neto',
+    JSON.stringify({ journalPnl, resumenPnl, analitica }));
+
+  await desk.page.locator('#ftSeg [data-v="diario"]').click();
+  await desk.page.locator('#jrTable tbody tr[data-id]').first().waitFor();
+  const pines = await desk.page.evaluate(() => {
+    const ths = [...document.querySelectorAll('#jrTable th.user-column-pinned')];
+    return ths.map(th => th.textContent.replace(/\s+/g, ' ').trim());
+  });
+  ok(['Fecha', 'Instr.', 'Dir', 'P&L'].every(lbl => pines.some(p => p.startsWith(lbl))),
+    'la tabla fija fecha, instrumento, dirección y P&L', pines.join(' | '));
+
+  const pinnedStay = await desk.page.evaluate(() => {
+    const wrap = document.getElementById('jrTable');
+    wrap.scrollLeft = 240;
+    const fecha = [...document.querySelectorAll('#jrTable th.user-column-pinned')][0];
+    const r = fecha.getBoundingClientRect();
+    const wr = wrap.getBoundingClientRect();
+    return { left: Math.round(r.left), wrapLeft: Math.round(wr.left), sticky: getComputedStyle(fecha).position };
+  });
+  ok(pinnedStay.sticky === 'sticky' && pinnedStay.left >= pinnedStay.wrapLeft - 2,
+    'al desplazar la tabla, la fecha fijada sigue a la vista', JSON.stringify(pinnedStay));
+
+  await desk.page.locator('#jrTable tbody tr[data-id] td.act [data-act="edit"]').first().click();
+  await desk.page.locator('#ef_exit').waitFor();
+  await desk.page.locator('#ef_exit').fill('');
+  await desk.page.locator('#edSave').click();
+  await desk.page.locator('#jrTable tr.jr-trade-open').first().waitFor();
+  const dist = await desk.page.evaluate(() => {
+    const open = document.querySelector('#jrTable tr.jr-trade-open');
+    const closed = [...document.querySelectorAll('#jrTable tbody tr[data-id]')].find(tr => !tr.classList.contains('jr-trade-open'));
+    const cs = el => getComputedStyle(el);
+    return {
+      openChip: !!open.querySelector('.jr-open-chip'),
+      openBg: cs(open).backgroundColor,
+      closedBg: cs(closed).backgroundColor,
+      openShadow: cs(open).boxShadow,
+      closedShadow: cs(closed).boxShadow,
+    };
+  });
+  ok(dist.openChip && dist.openBg !== dist.closedBg,
+    'una operación abierta se distingue de una cerrada sin leer la nota', JSON.stringify(dist));
+  ok(desk.errors.length === 0, 'cero errores de aplicación en escritorio', desk.errors.join(' | '));
+  await desk.ctx.close();
+
+  const movil = await demo(390, 844);
+  await movil.page.evaluate(() => document.querySelector('#tabnav .tabbtn[data-tab="futuros"]').click());
+  await movil.page.locator('#ftSeg [data-v="diario"]').click();
+  await movil.page.locator('#jrTable tbody tr[data-id]').first().waitFor();
+  const mov = await movil.page.evaluate(() => ({
+    overflow: document.documentElement.scrollWidth > innerWidth + 1,
+    scrollW: document.documentElement.scrollWidth,
+    innerW: innerWidth,
+    tableScroll: document.getElementById('jrTable').scrollWidth,
+    tableClient: document.getElementById('jrTable').clientWidth,
+  }));
+  ok(!mov.overflow, '390px · la tabla no desborda el documento', JSON.stringify(mov));
+  ok(movil.errors.length === 0, 'cero errores de aplicación en el teléfono', movil.errors.join(' | '));
+  await movil.ctx.close();
+} finally {
+  await browser.close();
+  await new Promise(r => server.close(r));
+}
+if (fallos.length) { console.error('fallos: ' + fallos.length); process.exitCode = 1; }

@@ -1486,6 +1486,13 @@
     "Cuentas prop": "Prop accounts",
     "Curva de equity": "Equity curve",
     "Curva de equity y drawdown": "Equity curve and drawdown",
+    "P&L neto desde cero": "Net P&L from zero",
+    "Equity de la cuenta": "Account equity",
+    "Calendario de P&L": "P&L calendar",
+    "Dónde se ganó o se perdió": "Where it was made or lost",
+    "Empieza aquí": "Start here",
+    "Cargar plantilla de reglas": "Load rules template",
+    "Borrar todas las reglas": "Delete all rules",
     "Cómo fue la sesión": "How the session went",
     "Datos de la cuenta": "Account details",
     "Descargar copia": "Download backup",
@@ -3172,8 +3179,8 @@ function showTab(name) {
     if (volatileViewPrefs) return structuredClone(volatileViewPrefs);
     try {
       const raw = JSON.parse(localStorage.getItem(VIEW_PREF_KEY) || "{}");
-      return { density: raw.density === "compact" ? "compact" : "comfortable", help: raw.help === true, hidden: raw.hidden && typeof raw.hidden === "object" ? raw.hidden : {}, columns: raw.columns && typeof raw.columns === "object" ? raw.columns : {}, pages: raw.pages && typeof raw.pages === "object" ? raw.pages : {}, saved: Array.isArray(raw.saved) ? raw.saved.filter(v => v && typeof v.name === "string" && typeof v.tab === "string" && v.prefs).slice(0,20) : [] };
-    } catch { return { density: "comfortable", help: false, hidden: {}, columns: {}, pages: {}, saved: [] }; }
+      return { density: raw.density === "compact" ? "compact" : "comfortable", help: raw.help === true, hidden: raw.hidden && typeof raw.hidden === "object" ? raw.hidden : {}, columns: raw.columns && typeof raw.columns === "object" ? raw.columns : {}, pages: raw.pages && typeof raw.pages === "object" ? raw.pages : {}, saved: Array.isArray(raw.saved) ? raw.saved.filter(v => v && typeof v.name === "string" && typeof v.tab === "string" && v.prefs).slice(0,20) : [], jrPinsCustom: raw.jrPinsCustom === true };
+    } catch { return { density: "comfortable", help: false, hidden: {}, columns: {}, pages: {}, saved: [], jrPinsCustom: false }; }
   }
   let volatileViewPrefs = null;
   function writeViewPrefs(prefs) {
@@ -3298,6 +3305,23 @@ function showTab(name) {
     }
     return columnNaturalOrder(headers.map(th => th.dataset.colKey).filter(Boolean));
   }
+  function journalLecturaKeys(table) {
+    const headerRow = table.tHead?.rows?.[0] || table.querySelector("tr");
+    if (!headerRow) return [];
+    return Array.from(headerRow.cells).filter(cell => cell.tagName === "TH").map(th => {
+      const label = (th.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+      const key = th.dataset.colKey;
+      if (!key) return null;
+      if (/^fecha\b/.test(label) || /^instr/.test(label) || /^dir\b/.test(label) || /^p&l\b/.test(label) || /^p-l\b/.test(label)) return key;
+      return null;
+    }).filter(Boolean);
+  }
+  function journalPinnedKeys(table, natural, hidden, conf, prefs) {
+    const stored = (conf.pinned || []).filter(k => natural.includes(k) && !hidden.has(k));
+    if (!table.closest("#jrTable") || prefs.jrPinsCustom) return stored;
+    const defaults = journalLecturaKeys(table).filter(k => natural.includes(k) && !hidden.has(k));
+    return [...new Set([...defaults, ...stored])];
+  }
   function applyColumnPrefs() {
     const prefs = readViewPrefs();
     for (const tab of document.querySelectorAll(".tab")) {
@@ -3311,7 +3335,7 @@ function showTab(name) {
         const order = conf.order && conf.order.length
           ? reconcileColumnOrder(conf.order, natural)
           : natural.slice();
-        const pinned = conf.pinned.filter(k => order.includes(k) && !hidden.has(k));
+        const pinned = journalPinnedKeys(table, natural, hidden, conf, prefs);
         const pinSet = new Set(pinned);
         const visual = [...order.filter(k => pinSet.has(k)), ...order.filter(k => !pinSet.has(k))];
         const headerNow = Array.from((table.tHead?.rows?.[0] || table.querySelector("tr"))?.cells || [])
@@ -4016,7 +4040,7 @@ function showTab(name) {
         const displayOrder = conf0.order && conf0.order.length
           ? reconcileColumnOrder(conf0.order, naturalKeys)
           : naturalKeys.slice();
-        const pinned0 = new Set(conf0.pinned);
+        const pinned0 = new Set(journalPinnedKeys(table, naturalKeys, hiddenColumns, conf0, prefs));
         displayOrder.forEach((key, ordIdx) => {
           const th = thByKey[key];
           const labelText = (th?.textContent || "").replace(/\s+/g, " ").trim() || ("Columna " + (ordIdx + 1));
@@ -4052,11 +4076,20 @@ function showTab(name) {
           }, { needOrder: true }));
           const pin = document.createElement("input"); pin.type = "checkbox"; pin.checked = pinned0.has(key);
           pin.setAttribute("aria-label", "Fijar columna " + labelText);
-          pin.addEventListener("change", () => mut(conf => {
-            conf.pinned = pin.checked
-              ? [...new Set([...conf.pinned, key])]
-              : conf.pinned.filter(k => k !== key);
-          }, { rerender: false }));
+          pin.addEventListener("change", () => {
+            mut(conf => {
+              if (table.closest("#jrTable") && !readViewPrefs().jrPinsCustom) conf.pinned = journalLecturaKeys(table);
+              conf.pinned = pin.checked
+                ? [...new Set([...conf.pinned, key])]
+                : conf.pinned.filter(k => k !== key);
+            }, { rerender: false });
+            if (table.closest("#jrTable")) {
+              const latest = readViewPrefs();
+              latest.jrPinsCustom = true;
+              writeViewPrefs(latest);
+              applyColumnPrefs();
+            }
+          });
           const pinLab = document.createElement("span"); pinLab.textContent = "Fijar"; pinLab.style.fontSize = "11px"; pinLab.style.color = "var(--muted,#a5adbb)";
           const width = document.createElement("input"); width.type = "number"; width.min = "40"; width.max = "640"; width.step = "10";
           width.className = "view-prefs-col-width";
@@ -9967,8 +10000,10 @@ function showTab(name) {
   $("ftAcct").addEventListener("change", e => { if (!FUT.setSelectedAccount(e.target.value)) renderFutures(); });
   $("cabAcct").addEventListener("change", e => { FUT.setSelectedAccount(e.target.value); });
   $("ivSetup").addEventListener("change", e => { ivj.setup = e.target.value; renderInvestOps(); });
-  $("calPrev").addEventListener("click", () => { ft.month = shiftMonth(ft.month, -1); renderCalendar(); });
-  $("calNext").addEventListener("click", () => { ft.month = shiftMonth(ft.month, 1); renderCalendar(); });
+  $("calPrev").addEventListener("click", () => { ft.month = shiftMonth(ft.month, -1); renderCalendar(); renderResumenLectura(futFiltered()); });
+  $("calNext").addEventListener("click", () => { ft.month = shiftMonth(ft.month, 1); renderCalendar(); renderResumenLectura(futFiltered()); });
+  if ($("resCalPrev")) $("resCalPrev").addEventListener("click", () => { ft.month = shiftMonth(ft.month, -1); renderCalendar(); renderResumenLectura(futFiltered()); });
+  if ($("resCalNext")) $("resCalNext").addEventListener("click", () => { ft.month = shiftMonth(ft.month, 1); renderCalendar(); renderResumenLectura(futFiltered()); });
   function shiftMonth(ym, d) { const [y, m] = ym.split("-").map(Number); const t = new Date(Date.UTC(y, m - 1 + d, 1)); return t.toISOString().slice(0, 7); }
 
   /* Comisiones automáticas: APAGADAS por defecto. Encenderlas baja el P&L de TODO el
@@ -12300,7 +12335,7 @@ function showTab(name) {
     const fx = $("ftFixAcct"); if (fx) fx.addEventListener("click", bulkAssignAccount);
     renderQE();
     try { paintGateButtons(); } catch (e) { }
-    renderCalendar(); renderEquity(list); renderUnderwater(list); renderDaily(list); renderRolling(list); renderStreakTiles(s);
+    renderCalendar(); renderEquity(list); renderEquityCuenta(list); renderResumenLectura(list); renderUnderwater(list); renderDaily(list); renderRolling(list); renderStreakTiles(s);
     renderDay(); renderBreakdown(list); renderJournalTable(list);
     renderScorecard(list, s); renderRDist(list); renderProto(s); renderErrores(list); renderSesChart(list); renderHourChart(list); renderDowChart(list); renderConsistency(list, s);
     renderFutAccounts();
@@ -12479,7 +12514,7 @@ function showTab(name) {
     if (closed.length < 2) { wrap.innerHTML = `<p class="empty">La curva aparece con 2 operaciones cerradas.</p>`; $("eqMeta").textContent = ""; return; }
     let cum = 0, peak = 0, maxDD = 0; const pts = [{ i: 0, v: 0, dd: 0 }];
     closed.forEach((t, i) => { cum += t.pnlEff; peak = Math.max(peak, cum); const dd = cum - peak; maxDD = Math.min(maxDD, dd); pts.push({ i: i + 1, v: cum, dd, t }); });
-    const W = chartW(wrap), H = 180, pl = 56, pr = 16, pt = 14, pb = 24;
+    const W = chartW(wrap), H = 148, pl = 56, pr = 16, pt = 12, pb = 22;
     const min = Math.min(0, ...pts.map(p => p.v)), max = Math.max(0, ...pts.map(p => p.v));
     const ticks = niceTicks(min, max, 4); const y0 = ticks[0], y1 = ticks[ticks.length - 1];
     const x = i => pl + i / (pts.length - 1) * (W - pl - pr), y = v => pt + (1 - (v - y0) / (y1 - y0 || 1)) * (H - pt - pb);
@@ -12490,7 +12525,7 @@ function showTab(name) {
     const tono = last.v > 0 ? " up" : last.v < 0 ? " down" : "";
     const fmtK = v => Math.abs(v) >= 1e3 ? (v < 0 ? "-$" : "$") + (Math.abs(v) / 1e3).toFixed(1) + "k" : money(v);
     $("eqMeta").innerHTML = `máx. drawdown <span class="neg">${money(maxDD)}</span>`;
-    wrap.innerHTML = `<svg class="chart" id="eqChart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Curva de equity">
+    wrap.innerHTML = `<svg class="chart" id="eqChart" viewBox="0 0 ${W} ${H}" role="img" aria-label="P&L neto desde cero">
       <g class="grid">${ticks.map(v => `<line x1="${pl}" x2="${W - pr}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"></line><text x="${pl - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${fmtK(v)}</text>`).join("")}</g>
       <path class="dd" d="${ddPath}"></path><path class="a1${tono}" d="${area}"></path><path class="s1${tono}" d="${path}"></path>
       <circle class="end${tono}" cx="${x(last.i).toFixed(1)}" cy="${y(last.v).toFixed(1)}" r="4"></circle>
@@ -12499,6 +12534,70 @@ function showTab(name) {
       <g id="eqHover" style="display:none"><line class="xh" y1="${pt}" y2="${H - pb}"></line><circle class="hp" r="4"></circle></g>
       <rect id="eqHit" x="${pl}" y="${pt}" width="${W - pl - pr}" height="${H - pt - pb}" fill="transparent"></rect></svg>`;
     hoverLine($("eqChart"), $("eqHit"), $("eqHover"), wrap, W, pl, pr, pts.length - 1, i => { const p = pts[i]; return { x: x(i), y: y(p.v), html: `<div style="color:var(--muted)">${p.t ? p.t.date + (p.t.time ? " " + p.t.time : "") : "inicio"}</div><div>acumulado <strong>${money(p.v)}</strong></div>${p.t ? `<div>${esc(p.t.instrument)} ${p.t.direction === "short" ? "S" : "L"} · ${money(p.t.pnlEff)}</div>` : ""}${p.dd < 0 ? `<div class="neg">drawdown ${money(p.dd)}</div>` : ""}` }; });
+  }
+  function resumenCapital(list) {
+    const ac = ft.acct && ft.acct !== "__none" ? acctById(ft.acct) : null;
+    if (ac) return Number(ac.size) || 0;
+    let capital = 0;
+    const ids = new Set((list || []).map(t => t.accountId).filter(Boolean));
+    ids.forEach(id => { const a = acctById(id); if (a) capital += Number(a.size) || 0; });
+    if (!capital) (state.settings.accounts || []).forEach(a => { capital += Number(a.size) || 0; });
+    return capital;
+  }
+  function renderEquityCuenta(list) {
+    const wrap = $("eqAcctWrap"), meta = $("eqAcctMeta");
+    if (!wrap) return;
+    const closed = list.filter(t => t.pnlEff != null).slice().reverse();
+    const capital = resumenCapital(list);
+    if (!capital) { wrap.innerHTML = `<p class="empty">La equity de la cuenta aparece cuando la cuenta tiene tamaño.</p>`; if (meta) meta.textContent = ""; return; }
+    if (closed.length < 1) { wrap.innerHTML = `<p class="empty">La equity aparece con operaciones cerradas.</p>`; if (meta) meta.textContent = money(capital); return; }
+    let eq = capital, peak = capital, maxDD = 0;
+    const pts = [{ i: 0, v: capital }];
+    closed.forEach((t, i) => { eq += t.pnlEff; if (eq > peak) peak = eq; const dd = eq - peak; if (dd < maxDD) maxDD = dd; pts.push({ i: i + 1, v: eq, t }); });
+    const W = chartW(wrap), H = 148, pl = 64, pr = 16, pt = 12, pb = 22;
+    const min = Math.min(...pts.map(p => p.v)), max = Math.max(...pts.map(p => p.v));
+    const ticks = niceTicks(min, max, 4); const y0 = ticks[0], y1 = ticks[ticks.length - 1];
+    const span = max - min;
+    const x = i => pl + i / (pts.length - 1) * (W - pl - pr), y = v => pt + (1 - (v - y0) / (y1 - y0 || 1)) * (H - pt - pb);
+    const path = pts.map((p, k) => (k ? "L" : "M") + x(p.i).toFixed(1) + " " + y(p.v).toFixed(1)).join(" ");
+    const last = pts[pts.length - 1];
+    const tono = last.v > capital ? " up" : last.v < capital ? " down" : "";
+    const fmtK = v => (Math.abs(v) >= 1e3 && span >= 2500) ? (v < 0 ? "-$" : "$") + (Math.abs(v) / 1e3).toFixed(1) + "k" : money(v);
+    if (meta) meta.innerHTML = `desde ${money(capital, 2)} · ahora <span class="${last.v >= capital ? "pos" : "neg"}">${money(last.v, 2)}</span>`;
+    wrap.innerHTML = `<svg class="chart" id="eqAcctChart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Equity de la cuenta">
+      <g class="grid">${ticks.map(v => `<line x1="${pl}" x2="${W - pr}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"></line><text x="${pl - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${fmtK(v)}</text>`).join("")}</g>
+      <path class="s1${tono}" d="${path}"></path>
+      <circle class="end${tono}" cx="${x(last.i).toFixed(1)}" cy="${y(last.v).toFixed(1)}" r="4"></circle>
+      <text x="${pl}" y="${H - 6}">inicio</text><text x="${W - pr}" y="${H - 6}" text-anchor="end">${money(last.v, 2)}</text></svg>`;
+  }
+  let resCalSnapped = false;
+  function renderResumenLectura(list) {
+    const grid = $("resCal"), title = $("resCalTitle"), meta = $("resCalMeta"), brk = $("resBreak");
+    if (grid && title && meta) {
+      if (!resCalSnapped) {
+        resCalSnapped = true;
+        if (!(list || []).some(t => String(t.date || "").startsWith(ft.month))) {
+          const last = (list || []).map(t => t.date).filter(Boolean).sort().pop();
+          if (last) ft.month = last.slice(0, 7);
+        }
+      }
+      paintCalendar({ month: ft.month, dm: dayMap(list || []), title, grid, meta, sel: ft.day });
+    }
+    if (!brk) return;
+    const closed = (list || []).filter(t => t.pnlEff != null);
+    if (!closed.length) { brk.innerHTML = `<p class="empty">El desglose aparece con operaciones cerradas.</p>`; return; }
+    const pbName = id => { const p = coll("playbooks").get(id); return p ? p.name : "sin setup"; };
+    const groups = [
+      ["Por setup", t => pbName(t.setupId)],
+      ["Por hora", t => t.time ? hourLabel12(t.time.slice(0, 2)) : "sin hora"],
+      ["Por dirección", t => t.direction === "short" ? "short" : "long"],
+    ];
+    brk.innerHTML = groups.map(([name, fn]) => {
+      const g = {};
+      closed.forEach(t => { const k = fn(t); const o = g[k] || (g[k] = { n: 0, pnl: 0 }); o.n++; o.pnl += t.pnlEff; });
+      const rows = Object.entries(g).sort((a, b) => b[1].pnl - a[1].pnl).slice(0, 5);
+      return `<div><h3>${name}</h3><ol>${rows.map(([k, o]) => `<li><span>${esc(k)} · ${o.n}</span><b class="${o.pnl > 0 ? "pos" : o.pnl < 0 ? "neg" : ""}">${money(o.pnl)}</b></li>`).join("")}</ol></div>`;
+    }).join("");
   }
   function hoverLine(svg, hit, hov, wrap, W, pl, pr, n, at) {
     const tip = $("tip");
@@ -12762,7 +12861,9 @@ function showTab(name) {
     wrap.innerHTML = `<p class="jr-total"><span>Toca una operación para ver el detalle${jrFaltan(totalRango)}</span>${jrSumaHtml(totalRango)}</p><table class="t jr-cards"><thead><tr>${th}<th></th></tr></thead><tbody>${list.map((t, i) => {
       const proto = [t.cStruct, t.cPull, t.cWindow, t.cSize].filter(Boolean).length;
       const estrena = porDia && (!i || (list[i - 1].date || "") !== (t.date || ""));
-      return `<tr data-id="${t.id}"${jrAbiertas.has(t.id) ? ' class="jr-abierta"' : ""}><td><span class="jr-f"><span class="dim">${dowOf(t.date)}</span> ${(t.date || "").slice(5)}</span>${estrena ? jrDiaHtml(t.date, jrSuma(dias.get(t.date || ""))) : ""}${jrFilaHtml(t, pbName(t.setupId), proto, porDia)}</td><td>${esc(t.time ? h12(t.time) : "—")}</td><td>${sesTag(t)}</td><td class="ui">${esc(acctLabel(t.accountId)) || '<span class="dim">—</span>'}</td><td>${esc(t.instrument)}</td><td class="ui">${esc(pbName(t.setupId)) || '<span class="dim">—</span>'}</td><td class="${t.direction === "short" ? "neg" : "pos"}">${t.direction === "short" ? "S" : "L"}</td><td class="r">${t.qty ?? "—"}</td><td class="r">${t.entry ?? "—"}</td><td class="r">${t.stop ?? "—"}</td><td class="r">${t.exit ?? `<button type="button" class="hitstop" data-act="hitstop" title="Marcar que tocó el stop"${t.stop == null ? " disabled" : ""}>abierta${t.stop != null ? " · tocó el stop" : ""}</button>`}</td><td class="r dim">${t.rPlanned == null ? "—" : t.rPlanned.toFixed(1)}</td><td class="r ${t.rReal > 0 ? "pos" : t.rReal < 0 ? "neg" : ""}">${t.rReal == null ? "—" : (t.rReal >= 0 ? "+" : "") + t.rReal.toFixed(2)}</td><td class="r ${t.pnlEff > 0 ? "pos" : t.pnlEff < 0 ? "neg" : ""}">${t.pnlEff == null ? (t.multUnknown ? `<span class="chip warn" title="No hay valor de punto para ${esc(String(t.instrument || ""))}. Escribe el resultado a mano en «Resultado $» o usa un instrumento conocido.">falta $/punto</span>` : "—") : money(t.pnlEff)}</td><td>${esc(t.quality || "")}</td><td class="${proto === 4 ? "pos" : proto <= 2 ? "neg" : ""}">${proto}/4</td><td>${thumbCell(t)}</td><td class="notes">${esc(t.tags || "")}</td><td class="notes">${esc(t.lesson || "")}</td><td class="execs">${Array.isArray(t.executionLedger) && t.executionLedger.length ? `<details><summary>${plu(t.executionLedger.length, "fill", "fills")}</summary><div style="min-width:230px;max-width:330px;max-height:220px;overflow:auto;padding:7px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2)"><ol style="margin:0;padding-left:20px">${t.executionLedger.map(x => `<li style="margin:5px 0"><strong>${x.role === "entry" ? "Entrada" : "Salida"}</strong> · ${esc(x.date || t.date || "")} ${esc(x.time || "")}<br><span class="mono">${esc(String(x.qty ?? "—"))} × ${esc(String(x.price ?? "—"))}</span> · ${x.side === "buy" ? "buy" : x.side === "sell" ? "sell" : esc(String(x.side || "—"))}<br><span class="dim">Comisión ${money(Number(x.fees) || 0)} · ID ${esc(String(x.executionId || x.fingerprint || "sin ID").slice(0, 48))}</span></li>`).join("")}</ol></div></details>` : '<span class="dim">—</span>'}</td><td class="act"><button type="button" class="icon" data-act="edit" title="Editar">✎<span class="jr-movil"> Editar</span></button><button type="button" class="btn ghost sm" data-act="jr" title="Diario de esa sesión">Diario</button><button type="button" class="btn ghost sm" data-act="est" title="Revisar el día en Estudio">Estudio</button></td></tr>`;
+      const abiertaOp = t.exit == null;
+      const clases = [jrAbiertas.has(t.id) ? "jr-abierta" : "", abiertaOp ? "jr-trade-open" : ""].filter(Boolean).join(" ");
+      return `<tr data-id="${t.id}"${clases ? ` class="${clases}"` : ""}${abiertaOp ? ' data-trade-open="1"' : ""}><td><span class="jr-f"><span class="dim">${dowOf(t.date)}</span> ${(t.date || "").slice(5)}</span>${estrena ? jrDiaHtml(t.date, jrSuma(dias.get(t.date || ""))) : ""}${jrFilaHtml(t, pbName(t.setupId), proto, porDia)}</td><td>${esc(t.time ? h12(t.time) : "—")}</td><td>${sesTag(t)}</td><td class="ui">${esc(acctLabel(t.accountId)) || '<span class="dim">—</span>'}</td><td>${esc(t.instrument)}</td><td class="ui">${esc(pbName(t.setupId)) || '<span class="dim">—</span>'}</td><td class="${t.direction === "short" ? "neg" : "pos"}">${t.direction === "short" ? "S" : "L"}</td><td class="r">${t.qty ?? "—"}</td><td class="r">${t.entry ?? "—"}</td><td class="r">${t.stop ?? "—"}</td><td class="r">${t.exit ?? `<button type="button" class="hitstop" data-act="hitstop" title="Marcar que tocó el stop"${t.stop == null ? " disabled" : ""}>abierta${t.stop != null ? " · tocó el stop" : ""}</button>`}</td><td class="r dim">${t.rPlanned == null ? "—" : t.rPlanned.toFixed(1)}</td><td class="r ${t.rReal > 0 ? "pos" : t.rReal < 0 ? "neg" : ""}">${t.rReal == null ? "—" : (t.rReal >= 0 ? "+" : "") + t.rReal.toFixed(2)}</td><td class="r ${t.pnlEff > 0 ? "pos" : t.pnlEff < 0 ? "neg" : ""}">${t.pnlEff == null ? (t.exit == null ? `<span class="jr-open-chip">Abierta</span>` : t.multUnknown ? `<span class="chip warn" title="No hay valor de punto para ${esc(String(t.instrument || ""))}. Escribe el resultado a mano en «Resultado $» o usa un instrumento conocido.">falta $/punto</span>` : "—") : money(t.pnlEff)}</td><td>${esc(t.quality || "")}</td><td class="${proto === 4 ? "pos" : proto <= 2 ? "neg" : ""}">${proto}/4</td><td>${thumbCell(t)}</td><td class="notes">${esc(t.tags || "")}</td><td class="notes">${esc(t.lesson || "")}</td><td class="execs">${Array.isArray(t.executionLedger) && t.executionLedger.length ? `<details><summary>${plu(t.executionLedger.length, "fill", "fills")}</summary><div style="min-width:230px;max-width:330px;max-height:220px;overflow:auto;padding:7px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2)"><ol style="margin:0;padding-left:20px">${t.executionLedger.map(x => `<li style="margin:5px 0"><strong>${x.role === "entry" ? "Entrada" : "Salida"}</strong> · ${esc(x.date || t.date || "")} ${esc(x.time || "")}<br><span class="mono">${esc(String(x.qty ?? "—"))} × ${esc(String(x.price ?? "—"))}</span> · ${x.side === "buy" ? "buy" : x.side === "sell" ? "sell" : esc(String(x.side || "—"))}<br><span class="dim">Comisión ${money(Number(x.fees) || 0)} · ID ${esc(String(x.executionId || x.fingerprint || "sin ID").slice(0, 48))}</span></li>`).join("")}</ol></div></details>` : '<span class="dim">—</span>'}</td><td class="act"><button type="button" class="icon" data-act="edit" title="Editar">✎<span class="jr-movil"> Editar</span></button><button type="button" class="btn ghost sm" data-act="jr" title="Diario de esa sesión">Diario</button><button type="button" class="btn ghost sm" data-act="est" title="Revisar el día en Estudio">Estudio</button></td></tr>`;
     }).join("")}</tbody></table>${total > visibles.length
       ? `<div style="padding:12px 0;text-align:center"><button type="button" class="btn ghost" id="jrMas">Mostrar ${Math.min(JR_TRAMO, total - visibles.length)} más · quedan ${total - visibles.length}</button></div>`
       : ""}`;
@@ -18533,6 +18634,7 @@ function showTab(name) {
     $("credoTrace").hidden = abierto;
     $("credoVacio").hidden = hay || editando;
     $("credoEdit").hidden = !hay || editando;
+    if ($("credoClearSaved")) $("credoClearSaved").hidden = !hay || editando;
     $("credoTrace").textContent = hay
       ? `Antes de operar · ${items.length} reglas leídas hoy · ver`
       : "Antes de operar · escribe las reglas que ninguna máquina puede vigilarte";
@@ -18563,11 +18665,27 @@ function showTab(name) {
   $("credoEmpezar").addEventListener("click", abreCredoEd);
   $("credoCancel").addEventListener("click", () => { $("credoEdBox").hidden = true; renderCredo(); });
   $("credoSave").addEventListener("click", guardaCredo);
+  async function cargaPlantillaCredo() {
+    $("credoText").value = CREDO_PLANTILLA.join("\n");
+    await guardaCredo();
+  }
+  async function borraCredoEntero() {
+    const c = coll("credo");
+    for (const old of c.items.slice()) await c.remove(old.id);
+    $("credoText").value = "";
+    $("credoEdBox").hidden = true;
+    try { localStorage.removeItem(CREDO_VISTO); } catch { }
+    renderCredo();
+    renderCabEmptyInicio();
+  }
   $("credoSeed").addEventListener("click", () => {
     const hay = String($("credoText").value || "").trim();
     $("credoText").value = (hay ? hay + "\n" : "") + CREDO_PLANTILLA.join("\n");
     $("credoText").focus();
   });
+  if ($("credoSeedEmpty")) $("credoSeedEmpty").addEventListener("click", () => { cargaPlantillaCredo(); });
+  if ($("credoClear")) $("credoClear").addEventListener("click", () => { borraCredoEntero(); });
+  if ($("credoClearSaved")) $("credoClearSaved").addEventListener("click", () => { borraCredoEntero(); });
   $("credoOk").addEventListener("click", () => {
     try { localStorage.setItem(CREDO_VISTO, todayISO()); } catch { }
     renderCredo();
@@ -18577,7 +18695,7 @@ function showTab(name) {
     try { localStorage.removeItem(CREDO_VISTO); } catch { }
     renderCredo();
   });
-  coll("credo").subscribe(() => fanout([Z.credo, Z.respaldo]));
+  coll("credo").subscribe(() => { fanout([Z.credo, Z.respaldo]); renderCabEmptyInicio(); });
 
   coll("playbooks").subscribe(() => fanout([Z.futuros, Z.invOps, Z.playbook, Z.contadores, Z.edge, Z.estudio, Z.labs]));
   coll("journal").subscribe(() => fanout([Z.labs]));
@@ -22424,7 +22542,31 @@ function showTab(name) {
     if (est) est.addEventListener("click", () => goTo("estadisticas"));
   }
 
+  function renderCabEmptyInicio() {
+    const box = $("cabEmptyInicio"); if (!box) return;
+    const trades = tradesOf("futuros");
+    const vacio = !trades.length;
+    box.hidden = !vacio;
+    if (!vacio) return;
+    const nube = !!(state.nube || state.store === "cloud" || state.cloud);
+    const where = $("cabEmptyWhere"), copy = $("cabEmptyCopy"), btn = $("cabEmptyPrimary");
+    if (where) where.textContent = nube ? "tu cuenta" : "este navegador";
+    if (copy) copy.textContent = nube
+      ? "Todavía no hay operaciones. Lo que registres se guarda en tu cuenta y se sincroniza entre dispositivos."
+      : "Todavía no hay operaciones. Lo que registres se guarda sólo en este navegador. Crea una cuenta si quieres conservarlo al cambiar de dispositivo.";
+    if (btn) {
+      const hayReglas = credoItems().length > 0;
+      btn.textContent = hayReglas ? "Registrar operación" : "Cargar plantilla de reglas";
+      btn.dataset.emptyAct = hayReglas ? "trade" : "plantilla";
+    }
+  }
+  if ($("cabEmptyPrimary")) $("cabEmptyPrimary").addEventListener("click", () => {
+    const act = $("cabEmptyPrimary").dataset.emptyAct;
+    if (act === "trade") { $("quickBtn")?.click(); return; }
+    cargaPlantillaCredo();
+  });
   function renderCabKpis() {
+    renderCabEmptyInicio();
     const el = $("cabKpis"); if (!el) return;
     const acct = FUT.selectedAccountId() || "";
     let rango = "month", list = FUT.filtered({ rango, acct });
