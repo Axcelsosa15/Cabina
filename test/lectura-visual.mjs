@@ -38,6 +38,15 @@ try {
   await desk.page.evaluate(() => document.querySelector('#tabnav .tabbtn[data-tab="futuros"]').click());
   await desk.page.locator('#ftSeg [data-v="diario"]').click();
   await desk.page.locator('#jrTable tbody tr[data-id]').first().waitFor();
+  const accesoRiesgo = desk.page.locator('#tbSecondary #cdinFab');
+  ok(await accesoRiesgo.count() === 1 && await accesoRiesgo.isVisible() &&
+    await accesoRiesgo.evaluate(el => getComputedStyle(el).position === 'static'),
+    '1440px · Dinámicas está integrado al encabezado, no flotando sobre el journal');
+  await accesoRiesgo.click();
+  ok(await desk.page.locator('#cdinPanel').isVisible(), '1440px · se conserva el acceso al veredicto');
+  await desk.page.locator('#cdinRiesgo').press('Escape');
+  ok(await desk.page.locator('#cdinPanel').isHidden() && await accesoRiesgo.evaluate(el => el === document.activeElement),
+    '1440px · Escape cierra el veredicto y devuelve el foco');
   const fila = await desk.page.locator('#jrTable tbody tr[data-id]').first().evaluate(tr => {
     const cuenta = [...tr.children].find(td => (td.textContent || '').includes('Evaluación') || (td.textContent || '').includes('Fondeada'));
     const cs = cuenta ? getComputedStyle(cuenta) : null;
@@ -91,6 +100,21 @@ try {
   await movil.page.evaluate(() => document.querySelector('#tabnav .tabbtn[data-tab="futuros"]').click());
   await movil.page.locator('#ftSeg [data-v="diario"]').click();
   await movil.page.locator('#jrTable tbody tr[data-id]').first().waitFor();
+  const fabMovil = movil.page.locator('#cdinFab');
+  ok(await fabMovil.isHidden(), '390px · el acceso cerrado no tapa ninguna fila del journal');
+  await movil.page.locator('#tbMoreBtn').click();
+  await fabMovil.click();
+  ok(await movil.page.locator('#cdinPanel').isVisible(), '390px · Más acciones conserva el acceso a Dinámicas');
+  await movil.page.locator('#cdinRiesgo').press('Escape');
+  ok(await movil.page.locator('#cdinPanel').isHidden() &&
+    await movil.page.locator('#tbMoreBtn').evaluate(el => el === document.activeElement) && await fabMovil.isHidden(),
+    '390px · Escape devuelve el foco a Más sin reactivar el flotante');
+  await movil.page.locator('#mobileMoreBtn').click();
+  await movil.page.locator('#cdinMoreBtn').click();
+  ok(await movil.page.locator('#cdinPanel').isVisible(), '390px · el acceso de Más secciones sigue funcionando');
+  await movil.page.locator('#cdinRiesgo').press('Escape');
+  ok(await movil.page.locator('#mobileMoreBtn').evaluate(el => el === document.activeElement),
+    '390px · cerrar Dinámicas del dock devuelve el foco a Más secciones');
   /* El journal del teléfono: por día, una fila por operación, el resto al tocar.
      Los totales se comparan con las operaciones guardadas, no con otro texto
      pintado por la misma función. */
