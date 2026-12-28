@@ -16,6 +16,7 @@
       K1–K18 con especímenes reales del kit. */
 import { chromium } from 'playwright';
 import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sirvePublicado } from './publicado.mjs';
@@ -32,6 +33,27 @@ ok((capa.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length === 0, 'sin hex nuevo en la
 ok([...capa.matchAll(/font-size:\s*([\d.]+)px/g)].every(m => +m[1] >= 11), 'ningún font-size <11px en la capa F3');
 for (const regla of ['.gate-pill', '[disabled]', '.vacio', '.skel', '.btn.guardado-ok', '.kit-grid', 'backdrop-filter: none'])
   ok(capa.includes(regla), `la capa F3 define ${regla}`);
+
+/* El guardado no puede destruir hijos del botón de diario (P1). El
+   mismo código que ejecuta la app se prueba sin depender de un reloj real. */
+{
+  const app = readFileSync(join(raiz, 'app.js'), 'utf8');
+  const fragmento = app.slice(app.indexOf('  let kitUltimoBoton = null;'), app.indexOf('  /* Modalidad:', app.indexOf('  let kitUltimoBoton = null;')));
+  let click, timeout;
+  const classes = new Set();
+  const make = (id, childElementCount, textContent) => ({ id, childElementCount, textContent, isConnected: true, disabled: false, classList: { add: x => classes.add(x), remove: x => classes.delete(x) } });
+  const toggle = make('jBroke', 2, 'no'), save = make('preSave', 0, 'Guardar pre-sesión');
+  const ctx = { state: { day: { date: '2026-12-27' } }, document: { addEventListener: (_, fn) => { click = fn; } }, siSeGuardo: () => {}, setTimeout: fn => { timeout = fn; return 1; }, clearTimeout: () => {} };
+  runInNewContext(fragmento, ctx);
+  click({ target: { closest: () => toggle } }); ctx.siSeGuardo('days/2026-12-27');
+  ok(toggle.textContent === 'no' && !timeout, 'T6: no reemplaza controles compuestos del journal');
+  click({ target: { closest: () => save } }); ctx.siSeGuardo('settings/main');
+  ok(save.textContent === 'Guardar pre-sesión', 'T6: no atribuye un guardado de otra colección');
+  ctx.siSeGuardo('days/2026-12-27');
+  ok(save.textContent === 'Guardado ✓', 'T6: confirma el guardado del día correcto');
+  save.textContent = 'Guardar otra sesión'; timeout();
+  ok(save.textContent === 'Guardar otra sesión', 'T6: el temporizador respeta un rótulo actualizado');
+}
 
 /* El bloqueo de la puerta no sale de un flag de la semilla: tradeGate()
    frena cuando la pre-sesión está incompleta Y el mercado está abierto

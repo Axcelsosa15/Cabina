@@ -573,21 +573,31 @@
      dock, los cierres y los botones gated, cuyo rótulo y pastilla
      gobierna paintGateButtons(). */
   let kitUltimoBoton = null;
+  const kitAvisos = new WeakMap();
   document.addEventListener("click", e => {
     const b = e.target && e.target.closest ? e.target.closest("button") : null;
-    if (!b) return;
-    if (b.closest("#tabnav, .tabnav, .seg, .dock") || b.classList.contains("tabbtn")
-      || b.id === "ftNew" || b.id === "qtGo" || b.dataset.close !== undefined) return;
-    kitUltimoBoton = { el: b, at: Date.now() };
+    kitUltimoBoton = null;
+    // Solo botones de guardado dedicados, sin iconos ni hijos que otro render necesita.
+    if (!b || b.childElementCount || b.disabled || b.id !== "preSave") return;
+    kitUltimoBoton = { el: b, at: Date.now(), path: "days/" + state.day.date };
   }, true);
   const _siSeGuardoF3 = siSeGuardo;
   siSeGuardo = function (clave, msg) {
     _siSeGuardoF3(clave, msg);
-    const u = kitUltimoBoton; kitUltimoBoton = null;
-    if (!u || Date.now() - u.at > 1500 || !u.el.isConnected || u.el.disabled) return;
-    const b = u.el, html0 = b.innerHTML;
+    const u = kitUltimoBoton;
+    if (!u || u.path !== clave) return;
+    kitUltimoBoton = null;
+    if (Date.now() - u.at > 1500 || !u.el.isConnected || u.el.disabled || u.el.childElementCount) return;
+    const b = u.el, previo = kitAvisos.get(b);
+    if (previo) clearTimeout(previo.timer);
+    const texto = previo && b.textContent === "Guardado ✓" ? previo.texto : b.textContent;
     b.classList.add("guardado-ok"); b.textContent = "Guardado ✓";
-    setTimeout(() => { b.classList.remove("guardado-ok"); b.innerHTML = html0; }, 1200);
+    const timer = setTimeout(() => {
+      b.classList.remove("guardado-ok");
+      if (!b.childElementCount && b.textContent === "Guardado ✓") b.textContent = texto;
+      kitAvisos.delete(b);
+    }, 1200);
+    kitAvisos.set(b, { timer, texto });
   };
   /* Modalidad: Tab → teclado (las respuestas al foco son instantáneas);
      puntero → la física suave de la casa. La CSS cuelga de

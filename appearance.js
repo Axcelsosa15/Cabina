@@ -184,7 +184,7 @@
   const RD_GLASS = new Set(['suave','normal','fuerte']);
   const RD_DENSITIES = new Set(['comoda','compacta']);
   const RD_MOTIONS = new Set(['completo','reducido']);
-  const RD_BACKGROUNDS = new Set(['aurora','calor','carbon','ninguno']);
+  const RD_BACKGROUNDS = new Set(['aurora','calor','carbon','oceano','ninguno']);
   const RD_DEFAULTS = Object.freeze({ rdAccent: 'lima', rdGlass: 'normal', rdDensity: 'comoda', rdMotion: 'completo', rdBackground: 'aurora' });
   const parse = value => {
     const obj = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -246,15 +246,17 @@
      minimo que deja los cinco temas a cero. No se oscurece la paleta que
      eligieron: se corrige solo lo que ya era derivado. */
   const SUELO_VISUAL = 5.2;
-  /* Calor oscuro y Carbón Oro SON diseños oscuros: solo en Redesign fuerzan
-     el esquema oscuro (sin tocar tu modo guardado); aurora/ninguno o
-     Clásica lo restauran. Así el texto sobre las manchas nace AA del tema
-     oscuro. Carbón se mide igual que calor en test/diseno-nuevo-editable:
-     su peor compuesto (mancha dorada al máximo, sin contar el blur) deja
-     --dim en 5.26:1 directo y 5.44:1 sobre el cristal. */
+  /* Calor oscuro, Carbón Oro y Océano Profundo SON diseños oscuros: solo
+     en Redesign fuerzan el esquema oscuro (sin tocar tu modo guardado);
+     aurora/ninguno o Clásica lo restauran. Así el texto sobre las manchas
+     nace AA del tema oscuro. Los tres se miden igual en
+     test/diseno-nuevo-editable: su peor compuesto (mancha al máximo, sin
+     contar el blur) deja --dim en 5.26:1 directo y 5.44:1 sobre el cristal
+     en carbón, y en 5.13:1 directo y 5.40:1 sobre el cristal en océano. */
   const esCalor = choice => choice.view==='redesign' && choice.rdBackground==='calor';
   const esCarbon = choice => choice.view==='redesign' && choice.rdBackground==='carbon';
-  const esFondoOscuro = choice => esCalor(choice) || esCarbon(choice);
+  const esOceano = choice => choice.view==='redesign' && choice.rdBackground==='oceano';
+  const esFondoOscuro = choice => esCalor(choice) || esCarbon(choice) || esOceano(choice);
   function effectiveMode(choice=prefs) { return esFondoOscuro(choice) ? 'dark' : TEMAS_GENERADOS[choice.atmosphere] ? (TEMAS_GENERADOS[choice.atmosphere].scheme||'dark') : choice.mode==='system'?(media&&media.matches?'dark':'light'):choice.mode; }
   function effectiveAccent(choice,dark) {
     /* Con una paleta visual el acento se corrige contra el fondo MAS CLARO que
@@ -471,7 +473,7 @@
         ['cabDesignGlass','Intensidad de cristal','rdGlass',[['suave','Suave'],['normal','Normal'],['fuerte','Fuerte']]],
         ['cabDesignDensity','Densidad del diseño','rdDensity',[['comoda','Cómoda'],['compacta','Compacta']]],
         ['cabDesignMotion','Motion','rdMotion',[['completo','Completo'],['reducido','Reducido']]],
-        ['cabDesignBackground','Fondo','rdBackground',[['aurora','Aurora'],['calor','Calor oscuro'],['carbon','Carbón Oro'],['ninguno','Ninguno']]]
+        ['cabDesignBackground','Fondo','rdBackground',[['aurora','Aurora'],['calor','Calor oscuro'],['carbon','Carbón Oro'],['oceano','Océano Profundo'],['ninguno','Ninguno']]]
       ];
       controls.forEach(([id,label,key,options])=>{
         const r=document.createElement('div');r.className='setting-row';
