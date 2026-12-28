@@ -12585,7 +12585,7 @@ function showTab(name) {
     const last = pts[pts.length - 1];
     const tono = last.v > capital ? " up" : last.v < capital ? " down" : "";
     const fmtK = v => (Math.abs(v) >= 1e3 && span >= 2500) ? (v < 0 ? "-$" : "$") + (Math.abs(v) / 1e3).toFixed(1) + "k" : money(v);
-    if (meta) meta.innerHTML = `desde ${money(capital, 2)} · ahora <span class="${eq >= capital ? "pos" : "neg"}">${money(eq, 2)}</span> · todas las operaciones de la cuenta`;
+    if (meta) meta.innerHTML = `desde ${money(capital, 2)} · ahora <span class="${eq >= capital ? "pos" : "neg"}">${money(eq, 2)}</span> · cuenta completa`;
     wrap.innerHTML = `<svg class="chart" id="eqAcctChart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Equity de la cuenta">
       <g class="grid">${ticks.map(v => `<line x1="${pl}" x2="${W - pr}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"></line><text x="${pl - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${fmtK(v)}</text>`).join("")}</g>
       <path class="s1${tono}" d="${path}"></path>

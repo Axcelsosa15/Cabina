@@ -98,7 +98,8 @@ try {
     'las dos curvas de Resumen se distinguen por el título', lectura.titles.join(' | '));
   ok(lectura.pnlTicks.some(t => /\$0|-\$/.test(t) || t === '$0'),
     'la curva de P&L neto arranca en la escala del cero', lectura.pnlTicks.join(' | '));
-  ok(lectura.acctTicks.some(t => /\$4\d,\d{3}|\$5\d,\d{3}|\$\d{2},\d{3}/.test(t)),
+  const baseCuentas = await desk.page.evaluate(() => FUT.accounts().reduce((sum,a)=>sum+(Number(a.size)||0)+(Number(a.total)||0),0));
+  ok(lectura.acctTicks.some(t => Math.abs(dinero(t)-baseCuentas) < 5000),
     'la equity de la cuenta usa la escala del saldo', lectura.acctTicks.join(' | '));
   ok(lectura.calVisible && lectura.brkVisible && lectura.foldsAround === 0,
     'calendario y desglose se ven sin abrir pliegues', JSON.stringify({ cal: lectura.calVisible, brk: lectura.brkHeads }));
