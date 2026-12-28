@@ -3676,7 +3676,14 @@ function showTab(name) {
     const bounds = cabCanvas.getBoundingClientRect(), step = (bounds.width + 12) / canvasCols();
     const items = [...cabLayoutPanels].map(([id, panel]) => {
       const rect = panel.getBoundingClientRect();
-      return { id, hidden: panel.classList.contains("user-view-hidden"),
+      /* Oculto es también el que la hoja de estilos retira del todo sin pasar
+         por la clase: #panelCabCal lleva display:none !important desde el
+         rescate del #180 (PR #191) y no tiene user-view-hidden, así que se
+         medía como los fantasmas de §1 —3x6 en (0,0)— pero se empaquetaba
+         como VISIBLE, y su posición capturada acababa dependiendo de la
+         altura de los demás (al ocultar panelHist bajaba 8 filas: 59→51).
+         Sin rects no hay caja que empaquetar: va con los ocultos, debajo. */
+      return { id, hidden: panel.classList.contains("user-view-hidden") || panel.getClientRects().length === 0,
         x: Math.max(0, Math.round((rect.left - bounds.left) / step)),
         y: Math.max(0, Math.round((rect.top - bounds.top) / 52)),
         w: Math.max(cabCanvasMedia.matches ? 4 : 3, Math.min(canvasCols(), Math.round((rect.width + 12) / step))),
