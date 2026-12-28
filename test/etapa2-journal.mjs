@@ -5,9 +5,29 @@
    abierta que se distingue sin leer la nota. */
 import { chromium } from 'playwright';
 import { sirvePublicado } from './publicado.mjs';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import { construirCurva } from '../engine/quant/curve.js';
 
 const fallos = [];
 const ok = (c, t, d) => { console.log(`  ${c ? '✅' : '❌'} ${t}${d != null ? '   ' + d : ''}`); if (!c) fallos.push(t); };
+
+// Pure regression: same account engine, dated flows, all selected accounts,
+// zero opening balance (known), and only the requested date window.
+{
+  const app = readFileSync(new URL('../app.js',import.meta.url),'utf8');
+  const helper = app.slice(app.indexOf('  function resumenEquity('),app.indexOf('  function renderEquityCuenta('));
+  const ctx = {QE:{construirCurva}}; runInNewContext(helper,ctx);
+  const a = {id:'a',size:1000,total:-1000,ledger:[{kind:'deposit',date:'2026-01-02',amount:100},{kind:'payout',date:'2026-01-04',amount:20}]};
+  const b = {id:'b',size:500,total:0,ledger:[]};
+  const trades = [{accountId:'a',date:'2026-01-03',pnlEff:50}];
+  const all = ctx.resumenEquity([a,b],trades,{desde:'',hasta:''});
+  ok(all.capital===500 && all.eq===630 && JSON.stringify(all.pts.map(p=>p.v))==='[500,600,650,630]','equity completa respeta fechas y cuenta sin operaciones');
+  const zero = ctx.resumenEquity([a],trades,{desde:'',hasta:''});
+  ok(zero.capital===0 && zero.eq===130,'saldo de apertura cero conocido no oculta curva');
+  const window = ctx.resumenEquity([a,b],trades,{desde:'2026-01-03',hasta:'2026-01-03'});
+  ok(window.capital===600 && window.eq===650,'rango usa apertura real y no adelanta retiro');
+}
 
 const server = sirvePublicado();
 await new Promise(r => server.listen(0, '127.0.0.1', r));
@@ -107,8 +127,9 @@ try {
   const eqMeta = await desk.page.locator('#eqAcctMeta').textContent();
   const ahora = dinero((eqMeta || '').split('ahora')[1] || '');
   const desde = dinero((eqMeta || '').split('desde')[1] || '');
-  ok(Math.abs((ahora - desde) - resumenPnl) < 0.05,
-    'la equity de Resumen termina en capital + P&L neto del mismo filtro',
+  const totalFlujos = await desk.page.evaluate(() => FUT.accounts().flatMap(a=>a.ledger||[]).reduce((sum,e)=>sum+(e.kind==="deposit"?Math.abs(e.amount):e.kind==="payout"?-Math.abs(e.amount):0),0));
+  ok(Math.abs((ahora - desde) - resumenPnl - totalFlujos) < 0.05,
+    'la equity termina en capital + P&L de cuentas + flujos reales',
     JSON.stringify({ resumenPnl, desde, ahora, delta: ahora - desde }));
   const journalPnl = await desk.page.evaluate(() => FUT.filtered({ rango: 'all', acct: '' }).filter(t => t.pnlEff != null).reduce((s, t) => s + t.pnlEff, 0));
   ok(Math.abs(journalPnl - resumenPnl) < 0.05,

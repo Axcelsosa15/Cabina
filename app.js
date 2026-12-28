@@ -12341,7 +12341,7 @@ function showTab(name) {
     const fx = $("ftFixAcct"); if (fx) fx.addEventListener("click", bulkAssignAccount);
     renderQE();
     try { paintGateButtons(); } catch (e) { }
-    renderCalendar(); renderEquity(list); renderEquityCuenta(list); renderResumenLectura(list); renderUnderwater(list); renderDaily(list); renderRolling(list); renderStreakTiles(s);
+    renderCalendar(); renderEquity(list); renderEquityCuenta(); renderResumenLectura(list); renderUnderwater(list); renderDaily(list); renderRolling(list); renderStreakTiles(s);
     renderDay(); renderBreakdown(list); renderJournalTable(list);
     renderScorecard(list, s); renderRDist(list); renderProto(s); renderErrores(list); renderSesChart(list); renderHourChart(list); renderDowChart(list); renderConsistency(list, s);
     renderFutAccounts();
@@ -12541,60 +12541,41 @@ function showTab(name) {
       <rect id="eqHit" x="${pl}" y="${pt}" width="${W - pl - pr}" height="${H - pt - pb}" fill="transparent"></rect></svg>`;
     hoverLine($("eqChart"), $("eqHit"), $("eqHover"), wrap, W, pl, pr, pts.length - 1, i => { const p = pts[i]; return { x: x(i), y: y(p.v), html: `<div style="color:var(--muted)">${p.t ? p.t.date + (p.t.time ? " " + p.t.time : "") : "inicio"}</div><div>acumulado <strong>${money(p.v)}</strong></div>${p.t ? `<div>${esc(p.t.instrument)} ${p.t.direction === "short" ? "S" : "L"} · ${money(p.t.pnlEff)}</div>` : ""}${p.dd < 0 ? `<div class="neg">drawdown ${money(p.dd)}</div>` : ""}` }; });
   }
-  function resumenCuentas(list) {
+  function resumenCuentas() {
     if (ft.acct === "__none") return [];
-    if (ft.acct && acctById(ft.acct)) return [acctById(ft.acct)];
-    const ids = [...new Set((list || []).map(t => t.accountId).filter(id => acctById(id)))];
-    if (ids.length) return ids.map(acctById);
+    if (ft.acct) return acctById(ft.acct) ? [acctById(ft.acct)] : [];
     return (state.settings.accounts || []).slice();
   }
-  function resumenLedger(a, pred) {
-    const led = a.ledger || [];
-    const sum = k => led.filter(e => e.kind === k && pred(e)).reduce((s, e) => s + Math.abs(Number(e.amount) || 0), 0);
-    return sum("deposit") - sum("payout");
-  }
-  function resumenCapital(list) {
-    const cuentas = resumenCuentas(list);
-    if (!cuentas.length) return 0;
-    const { desde } = ventanaDe({ rango: ft.range });
-    const ids = new Set(cuentas.map(a => a.id));
-    let capital = 0;
-    cuentas.forEach(a => {
-      capital += (Number(a.size) || 0) + (Number(a.total) || 0);
-      capital += resumenLedger(a, e => !desde || !e.date || e.date < desde);
-    });
-    if (desde) {
-      tradesOf("futuros").forEach(t => {
-        if (!ids.has(t.accountId) || t.pnlEff == null || (t.date || "") >= desde) return;
-        if (ft.setup && t.setupId !== ft.setup) return;
-        if (ft.instr && t.instrument !== ft.instr) return;
-        capital += t.pnlEff;
-      });
+  // Equity real de las cuentas seleccionadas, no una curva hipotética de
+  // un setup. Usa el mismo motor de cuenta y los mismos depósitos/retiros.
+  function resumenEquity(cuentas, operaciones, {desde, hasta}) {
+    if (!cuentas.length || cuentas.some(a => !(Number(a.size) > 0))) return null;
+    const ids = new Set(cuentas.map(a=>a.id));
+    let inicio = cuentas.reduce((sum,a)=>sum+Number(a.size)+(Number(a.total)||0),0);
+    const movimientos = [];
+    for (const a of cuentas) for (const e of a.ledger || []) {
+      if (e.kind !== "deposit" && e.kind !== "payout") continue;
+      const monto = Math.abs(Number(e.amount)||0);
+      if (!e.date) {inicio += e.kind === "deposit" ? monto : -monto; continue;}
+      movimientos.push({fecha:e.date,tipo:e.kind === "deposit" ? "deposito" : "retiro",monto});
     }
-    return capital;
+    const ops = operaciones.filter(t=>ids.has(t.accountId) && t.pnlEff != null).slice().reverse()
+      .map((t,i)=>({fecha:t.date,orden:i,pnl:t.pnlEff}));
+    const curve = QE.construirCurva(ops,{saldoInicial:inicio,movimientos}).value;
+    if (!curve) return null;
+    const previo = desde ? curve.dias.filter(d=>d.fecha<desde).at(-1) : null;
+    const capital = previo?.cierre ?? curve.saldoInicial;
+    const dias = curve.dias.filter(d=>(!desde||d.fecha>=desde)&&(!hasta||d.fecha<=hasta));
+    const pts = [{i:0,v:capital},...dias.map((d,i)=>({i:i+1,v:d.cierre,date:d.fecha}))];
+    return {capital,pts,eq:pts.at(-1).v};
   }
-  function resumenLedgerVentana(list) {
-    const { desde, hasta } = ventanaDe({ rango: ft.range });
-    if (!desde && !hasta) return 0;
-    return resumenCuentas(list).reduce((s, a) => s + resumenLedger(a, e => {
-      if (!e.date) return false;
-      if (desde && e.date < desde) return false;
-      if (hasta && e.date > hasta) return false;
-      return true;
-    }), 0);
-  }
-  function renderEquityCuenta(list) {
+  function renderEquityCuenta() {
     const wrap = $("eqAcctWrap"), meta = $("eqAcctMeta");
     if (!wrap) return;
-    const closed = list.filter(t => t.pnlEff != null).slice().reverse();
-    const capital = resumenCapital(list);
-    if (!capital) { wrap.innerHTML = `<p class="empty">La equity de la cuenta aparece cuando la cuenta tiene tamaño.</p>`; if (meta) meta.textContent = ""; return; }
-    if (closed.length < 1) { wrap.innerHTML = `<p class="empty">La equity aparece con operaciones cerradas.</p>`; if (meta) meta.textContent = money(capital); return; }
-    let eq = capital, peak = capital, maxDD = 0;
-    const pts = [{ i: 0, v: capital }];
-    closed.forEach((t, i) => { eq += t.pnlEff; if (eq > peak) peak = eq; const dd = eq - peak; if (dd < maxDD) maxDD = dd; pts.push({ i: i + 1, v: eq, t }); });
-    eq += resumenLedgerVentana(list);
-    if (pts.length) pts[pts.length - 1] = Object.assign({}, pts[pts.length - 1], { v: eq });
+    const projection = resumenEquity(resumenCuentas(),tradesOf("futuros"),ventanaDe({rango:ft.range}));
+    if (!projection) { wrap.innerHTML = `<p class="empty">La equity aparece cuando todas las cuentas seleccionadas tienen tamaño.</p>`; if (meta) meta.textContent = ""; return; }
+    const {capital,pts,eq} = projection;
+    if (pts.length < 2) { wrap.innerHTML = `<p class="empty">Sin movimientos de capital ni operaciones cerradas en el rango.</p>`; if (meta) meta.textContent = money(capital); return; }
     const W = chartW(wrap), H = 148, pl = 64, pr = 16, pt = 12, pb = 22;
     const min = Math.min(...pts.map(p => p.v)), max = Math.max(...pts.map(p => p.v));
     const ticks = niceTicks(min, max, 4); const y0 = ticks[0], y1 = ticks[ticks.length - 1];
@@ -12604,7 +12585,7 @@ function showTab(name) {
     const last = pts[pts.length - 1];
     const tono = last.v > capital ? " up" : last.v < capital ? " down" : "";
     const fmtK = v => (Math.abs(v) >= 1e3 && span >= 2500) ? (v < 0 ? "-$" : "$") + (Math.abs(v) / 1e3).toFixed(1) + "k" : money(v);
-    if (meta) meta.innerHTML = `desde ${money(capital, 2)} · ahora <span class="${eq >= capital ? "pos" : "neg"}">${money(eq, 2)}</span>`;
+    if (meta) meta.innerHTML = `desde ${money(capital, 2)} · ahora <span class="${eq >= capital ? "pos" : "neg"}">${money(eq, 2)}</span> · todas las operaciones de la cuenta`;
     wrap.innerHTML = `<svg class="chart" id="eqAcctChart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Equity de la cuenta">
       <g class="grid">${ticks.map(v => `<line x1="${pl}" x2="${W - pr}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"></line><text x="${pl - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${fmtK(v)}</text>`).join("")}</g>
       <path class="s1${tono}" d="${path}"></path>
