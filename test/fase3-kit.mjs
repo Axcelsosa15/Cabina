@@ -8,8 +8,8 @@
    §4 T5 tabla/calendario: columna SEM de 88px, cabeceras de día en
       Plex Condensed a 11px, th de table.t con respiro; en móvil la
       SEM sigue oculta y la rejilla vuelve a 7 columnas;
-   §5 T6 guardado en el sitio: al guardar la pre-sesión, el propio
-      botón confirma «Guardado ✓» y recupera su rótulo;
+   §5 T6 guardado en el sitio: al guardar la pre-sesión, el aviso visible
+      confirma «Guardado ✓» tras la escritura y el botón conserva su rótulo;
    §6 T6 motion por modalidad: Tab marca html[data-input=keyboard] y
       el ratón lo devuelve a pointer;
    §7 T7 patrones: Ajustes → Apariencia enseña los 18 componentes
@@ -39,11 +39,11 @@ for (const regla of ['.gate-pill', '[disabled]', '.vacio', '.skel', '.btn.guarda
 {
   const app = readFileSync(join(raiz, 'app.js'), 'utf8');
   const fragmento = app.slice(app.indexOf('  let kitUltimoBoton = null;'), app.indexOf('  /* Modalidad:', app.indexOf('  let kitUltimoBoton = null;')));
-  let click, timeout;
+  let click, timeout, mensaje = '';
   const classes = new Set();
   const make = (id, childElementCount, textContent) => ({ id, childElementCount, textContent, isConnected: true, disabled: false, classList: { add: x => classes.add(x), remove: x => classes.delete(x) } });
   const toggle = make('jBroke', 2, 'no'), save = make('preSave', 0, 'Guardar pre-sesión');
-  const ctx = { state: { day: { date: '2026-12-27' } }, document: { addEventListener: (_, fn) => { click = fn; } }, siSeGuardo: () => {}, setTimeout: fn => { timeout = fn; return 1; }, clearTimeout: () => {} };
+  const ctx = { state: { day: { date: '2026-12-27' } }, document: { addEventListener: (_, fn) => { click = fn; } }, siSeGuardo: () => {}, sesSel: () => 'asia', preFlash: txt => { mensaje = txt; }, setTimeout: fn => { timeout = fn; return 1; }, clearTimeout: () => {} };
   runInNewContext(fragmento, ctx);
   click({ target: { closest: () => toggle } }); ctx.siSeGuardo('days/2026-12-27');
   ok(toggle.textContent === 'no' && !timeout, 'T6: no reemplaza controles compuestos del journal');
@@ -53,6 +53,15 @@ for (const regla of ['.gate-pill', '[disabled]', '.vacio', '.skel', '.btn.guarda
   ok(save.textContent === 'Guardado ✓', 'T6: confirma el guardado del día correcto');
   save.textContent = 'Guardar otra sesión'; timeout();
   ok(save.textContent === 'Guardar otra sesión', 'T6: el temporizador respeta un rótulo actualizado');
+  // El botón desaparece después de cerrar la pre-sesión, pero el aviso no.
+  save.hidden = true;
+  click({ target: { closest: () => save } });
+  runInNewContext('kitUltimoBoton.confirmacion = "Asia: guardada completa"; kitUltimoBoton.ses = "asia";', ctx);
+  click({ target: { closest: () => null } });
+  ctx.siSeGuardo('settings/main');
+  ok(!mensaje, 'T6: sin confirmar el día no se anuncia guardado visible');
+  ctx.siSeGuardo('days/2026-12-27');
+  ok(mensaje === 'Guardado ✓ · Asia: guardada completa', 'T6: confirma en el aviso visible aunque el botón se oculte');
 }
 
 /* El bloqueo de la puerta no sale de un flag de la semilla: tradeGate()
@@ -68,6 +77,12 @@ const b = await chromium.launch();
 
 async function pagina(w, h, view, movil = false) {
   const ctx = await b.newContext({ viewport: { width: w, height: h }, hasTouch: movil, isMobile: movil });
+  // El escenario es local; la carga de fuentes externas no debe alterar la
+  // breve ventana de confirmación de guardado ni introducir esperas de red.
+  await ctx.route('**/*', route => {
+    const u = route.request().url();
+    return u.startsWith(BASE) || /^(data:|blob:)/.test(u) ? route.continue() : route.abort();
+  });
   const pag = await ctx.newPage();
   await pag.goto(BASE);
   await pag.evaluate(([s, v]) => {
@@ -109,6 +124,25 @@ const irA = async (pag, tab) => {
     'T2: el botón gated dice solo la acción', JSON.stringify(bloqueado));
   ok(bloqueado.pillVisible && /completa la preparación/.test(bloqueado.pill || ''),
     'T2: el estado vive en la pastilla separada', bloqueado.pill);
+  // El ancho del documento por sí solo no detecta una pestaña recortada
+  // dentro del segmento desplazable (Pre-sesión perdía 78 px a 1440).
+  for (const width of [390, 768, 1101, 1280, 1440]) {
+    await pag.setViewportSize({ width, height: 900 });
+    const m = await pag.evaluate(() => {
+      const nav = document.getElementById('ftSeg');
+      const bar = document.querySelector('.cab-futures-toolbar');
+      const pill = document.querySelector('#ftNew + .gate-pill');
+      const n = nav.getBoundingClientRect(), b = bar.getBoundingClientRect(), p = pill.getBoundingClientRect();
+      return { nav: n.width, scroll: nav.scrollWidth - nav.clientWidth,
+        lastClip: Math.max(0, nav.lastElementChild.getBoundingClientRect().right - n.right),
+        page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        pillRight: p.right, barRight: b.right, pillWidth: p.width };
+    });
+    ok(m.nav > 100 && m.scroll <= 1 && m.lastClip <= 1 && m.page <= 1 &&
+      m.pillWidth > 0 && m.pillRight <= m.barRight + 1,
+      `T2: ${width}px · todas las vistas y el aviso caben completos`, JSON.stringify(m));
+  }
+  await pag.setViewportSize({ width: 1440, height: 900 });
   /* Desbloqueo: marcar todos los pasos de la pre-sesión en la Cabina. */
   await irA(pag, 'cabina');
   const cajas = pag.locator('input[id^="chk_"]');
@@ -179,11 +213,24 @@ const irA = async (pag, tab) => {
   const [ctx, pag] = await pagina(1440, 900, 'clasica');
   await irA(pag, 'cabina');
   const antes = await pag.evaluate(() => document.getElementById('preSave')?.textContent.trim());
+  // Observar ANTES del clic: el estado dura 1,2 s y la llamada de Playwright
+  // puede regresar después de ese intervalo. No basta con mirar un fotograma.
+  await pag.evaluate(() => {
+    const el = document.getElementById('preSaved');
+    window.__f3GuardadoVisto = false;
+    const observer = new MutationObserver(() => {
+      if (el.getClientRects().length && el.textContent.trim().startsWith('Guardado ✓')) {
+        window.__f3GuardadoVisto = true;
+        observer.disconnect();
+      }
+    });
+    observer.observe(el, { childList: true, characterData: true, subtree: true,
+      attributes: true, attributeFilter: ['class'] });
+  });
   await pag.click('#preSave');
-  const confirmado = await pag.waitForFunction(() =>
-    document.getElementById('preSave')?.textContent.trim() === 'Guardado ✓', null, { timeout: 4000 })
+  const confirmado = await pag.waitForFunction(() => window.__f3GuardadoVisto === true, null, { timeout: 4000 })
     .then(() => true).catch(() => false);
-  ok(confirmado, 'T6: el botón que guarda confirma en el sitio («Guardado ✓»)', `antes: ${antes}`);
+  ok(confirmado, 'T6: el aviso visible confirma en el sitio («Guardado ✓»)', `antes: ${antes}`);
   await pag.waitForFunction(a =>
     document.getElementById('preSave')?.textContent.trim() === a, antes, { timeout: 4000 }).catch(() => {});
   const despues = await pag.evaluate(() => document.getElementById('preSave')?.textContent.trim());

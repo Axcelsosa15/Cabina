@@ -576,7 +576,9 @@
   const kitAvisos = new WeakMap();
   document.addEventListener("click", e => {
     const b = e.target && e.target.closest ? e.target.closest("button") : null;
-    kitUltimoBoton = null;
+    // Las acciones internas de render también producen clics: no deben borrar
+    // un guardado pendiente. Reabrir sí invalida el aviso de esa pre-sesión.
+    if (b && b.id === "preReopen") kitUltimoBoton = null;
     // Solo botones de guardado dedicados, sin iconos ni hijos que otro render necesita.
     if (!b || b.childElementCount || b.disabled || b.id !== "preSave") return;
     kitUltimoBoton = { el: b, at: Date.now(), path: "days/" + state.day.date };
@@ -588,7 +590,14 @@
     if (!u || u.path !== clave) return;
     kitUltimoBoton = null;
     if (Date.now() - u.at > 1500 || !u.el.isConnected || u.el.disabled || u.el.childElementCount) return;
-    const b = u.el, previo = kitAvisos.get(b);
+    const b = u.el;
+    // renderPreSession oculta Guardar al cerrar el checklist, antes incluso
+    // de que llegue la confirmación. El aviso visible existente es #preSaved.
+    if (b.hidden) {
+      if (u.confirmacion && u.ses === sesSel()) preFlash("Guardado ✓ · " + u.confirmacion);
+      return;
+    }
+    const previo = kitAvisos.get(b);
     if (previo) clearTimeout(previo.timer);
     const texto = previo && b.textContent === "Guardado ✓" ? previo.texto : b.textContent;
     b.classList.add("guardado-ok"); b.textContent = "Guardado ✓";
@@ -4816,13 +4825,18 @@ function showTab(name) {
   // El aviso se queda en el panel de la pre-sesión: flash() escribe en «Sesión de hoy».
   function preFlash(msg) { const el = $("preSaved"); if (!el) return; el.textContent = msg; clearTimeout(timers.preflash); timers.preflash = setTimeout(() => { el.textContent = ""; }, 3500); }
   $("preSave").addEventListener("click", () => {
-    if (preNubePendiente()) return;
-    if (!state.settings.checks.length) { preFlash("añade pasos a la lista antes de guardarla"); return; }
+    if (preNubePendiente()) { kitUltimoBoton = null; return; }
+    if (!state.settings.checks.length) { kitUltimoBoton = null; preFlash("añade pasos a la lista antes de guardarla"); return; }
     const d = state.day; d.pres = d.pres || {};
     const snap = preSnapshot(); d.pres[sesSel()] = snap;
-    persistDay(); renderChecklist(); renderHistory(); invalidatePre();
     const falta = snap.total - snap.done;
-    preFlash(`${sesShort(snap.ses)}: ${falta ? `guardada con ${plu(falta, "paso sin marcar", "pasos sin marcar")}` : "guardada completa"}`);
+    const confirmacion = `${sesShort(snap.ses)}: ${falta ? `guardada con ${plu(falta, "paso sin marcar", "pasos sin marcar")}` : "guardada completa"}`;
+    if (kitUltimoBoton && kitUltimoBoton.el === $("preSave")) {
+      kitUltimoBoton.confirmacion = confirmacion;
+      kitUltimoBoton.ses = snap.ses;
+    }
+    preFlash(state.demo ? "Pre-sesión de ejemplo · no se guarda" : `Guardando pre-sesión de ${sesShort(snap.ses)}…`);
+    persistDay(); renderChecklist(); renderHistory(); invalidatePre();
   });
   $("preReopen").addEventListener("click", () => {
     if (preNubePendiente()) return;
