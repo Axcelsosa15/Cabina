@@ -30,7 +30,12 @@ const html = readFileSync(join(raiz, 'index.html'), 'utf8');
 
 /* ── §0 · disciplina de la capa nueva ─────────────────────────────── */
 const ini = html.indexOf('DETALLE RONDA 2');
-const capa = html.slice(ini, html.indexOf('</style>', ini)).replace(/\/\*[\s\S]*?\*\//g, ' ');
+/* FASE 3: la capa del kit (F3) cierra ahora el <style>; la disciplina de
+   esta suite manda sobre la capa RONDA 2, así que su corte termina donde
+   empieza la capa siguiente. Antes el corte llegaba a </style> porque
+   RONDA 2 era la última capa: el invariante no cambia, cambia el límite. */
+const finF3 = html.indexOf('FASE 3 · KIT', ini);
+const capa = html.slice(ini, finF3 > 0 ? finF3 : html.indexOf('</style>', ini)).replace(/\/\*[\s\S]*?\*\//g, ' ');
 ok(ini > 0, 'la capa DETALLE RONDA 2 existe al final del último <style>');
 ok(!/#[0-9a-fA-F]{3,8}\b/.test(capa), 'capa RONDA 2: cero hex nuevo');
 ok(!capa.includes('blur(') && !capa.includes('backdrop-filter'), 'capa RONDA 2: cero blur nuevo');

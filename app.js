@@ -562,6 +562,62 @@
     if (!sinGuardar.size) sinGuardarMotivo = "";
     setStoreLabel();
   }
+
+  /* ── FASE 3 · GUARDADO EN EL SITIO (#68) Y MODALIDAD DE ENTRADA (#64) ──
+     La confirmación de guardado vive también en el botón que guardó:
+     siSeGuardo es el único «se guardó» de la casa, así que se envuelve
+     aquí y no en cada formulario. Se recuerda el último botón pulsado
+     (en captura, antes de que corra su manejador) y, si el guardado
+     llega dentro de 1,5 s, ese botón dice «Guardado ✓» durante 1,2 s y
+     recupera su contenido. Fuera: navegación, pestañas, segmentos, el
+     dock, los cierres y los botones gated, cuyo rótulo y pastilla
+     gobierna paintGateButtons(). */
+  let kitUltimoBoton = null;
+  const kitAvisos = new WeakMap();
+  document.addEventListener("click", e => {
+    const b = e.target && e.target.closest ? e.target.closest("button") : null;
+    // Las acciones internas de render también producen clics: no deben borrar
+    // un guardado pendiente. Reabrir sí invalida el aviso de esa pre-sesión.
+    if (b && b.id === "preReopen") kitUltimoBoton = null;
+    // Solo botones de guardado dedicados, sin iconos ni hijos que otro render necesita.
+    if (!b || b.childElementCount || b.disabled || b.id !== "preSave") return;
+    kitUltimoBoton = { el: b, at: Date.now(), path: "days/" + state.day.date };
+  }, true);
+  const _siSeGuardoF3 = siSeGuardo;
+  siSeGuardo = function (clave, msg) {
+    _siSeGuardoF3(clave, msg);
+    const u = kitUltimoBoton;
+    if (!u || u.path !== clave) return;
+    kitUltimoBoton = null;
+    if (Date.now() - u.at > 1500 || !u.el.isConnected || u.el.disabled || u.el.childElementCount) return;
+    const b = u.el;
+    // renderPreSession oculta Guardar al cerrar el checklist, antes incluso
+    // de que llegue la confirmación. El aviso visible existente es #preSaved.
+    if (b.hidden) {
+      if (u.confirmacion && u.ses === sesSel()) preFlash("Guardado ✓ · " + u.confirmacion);
+      return;
+    }
+    const previo = kitAvisos.get(b);
+    if (previo) clearTimeout(previo.timer);
+    const texto = previo && b.textContent === "Guardado ✓" ? previo.texto : b.textContent;
+    b.classList.add("guardado-ok"); b.textContent = "Guardado ✓";
+    const timer = setTimeout(() => {
+      b.classList.remove("guardado-ok");
+      if (!b.childElementCount && b.textContent === "Guardado ✓") b.textContent = texto;
+      kitAvisos.delete(b);
+    }, 1200);
+    kitAvisos.set(b, { timer, texto });
+  };
+  /* Modalidad: Tab → teclado (las respuestas al foco son instantáneas);
+     puntero → la física suave de la casa. La CSS cuelga de
+     html[data-input]; el atributo lo mantiene este par de escuchas. */
+  document.addEventListener("keydown", e => {
+    if (e.key === "Tab") document.documentElement.dataset.input = "keyboard";
+  }, true);
+  document.addEventListener("pointerdown", () => {
+    document.documentElement.dataset.input = "pointer";
+  }, true);
+
   const motivoDb = e => (e && e.code) || (e && e.name) || "error";
 
   /* El botón abre el diálogo. No lleva manejador de teclado: un <button> ya
@@ -3639,7 +3695,14 @@ function showTab(name) {
     const bounds = cabCanvas.getBoundingClientRect(), step = (bounds.width + 12) / canvasCols();
     const items = [...cabLayoutPanels].map(([id, panel]) => {
       const rect = panel.getBoundingClientRect();
-      return { id, hidden: panel.classList.contains("user-view-hidden"),
+      /* Oculto es también el que la hoja de estilos retira del todo sin pasar
+         por la clase: #panelCabCal lleva display:none !important desde el
+         rescate del #180 (PR #191) y no tiene user-view-hidden, así que se
+         medía como los fantasmas de §1 —3x6 en (0,0)— pero se empaquetaba
+         como VISIBLE, y su posición capturada acababa dependiendo de la
+         altura de los demás (al ocultar panelHist bajaba 8 filas: 59→51).
+         Sin rects no hay caja que empaquetar: va con los ocultos, debajo. */
+      return { id, hidden: panel.classList.contains("user-view-hidden") || panel.getClientRects().length === 0,
         x: Math.max(0, Math.round((rect.left - bounds.left) / step)),
         y: Math.max(0, Math.round((rect.top - bounds.top) / 52)),
         w: Math.max(cabCanvasMedia.matches ? 4 : 3, Math.min(canvasCols(), Math.round((rect.width + 12) / step))),
@@ -4762,13 +4825,18 @@ function showTab(name) {
   // El aviso se queda en el panel de la pre-sesión: flash() escribe en «Sesión de hoy».
   function preFlash(msg) { const el = $("preSaved"); if (!el) return; el.textContent = msg; clearTimeout(timers.preflash); timers.preflash = setTimeout(() => { el.textContent = ""; }, 3500); }
   $("preSave").addEventListener("click", () => {
-    if (preNubePendiente()) return;
-    if (!state.settings.checks.length) { preFlash("añade pasos a la lista antes de guardarla"); return; }
+    if (preNubePendiente()) { kitUltimoBoton = null; return; }
+    if (!state.settings.checks.length) { kitUltimoBoton = null; preFlash("añade pasos a la lista antes de guardarla"); return; }
     const d = state.day; d.pres = d.pres || {};
     const snap = preSnapshot(); d.pres[sesSel()] = snap;
-    persistDay(); renderChecklist(); renderHistory(); invalidatePre();
     const falta = snap.total - snap.done;
-    preFlash(`${sesShort(snap.ses)}: ${falta ? `guardada con ${plu(falta, "paso sin marcar", "pasos sin marcar")}` : "guardada completa"}`);
+    const confirmacion = `${sesShort(snap.ses)}: ${falta ? `guardada con ${plu(falta, "paso sin marcar", "pasos sin marcar")}` : "guardada completa"}`;
+    if (kitUltimoBoton && kitUltimoBoton.el === $("preSave")) {
+      kitUltimoBoton.confirmacion = confirmacion;
+      kitUltimoBoton.ses = snap.ses;
+    }
+    preFlash(state.demo ? "Pre-sesión de ejemplo · no se guarda" : `Guardando pre-sesión de ${sesShort(snap.ses)}…`);
+    persistDay(); renderChecklist(); renderHistory(); invalidatePre();
   });
   $("preReopen").addEventListener("click", () => {
     if (preNubePendiente()) return;
@@ -10581,7 +10649,21 @@ function showTab(name) {
       const b = $(id); if (!b) return;
       b.classList.toggle("gated", g.blocked);
       b.title = tit;
-      b.textContent = g.blocked ? "⚠ " + txt : txt;
+      b.textContent = txt;
+      /* FASE 3 · K1 gated (plan v2 F3-T2): el estado no va dentro del
+         botón como una frase larga; va en una pastilla hermana
+         (.gate-pill), para que la acción se lea a secas y el aviso no
+         se pierda dentro del rótulo. Sin bloqueo, la pastilla se va. */
+      let pill = b.parentElement ? b.parentElement.querySelector(`.gate-pill[data-for="${id}"]`) : null;
+      if (g.blocked) {
+        if (!pill) {
+          pill = document.createElement("span");
+          pill.className = "gate-pill"; pill.dataset.for = id;
+          b.after(pill);
+        }
+        pill.textContent = "⚠ completa la preparación";
+        pill.title = tit;
+      } else if (pill) pill.remove();
     });
   }
 

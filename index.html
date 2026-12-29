@@ -6925,7 +6925,9 @@ html[data-cabina-view="redesign"] body {
    oscuro (manchas de calor difusas en movimiento lento, solo
    transform/opacity, velo oscuro para AA), carbón oro (carbón casi
    negro con resplandores dorados difusos desde las esquinas, misma
-   técnica, deriva y velo para AA) o ninguno. Reduced-motion
+   técnica, deriva y velo para AA), océano profundo (azul petróleo
+   con profundidad verde-azul en oleadas lentas, misma técnica,
+   deriva y velo para AA) o ninguno. Reduced-motion
    editable y prefers-reduced-motion dejan todo estático. */
 html[data-cabina-view="redesign"] .traza-sheet{
   background:color-mix(in srgb,black 45%,transparent);
@@ -6963,7 +6965,7 @@ html[data-cabina-view="redesign"] .traza-esc-card{
     border-color:color-mix(in srgb,var(--rd-accent) 70%,var(--rd-border))}}
 html[data-cabina-view="redesign"][data-rd-motion="completo"] .traza-card{
   animation:rd-design-rise var(--rd-motion) var(--rd-ease) backwards}
-/* Fondo: ninguno apaga la aurora; calor oscuro y carbón oro la sustituyen. */
+/* Fondo: ninguno apaga la aurora; calor, carbón y océano la sustituyen. */
 html[data-cabina-view="redesign"][data-rd-background="ninguno"] body::before{display:none}
 @keyframes rd-calor{
   from{transform:scale(1.12) translate3d(-2%,-1%,0);opacity:.82}
@@ -6999,9 +7001,27 @@ html[data-cabina-view="redesign"][data-rd-background="carbon"] body::before{
   filter:blur(42px) saturate(1.3);
   transform:scale(1.16);will-change:transform,opacity;
   animation:rd-carbon 22s ease-in-out infinite alternate}
+@keyframes rd-oceano{
+  from{transform:scale(1.1) translate3d(-1.5%,1%,0);opacity:.85}
+  to{transform:scale(1.18) translate3d(2%,-1.5%,0);opacity:1}}
+html[data-cabina-view="redesign"][data-rd-background="oceano"] body::before{
+  background:
+    linear-gradient(color-mix(in srgb,black 52%,transparent),
+      color-mix(in srgb,black 52%,transparent)),
+    radial-gradient(56rem 36rem at 10% -6%,
+      color-mix(in srgb,var(--rd-info) 34%,transparent),transparent 62%),
+    radial-gradient(50rem 34rem at 90% 10%,
+      color-mix(in srgb,var(--rd-pos) 20%,transparent),transparent 60%),
+    radial-gradient(54rem 38rem at 50% 108%,
+      color-mix(in srgb,var(--rd-info) 22%,transparent),transparent 62%),
+    color-mix(in srgb,black 92%,var(--rd-info));
+  filter:blur(42px) saturate(1.35);
+  transform:scale(1.14);will-change:transform,opacity;
+  animation:rd-oceano 24s ease-in-out infinite alternate}
 html[data-cabina-view="redesign"][data-rd-motion="reducido"] .traza-card,
 html[data-cabina-view="redesign"][data-rd-motion="reducido"][data-rd-background="calor"] body::before,
-html[data-cabina-view="redesign"][data-rd-motion="reducido"][data-rd-background="carbon"] body::before{
+html[data-cabina-view="redesign"][data-rd-motion="reducido"][data-rd-background="carbon"] body::before,
+html[data-cabina-view="redesign"][data-rd-motion="reducido"][data-rd-background="oceano"] body::before{
   animation:none}
 html[data-cabina-view="redesign"][data-rd-motion="reducido"] .traza-cifra,
 html[data-cabina-view="redesign"][data-rd-motion="reducido"] .traza-esc-card{transition:none}
@@ -7009,7 +7029,8 @@ html[data-cabina-view="redesign"][data-rd-motion="reducido"] .traza-cifra:active
 @media (prefers-reduced-motion:reduce){
   html[data-cabina-view="redesign"] .traza-card,
   html[data-cabina-view="redesign"][data-rd-background="calor"] body::before,
-  html[data-cabina-view="redesign"][data-rd-background="carbon"] body::before{
+  html[data-cabina-view="redesign"][data-rd-background="carbon"] body::before,
+  html[data-cabina-view="redesign"][data-rd-background="oceano"] body::before{
     animation:none !important}
   html[data-cabina-view="redesign"] .traza-cifra,
   html[data-cabina-view="redesign"] .traza-esc-card{transition:none !important}}
@@ -7862,6 +7883,143 @@ html[data-cabina-view="redesign"] .lightbox img{
   html[data-cabina-view="redesign"] #jrTable .jr-dia{
     background-image:var(--rd-solid-grad)}}
 
+/* ══ FASE 3 · KIT DE COMPONENTES Y ESTADOS HONESTOS (reconstrucción, plan v2 §9 Fase 3) ══
+   K1–K18 existen una sola vez: esta capa fija los estados que a cada
+   componente le faltaban (gated separado, deshabilitado honesto, vacío con
+   presupuesto, tabla con respiro, guardado en el sitio, skeleton, motion
+   por modalidad) sobre los tokens --rd-* de la Fase 1. Sin hex nuevos,
+   sin font-size <11px, transiciones solo transform/opacity (PR9). */
+
+/* ── T2 · K1 gated: la acción es el botón; el estado es una pastilla
+   separada que paintGateButtons() inserta como hermana (.gate-pill).
+   La frase larga sale del botón: el ::after de la capa de costuras
+   queda anulado aquí, que es donde el patrón se cierra. */
+.btn.primary.gated::after, #ftNew.gated::after, #qtGo.gated::after { content: none; }
+.gate-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  margin-left: var(--rd-space-2); padding: 4px 10px;
+  border: 1px solid var(--rd-warn); border-radius: var(--rd-radius-pill);
+  background: var(--rd-warn-soft); color: var(--rd-warn);
+  font-size: var(--rd-t-sm); font-weight: 600; line-height: var(--rd-lh-dato);
+  max-width: 100%; min-width: 0; white-space: normal;
+  overflow-wrap: anywhere; vertical-align: middle;
+}
+/* En los fondos visuales la tinta de aviso necesita un margen AA mayor.
+   Conserva el borde semántico y no añade colores ajenos al sistema. */
+html[data-cabina-visual-theme] .gate-pill {
+  color: color-mix(in srgb, var(--rd-warn) 35%, white);
+}
+/* El grupo de acciones puede crecer, pero no a costa de recortar las
+   vistas. En anchuras intermedias ocupa su propia fila; en escritorio la
+   navegación conserva su ancho natural y las acciones se envuelven. */
+.cab-futures-actions { flex-wrap: wrap; min-width: 0; }
+@media (min-width: 701px) and (max-width: 1100px) {
+  .tab[data-tab="futuros"] .toolbar.cab-futures-toolbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cab-futures-actions { justify-content: flex-start; }
+}
+@media (min-width: 1101px) {
+  .tab[data-tab="futuros"] .toolbar.cab-futures-toolbar {
+    grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  }
+}
+@media (max-width: 700px) {
+  .cab-futures-actions > .gate-pill { flex-basis: 100%; margin-left: 0; }
+}
+
+/* ── T3 · K1/K5 deshabilitado honesto: un control deshabilitado se ve
+   deshabilitado en toda la app. Opacidad uniforme (la misma que mide la
+   suite de smart-glass), cursor de no permitido, sin sombra ni degradado
+   que lo hagan parecer activo, y sin transición (Fase 1: el estado
+   disabled no se anima). El caso que lo destapó: «Aplicar» de Ajustes. */
+:where(.btn, .editbtn, button, input, select, textarea)[disabled] {
+  opacity: .55; cursor: not-allowed; transition: none;
+}
+.btn.primary[disabled], .btn.primary:disabled {
+  background: var(--rd-surface-2); background-image: none;
+  color: var(--rd-text-2); border-color: var(--rd-surface-3);
+  box-shadow: none;
+}
+
+/* ── T4 · K10 vacío con presupuesto: altura acotada, guía breve y CTA
+   dentro de la misma caja. Ningún vacío artesanal: .vacio (helper),
+   .ui-empty y p.empty comparten patrón. El auditor de alturas (T31,
+   test/fase3-alturas.mjs) mide que ninguno supere 240px. */
+.vacio, .ui-empty {
+  max-width: 60ch; padding: var(--rd-space-4) var(--rd-space-4);
+}
+.vacio p, .ui-empty p {
+  margin: var(--rd-space-2) 0 0; line-height: var(--rd-lh-body);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.vacio .btn, .ui-empty .btn { margin-top: var(--rd-space-3); }
+p.empty { max-width: 60ch; }
+
+/* ── T5 · K6 tabla densa con respiro: la columna SEM del calendario
+   pasa de 64px a 88px (un «+$1.234» a 12.5px tabulares ya no se corta),
+   las cabeceras de día usan el rol condensado --rd-t-th con aire, y las
+   cabeceras de table.t respiran. En móvil (≤640px) la SEM sigue
+   oculta, como hoy: sin regresión. */
+.cal { grid-template-columns: repeat(7, minmax(0, 1fr)) 88px; gap: 4px; }
+.cal .dh {
+  font-family: "IBM Plex Sans Condensed", "IBM Plex Sans", sans-serif;
+  font-size: var(--rd-t-th); line-height: var(--rd-lh-dato);
+  letter-spacing: .04em; padding: 6px 0 8px;
+}
+.cal .w { padding: 6px 10px; }
+table.t th { padding: 6px 10px 10px; }
+@media (max-width: 640px) {
+  .cal { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+}
+
+/* ── T6 · K17 skeleton: bloque quieto, sin shimmer; con reduced-motion
+   la app ya anula la animación global y el skeleton no añade ninguna. */
+.skel {
+  display: block; min-height: 14px; border-radius: var(--rd-radius-sm, 8px);
+  background: var(--rd-surface-2);
+}
+.skel-line { height: 12px; margin: var(--rd-space-2) 0; }
+.skel-panel { min-height: 96px; }
+
+/* ── T6 · guardado en el sitio (#68): flash() confirma sobre el propio
+   botón que guardó («Guardado ✓», 1,2 s) además del rótulo #jSaved.
+   La clase la pone y la quita el JS; aquí solo va el tono. */
+.btn.guardado-ok {
+  background: var(--rd-pos-soft); color: var(--rd-pos);
+  border-color: var(--rd-pos);
+}
+
+/* ── T6 · motion por modalidad (#64): con teclado las respuestas al
+   foco son instantáneas; con puntero táctil/fino se conserva la física
+   suave de transform/opacity. La modalidad la marca el JS en
+   html[data-input]. */
+html[data-input="keyboard"] :focus-visible { transition: none; }
+
+/* ── T7 · presupuesto de blur (#69): la regla «cristal solo en el
+   shell» se vuelve medible. En Redesign cada section.panel llevaba
+   blur, así que una vista con cinco paneles apilaba cinco capas de
+   desenfoque simultáneas. En móvil (≤760px) el blur queda solo en el
+   shell (topbar, navegación/dock, barra de sesión y hojas); los
+   paneles DE LA VISTA ACTIVA conservan su fondo de cristal, sin
+   desenfoque (un panel en una pestaña oculta no se compone: no
+   cuesta capas y conserva su cristal para cuando su vista abra).
+   Máximo 3 capas simultáneas renderizadas, medido por
+   test/fase3-blur.mjs en la compuerta. */
+@media (max-width: 760px) {
+  html[data-cabina-view="redesign"] .tab.active section.panel,
+  html[data-cabina-view="redesign"] .tab.active .settings-page {
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+}
+
+/* ── T7 · vista interna de patrones: la rejilla que documenta K1–K18
+   dentro de Ajustes → Apariencia. Solo presentación de especímenes. */
+.kit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: var(--rd-space-3); }
+.kit-spec { padding: var(--rd-space-3); }
+.kit-spec > h4 { margin: 0 0 var(--rd-space-2); font-size: var(--rd-t-md); }
+.kit-spec .kit-note { color: var(--rd-text-2); font-size: var(--rd-t-sm); line-height: var(--rd-lh-body); }
 </style>
 </head>
 <body>
@@ -8283,7 +8441,7 @@ html[data-cabina-view="redesign"] .lightbox img{
         <div class="jactions view-only">
           <button type="button" class="btn primary" tabindex="2" id="preSave">Guardar pre-sesión</button>
           <button type="button" class="btn ghost" id="preReopen" hidden>Reabrir</button>
-          <span class="note" id="preSaved"></span>
+          <span class="note" id="preSaved" role="status" aria-live="polite"></span>
         </div>
       </div>
     </section>
@@ -8433,6 +8591,71 @@ html[data-cabina-view="redesign"] .lightbox img{
     </div>
     <div class="settings-savebar"><p id="cabAppearanceStatus" role="status" aria-live="polite">Sin cambios pendientes</p><div><button type="button" class="btn ghost" id="cabAppearanceCancel" disabled>Cancelar</button><button type="button" class="btn primary" id="cabAppearanceApply" disabled>Aplicar</button></div></div>
     <div class="settings-reset"><button type="button" class="btn ghost sm" id="cabAppearanceReset">Restablecer apariencia</button><span>Revisa la vista previa y pulsa Aplicar.</span></div>
+  <div class="setting-row"><span>Patrones del kit (K1–K18)</span><button type="button" class="btn" id="kitOpen" aria-expanded="false" aria-controls="kitPatterns">Ver patrones</button></div>
+  <p class="note">Los 18 componentes del sistema con sus estados, tal como los usa la app. Si un componente se ve distinto en su vista que aquí, manda el kit y no la vista.</p>
+  <section id="kitPatterns" hidden>
+    <div class="kit-grid">
+      <section class="panel kit-spec"><h4>K1 · Botón</h4>
+        <p><button type="button" class="btn primary">Primario</button> <button type="button" class="btn">Secundario</button> <button type="button" class="btn ghost">Fantasma</button> <button type="button" class="btn danger">Peligro</button></p>
+        <p><button type="button" class="btn primary" disabled>Aplicar</button> <button type="button" class="btn primary gated">Registrar operación</button><span class="gate-pill">⚠ completa la preparación</span></p>
+        <p class="kit-note">Estados: normal, hover, foco visible, activo, deshabilitado honesto, cargando y gated (acción + pastilla de estado separada).</p></section>
+      <section class="panel kit-spec"><h4>K2 · Pastilla de estado</h4>
+        <p><span class="pill live"><span class="dot"></span>En sesión</span> <span class="pill warn"><span class="dot"></span>Aviso</span> <span class="pill off"><span class="dot"></span>Sin dato</span></p>
+        <p class="kit-note">Con dato, sin dato (etiqueta honesta) y actualizando. La de sesión vive en la barra y lleva la distancia a la parada.</p></section>
+      <section class="panel kit-spec"><h4>K3 · Panel / tarjeta</h4>
+        <section class="panel"><header><h3>Panel estándar</h3></header><div class="body"><p class="note">Cuerpo del panel con su dato.</p></div></section>
+        <p class="kit-note">Variantes: estándar, héroe y compacto. Estados: con dato, vacío (K10), skeleton (K17) y error.</p></section>
+      <section class="panel kit-spec"><h4>K4 · KPI / cifra</h4>
+        <div class="tiles"><div class="tile"><span class="v">+$500</span><span class="s">P&amp;L del día</span></div><div class="tile"><span class="v">—</span><span class="s">Sin dato todavía</span></div></div>
+        <p class="kit-note">Cifra héroe a 28px tabular; sin dato se pinta «—» con su etiqueta, nunca un cero inventado.</p></section>
+      <section class="panel kit-spec"><h4>K5 · Campo de formulario</h4>
+        <div class="fld"><label>Texto</label><input type="text" value="MNQ"><p class="help">Ayuda breve bajo el campo.</p></div>
+        <div class="fld"><label>Deshabilitado</label><input type="text" value="—" disabled></div>
+        <p class="kit-note">Texto, número, select, fecha, textarea, toggle y slider. Estados: normal, foco, error con mensaje, deshabilitado y con ayuda.</p></section>
+      <section class="panel kit-spec"><h4>K6 · Tabla / tabla-tarjeta</h4>
+        <table class="t"><thead><tr><th>Fecha</th><th>Instr.</th><th class="r">P&amp;L</th></tr></thead><tbody><tr><td>12-26</td><td>MNQ</td><td class="r pos">+$500</td></tr></tbody></table>
+        <p class="kit-note">Densa en escritorio con cabecera condensada; a ≤700px cada fila se vuelve tarjeta. Estados: con filas, vacía, cargando y ordenada.</p></section>
+      <section class="panel kit-spec"><h4>K7 · Sheet</h4>
+        <p><button type="button" class="btn">Operación</button> <button type="button" class="btn">Nota del día</button> <button type="button" class="btn">Captura</button></p>
+        <p class="kit-note">Hoja inferior o lateral: Registrar (3 acciones grandes), Más con buscador y detalle. Abierta, cerrada y con el teclado abierto en móvil.</p></section>
+      <section class="panel kit-spec"><h4>K8 · Modal / diálogo</h4>
+        <section class="panel"><header><h3>Confirmación</h3></header><div class="body"><p class="note">Todo diálogo cierra claro: botón de cierre, foco atrapado y Esc.</p></div></section>
+        <p class="kit-note">Confirmación, editor y visor de capturas con zoom comparten el mismo casco.</p></section>
+      <section class="panel kit-spec"><h4>K9 · Toast</h4>
+        <p><span class="note">Guardado en este navegador</span></p>
+        <p class="kit-note">El guardado se confirma en el sitio (en el botón y en el rótulo de guardado); el toast queda solo para errores.</p></section>
+      <section class="panel kit-spec"><h4>K10 · Banner / estado de vista</h4>
+        <div class="vacio"><b>Sin cuentas registradas</b><p>Añade una cuenta para ver sus límites y el riesgo de hoy.</p><button type="button" class="btn sm">Añadir cuenta</button></div>
+        <p class="kit-note">Vacío, demo, sin conexión, error de sync y aviso: altura acotada, guía de ≤2 líneas y CTA visible sin scroll. Lo mide el auditor T31.</p></section>
+      <section class="panel kit-spec"><h4>K11 · Navegación: sidebar</h4>
+        <p><button type="button" class="btn primary">Sesión</button> <button type="button" class="btn">Revisión</button> <button type="button" class="btn">Análisis</button></p>
+        <p class="kit-note">Expandido o rail de iconos, con la preferencia guardada. Un solo indicador de activo; el foco se distingue del activo.</p></section>
+      <section class="panel kit-spec"><h4>K12 · Dock móvil</h4>
+        <p><button type="button" class="btn">Inicio</button> <button type="button" class="btn primary">Registrar</button> <button type="button" class="btn">Más</button></p>
+        <p class="kit-note">Cuatro destinos y el botón central de Registrar; admite badge con la cola por revisar.</p></section>
+      <section class="panel kit-spec"><h4>K13 · Buscador / paleta ⌘K</h4>
+        <div class="fld"><label>Buscar</label><input type="search" placeholder="Buscar en Cabina"></div>
+        <p class="kit-note">Resultados agrupados, estado sin resultados y recientes; combobox ARIA completo.</p></section>
+      <section class="panel kit-spec"><h4>K14 · Chart SVG</h4>
+        <svg viewBox="0 0 120 36" width="120" height="36" role="img" aria-label="Línea de ejemplo"><polyline points="0,28 30,22 60,24 90,12 120,8" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+        <p class="kit-note">Línea, barras, heatmap, distribución y equity salen del mismo lenguaje. Sin dato enseñan un mensaje, no un lienzo vacío, y cada chart lleva su resumen textual.</p></section>
+      <section class="panel kit-spec"><h4>K15 · Chip / filtro</h4>
+        <p><span class="chip fut">MNQ</span> <span class="chip good">verde</span> <span class="chip bad">rojo</span> <span class="chip warn">aviso</span></p>
+        <p class="kit-note">Seleccionable, etiqueta o contador. Activo e inactivo se distinguen sin depender solo del color.</p></section>
+      <section class="panel kit-spec"><h4>K16 · Lista de ajustes</h4>
+        <p><label><input type="checkbox" checked> Fila con control</label></p>
+        <p><button type="button" class="btn ghost">Fila con navegación ›</button></p>
+        <p class="kit-note">Fila con control, fila con navegación y encabezado de sección: los tres renglones de Ajustes.</p></section>
+      <section class="panel kit-spec"><h4>K17 · Skeleton</h4>
+        <span class="skel skel-panel"></span>
+        <span class="skel skel-line"></span>
+        <span class="skel skel-line"></span>
+        <p class="kit-note">Panel, filas de tabla y chart. Quieto: sin shimmer, y con reduced-motion no anima nada.</p></section>
+      <section class="panel kit-spec"><h4>K18 · Indicador de sync</h4>
+        <p><span class="save-state">guardado local</span></p>
+        <p class="kit-note">Guardado, guardando, sin conexión (con la cola contada) y conflicto. Siempre visible en el shell; solo el conflicto bloquea.</p></section>
+    </div>
+  </section>
   </section>
   <section class="settings-page" id="panelPrefs" role="tabpanel" aria-labelledby="settingsTabPrefs" tabindex="0" hidden>
     <h2>Preferencias</h2>
