@@ -778,6 +778,18 @@ html[data-cabina-view="redesign"] .cdin-verdict{border-radius:var(--rd-radius-md
 #tbSecondary .cdin-fab{position:static;min-height:44px;min-width:44px;
   box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;
   white-space:nowrap}
+/* Si aparece Resolver conflicto, el encabezado puede tener menos ancho que
+   sus acciones. No permitir que el texto de un control encogido se pinte
+   (y reciba clics) sobre el botón vecino. La fila se adapta sin ocultar Cuenta. */
+@media (min-width:701px){
+  #tbSecondary:has(>.cdin-fab){flex:0 0 auto}
+  #tbSecondary .cdin-fab{flex:0 0 auto;min-width:max-content}
+}
+@media (min-width:1280px){
+  .topbar:has(#tbSecondary>.cdin-fab){height:auto}
+  .topbar:has(#tbSecondary>.cdin-fab) .clock,
+  .topbar:has(#tbSecondary>.cdin-fab) .tb-actions{flex-wrap:wrap}
+}
 @media (prefers-reduced-motion:reduce){
   .cdin-fab,.cdin-panel,.cdin-card{transition:none!important;animation:none!important}}`;
 
