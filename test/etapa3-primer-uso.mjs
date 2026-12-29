@@ -53,6 +53,16 @@ try {
     ok(cargadas >= 8, `${w}px · un clic carga la plantilla de reglas`, String(cargadas));
 
     await page.locator('#credoClearSaved').click();
+    await page.locator('#ef_ok').waitFor();
+    ok(await page.locator('#credoList li').count() === cargadas, `${w}px · abrir la confirmación conserva las reglas`);
+    await page.locator('#edCancel').click();
+    ok(await page.locator('#credoList li').count() === cargadas, `${w}px · cancelar conserva las reglas`);
+    await page.locator('#credoClearSaved').click();
+    await page.locator('#ef_ok').fill('NO');
+    await page.locator('#edSave').click();
+    ok(await page.locator('#credoList li').count() === cargadas, `${w}px · confirmación inválida conserva las reglas`);
+    await page.locator('#ef_ok').fill('BORRAR');
+    await page.locator('#edSave').click();
     await page.waitForFunction(() => (document.getElementById('credoList')?.children.length || 0) === 0);
     ok(await page.locator('#credoList li').count() === 0, `${w}px · la plantilla se borra entera`);
 

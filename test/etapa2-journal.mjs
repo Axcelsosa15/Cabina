@@ -157,6 +157,30 @@ try {
   ok(pinnedStay.sticky === 'sticky' && pinnedStay.left >= pinnedStay.wrapLeft - 2,
     'al desplazar la tabla, la fecha fijada sigue a la vista', JSON.stringify(pinnedStay));
 
+  // Preferences created by an older build: a stored pin must not disappear
+  // when the user unpins one of the new defaults.
+  const legacy = await desk.page.evaluate(() => {
+    const table = document.querySelector('#jrTable table');
+    const panel = table.closest('.panel, .study-panel');
+    const tables = [...table.closest('.tab').querySelectorAll('table')];
+    const tableKey = table.id || (panel?.id ? panel.id + ':table:' + [...panel.querySelectorAll('table')].indexOf(table) : 'futuros:table:' + tables.indexOf(table));
+    const headers = [...table.querySelectorAll('thead th')];
+    const hour = headers.find(h => h.textContent.trim() === 'Hora').dataset.colKey;
+    const date = headers.find(h => h.textContent.trim().startsWith('Fecha')).dataset.colKey;
+    const key = 'cabina-view-prefs:v1';
+    localStorage.setItem(key, JSON.stringify({columns:{futuros:{[tableKey]:{pinned:[hour]}}}}));
+    dispatchEvent(new StorageEvent('storage',{key}));
+    return {tableKey,hour,date};
+  });
+  await desk.page.click('#viewPrefsOpen');
+  const group = desk.page.locator(`#viewPrefsList .view-prefs-table-group[data-view-tab="futuros"][data-view-table-key="${legacy.tableKey}"]`);
+  await group.locator('input[aria-label^="Fijar columna Fecha"]').uncheck();
+  await desk.page.locator('#viewPrefsDone').click();
+  const guard = await desk.page.evaluate(({hour,date}) => {
+    const pins = [...document.querySelectorAll('#jrTable th.user-column-pinned')].map(th=>th.dataset.colKey);
+    return {hour: pins.includes(hour), date: pins.includes(date), pins};
+  }, legacy);
+  ok(guard.hour && !guard.date, 'personalizar los pines conserva los pines anteriores de la persona', JSON.stringify(guard));
   await desk.page.locator('#jrTable tbody tr[data-id] td.act [data-act="edit"]').first().click();
   await desk.page.locator('#ef_exit').waitFor();
   await desk.page.locator('#ef_exit').fill('');

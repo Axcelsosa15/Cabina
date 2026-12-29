@@ -106,9 +106,15 @@ for (const [tab, sels] of [
   for (const sel of sels) {
     const m = await mide(sel);
     if (!m) { ok(false, `${tab}: ${sel} presente para medir`); continue; }
-    const esPanel = sel === 'section.panel' || sel === '.sesbar' || sel === '.settings-page';
-    ok(esPanel ? m.blur.includes('blur') : !m.blur.includes('blur'),
-      `${tab}: ${sel} ${esPanel ? 'cristal con blur' : 'cristal/sólido sin blur'}`, m.blur || 'sin blur');
+    /* FASE 3 (F3-T7 · #69): en móvil el blur vive solo en el shell
+       (.sesbar, topbar, dock, hojas); los paneles conservan el fondo de
+       cristal SIN desenfoque. Antes esta suite exigía blur en cada panel
+       y una vista apilaba 5+ capas simultáneas: ese es el presupuesto que
+       la Fase 3 cerró y que test/fase3-blur.mjs mide (≤3 por vista). */
+    const esShell = sel === '.sesbar';
+    const esPanel = sel === 'section.panel' || sel === '.settings-page';
+    ok(esShell ? m.blur.includes('blur') : !m.blur.includes('blur'),
+      `${tab}: ${sel} ${esShell ? 'cristal con blur (shell)' : esPanel ? 'cristal sin blur (panel, presupuesto F3)' : 'cristal/sólido sin blur'}`, m.blur || 'sin blur');
     ok(/^[13]px/.test(m.borde) && parseFloat(m.radio) > 0,
       `${tab}: ${sel} borde luminoso y radio del sistema`, `${m.borde} · r=${m.radio}`);
     ok(m.contraste >= 4.5, `${tab}: ${sel} contraste AA`, m.contraste.toFixed(2));
