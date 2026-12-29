@@ -506,6 +506,15 @@
     document.querySelectorAll('[name="cabAtmosphere"]').forEach(el=>el.addEventListener('change',()=>{if(!el.checked)return;draft=parse({...draft,atmosphere:el.value,mode:(el.value==='noche'||TEMAS_GENERADOS[el.value])?'dark':'light',accent:'default'});render();}));
     document.querySelectorAll('[name="cabAccent"]').forEach(el=>el.addEventListener('change',()=>{if(el.checked){draft.accent=el.value;render();}}));
     byId('cabAppearanceApply').addEventListener('click',commit);
+    /* FASE 3 · vista de patrones del kit (F3-T7): despliega los 18
+       componentes K1–K18 con sus especímenes dentro de Apariencia. */
+    const kitOpen=byId('kitOpen'),kitPat=byId('kitPatterns');
+    if(kitOpen&&kitPat)kitOpen.addEventListener('click',()=>{
+      const abre=kitPat.hidden;
+      kitPat.hidden=!abre;
+      kitOpen.setAttribute('aria-expanded',String(abre));
+      kitOpen.textContent=abre?'Ocultar patrones':'Ver patrones';
+    });
     byId('cabAppearanceCancel').addEventListener('click',()=>{if(conflict)prefs=read();draft={...prefs};conflict=false;apply();render('Cambios descartados');});
     byId('cabAppearanceReset').addEventListener('click',()=>{draft=parse(DEFAULT);render();});
   }

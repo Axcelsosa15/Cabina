@@ -5,6 +5,8 @@ import '../inside-tools.js';
 import '../trazabilidad.js';
 import * as QE from '../engine/quant/index.js';
 import { readFileSync } from 'node:fs';
+import { chromium } from 'playwright';
+import { sirvePublicado } from './publicado.mjs';
 
 const T = globalThis.CabinaInsideTools;
 const Z = globalThis.CabinaTraza;
@@ -37,6 +39,12 @@ console.log('\n═══ M2 · ritmo al objetivo (expectancy en $) ═══');
     'E=−$40/op → objetivo inalcanzable y colchón agotado en 10 ops', neg.opsColchon);
   ok(/no se alcanza/.test(neg.nota), 'la nota dice que no se llega, sin maquillar');
   ok(!!T.ritmo({ winRate: 50, payoffR: 2 }).error, 'sin riesgo en $ no se inventa un ritmo');
+  // Positive sub-cent expectation has mathematical sign; rounding is display only.
+  const micro = T.ritmo({ winRate: 0.502, payoffR: 1, riskUSD: 1, targetUSD: 1, cushionUSD: 1 });
+  ok(micro.opsObjetivo === 250, 'E=0.004/op no se redondea a cero para calcular el ritmo', JSON.stringify(micro));
+  const fraccion = T.ritmo({ winRate: 30, payoffR: 1, riskUSD: 100, cushionUSD: 410 });
+  ok(fraccion.opsColchon === 11, 'E=−$40/op con colchón $410 se agota al cruzar 0 en la operación 11', fraccion.opsColchon);
+
 }
 
 console.log('\n═══ M3 · racha ganadora (espejo exacto de QE) ═══');
@@ -62,6 +70,17 @@ console.log('\n═══ M10 · Kelly convertido a $ sobre el colchón ═══
 }
 
 console.log('\n═══ M4–M8 (módulo) · derivadas y drawdown de trazabilidad ═══');
+{
+  const mixed = [
+    {id:'a',date:'2026-01-05',pnlEff:100,rReal:1},
+    {id:'b',date:'2026-01-06',pnlEff:null,rReal:-2},
+  ];
+  const c = Z.composicion(mixed,{}), d = Z.derivadas(c);
+  ok(near(d.winRate.valor,.5) && near(d.totalR.valor,-1) && near(d.expectancy.valor,50),
+    'métricas derivadas incluyen el resultado R-only igual que el resumen sin inventar P&L', JSON.stringify({winRate:d.winRate.valor,totalR:d.totalR.valor,expectancy:d.expectancy.valor}));
+  ok(c.n===1 && c.sinPnl===1 && c.total===100, 'la composición monetaria sigue separando importe desconocido');
+}
+
 {
   const trades = [
     { id: 'a', date: '2026-01-05', time: '10:00', instrument: 'MNQ', direction: 'largo', cuenta: 'A', pnlEff: 300, rReal: 2 },
@@ -106,7 +125,7 @@ ok(/filasGanadoras/.test(app) && /Racha ganadora/.test(app), 'segunda tabla: rac
 ok((app.match(/data-traza/g) || []).length >= 23, 'sin regresión: los botones de traza previos siguen (base medida: 23)');
 
 console.log('\n═══ M4/M5 (UI) · tiles Win rate y Concentración trazables ═══');
-ok(/data-traza="winrate"/.test(app) && /tipo === "winrate"\) trazaAbrir\("Win rate/.test(app),
+ok(/data-traza="winrate"/.test(app) && /tipo === "winrate" && d\.winRate\) trazaAbrir\("Win rate/.test(app),
   'la tile Win rate abre su derivada (ganadoras ÷ cerradas)');
 ok(/data-traza="concentracion"/.test(app) && /tipo === "concentracion"\) trazaAbrir\("Concentración/.test(app),
   'la tile Concentración abre su derivada con la definición de la tile');
@@ -128,5 +147,63 @@ ok(/trazaReturnFocus = document\.activeElement/.test(app) && /returnDialogFocus\
   'al abrir se guarda la cifra invocante y al cerrar el foco vuelve a ella');
 ok((app.match(/^\s+trazaMostrar\(el\);$/gm) || []).length === 2, 'las dos hojas (cifra y balance) abren por el mismo camino');
 
+console.log('\n═══ M9 · pruebas de interacción reales, desktop y móvil ═══');
+const server = sirvePublicado();
+await new Promise(r => server.listen(0, '127.0.0.1', r));
+const browser = await chromium.launch();
+const base = `http://127.0.0.1:${server.address().port}/`;
+try {
+  for (const width of [320,390,430,1440]) {
+    const ctx = await browser.newContext({viewport:{width,height:900}, reducedMotion:'reduce'});
+    await ctx.addInitScript(() => { localStorage.setItem('cabina:bienvenida:v1','1'); });
+    const page = await ctx.newPage(), errors=[];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.goto(base,{waitUntil:'load'});
+    await page.waitForFunction(()=>typeof window.FUT!=='undefined');
+    await page.evaluate(()=>document.querySelector('#tabnav .tabbtn[data-tab="ajustes"]').click());
+    await page.locator('#settingsTabPrefs').click();
+    await page.locator('#demoToggle').click();
+    await page.locator('#settingsDemoEnter').click();
+    await page.waitForFunction(()=>document.body.classList.contains('demo'));
+    const mixedFixture = await page.evaluate(()=>{
+      const sample=FUT.trades()[0], id='qa-r-only-unknown';
+      FUT.createTrade({id,type:'futuros',date:sample.date,time:'11:55',instrument:'QAUNKNOWN',direction:'long',qty:1,entry:100,stop:99,exit:98,accountId:sample.accountId});
+      const item=FUT.trades().find(t=>t.id===id);
+      return {pnl:item?.pnlEff,r:item?.rReal};
+    });
+    ok(mixedFixture.pnl===null && mixedFixture.r===-2,`${width}px · cierre de prueba con R y sin dólares`,JSON.stringify(mixedFixture));
+
+    await page.evaluate(()=>document.querySelector('#tabnav .tabbtn[data-tab="futuros"]').click());
+    await page.locator('#ftSeg [data-v="resumen"]').click();
+
+    ok((await page.locator('#ftSampleNote').innerText()).includes('cifras en $ provisionales'),`${width}px · resumen advierte P&L provisional`);
+    const btn=page.locator('#ftTiles [data-traza="winrate"]');
+    if (!await btn.isVisible()) {
+      await page.evaluate(()=>{ const el=document.querySelector('#ftTiles [data-traza="winrate"]'); const d=el?.closest('details'); if(d)d.open=true; });
+    }
+    await btn.waitFor({state:'visible'});
+    const tile=(await btn.innerText()).trim();
+    await btn.click();
+    const sheet=page.locator('#trazaSheet');
+    await sheet.waitFor();
+    const derived=(await sheet.locator('[data-traza-resultado]').innerText()).trim();
+    ok(derived.startsWith(tile),`${width}px · la hoja muestra el mismo porcentaje de la tile`,JSON.stringify({tile,derived}));
+    ok(await sheet.locator('h4').filter({hasText:'Cierres sólo en R'}).count()===1 &&
+       await sheet.locator('[data-traza-trade="qa-r-only-unknown"]').count()===1,
+       `${width}px · cierre R-only visible sin inventar monto y con enlace`);
+
+    ok(await sheet.getAttribute('aria-modal')==='true',`${width}px · semántica modal`);
+    for(let i=0;i<4;i++) {
+      await page.keyboard.press('Shift+Tab');
+      ok(await sheet.evaluate(el=>el.contains(document.activeElement)),`${width}px · foco dentro del diálogo ${i+1}`);
+    }
+    await page.keyboard.press('Escape');
+    await sheet.waitFor({state:'hidden'});
+    ok(await btn.evaluate(el=>el===document.activeElement),`${width}px · Escape devuelve el foco a la cifra`);
+    ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),`${width}px · sin desborde`);
+    ok(!errors.length,`${width}px · sin errores de página`,errors.join(' | '));
+    await ctx.close();
+  }
+} finally {await browser.close();await new Promise(r=>server.close(r));}
 console.log(fallos.length ? `\n❌ ${fallos.length} fallos: ${fallos.join(' | ')}` : '\n✅ mejoras-10');
 process.exit(fallos.length ? 1 : 0);

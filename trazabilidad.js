@@ -63,7 +63,7 @@
   function composicion(trades, filtro) {
     const f = filtro || {};
     const desde = f.desde || '0000-01-01', hasta = f.hasta || '9999-12-31';
-    const lineas = [];
+    const lineas = [], cierresSinPnl = [];
     let sinPnl = 0, totalCent = 0, ganadoCent = 0, perdidoCent = 0;
     const porCuenta = new Map(), porFecha = new Map();
     for (const t of trades || []) {
@@ -71,7 +71,12 @@
       if (t.date < desde || t.date > hasta) continue;
       if (f.cuentaId && t.accountId !== f.cuentaId) continue;
       const cent = aCentavos(t.pnlEff);
-      if (cent === null) { sinPnl++; continue; }
+      if (cent === null) {
+        sinPnl++;
+        const rReal = num(t.rReal);
+        if (rReal !== null) cierresSinPnl.push({ id: t.id || null, fecha: t.date, hora: t.time || '', rReal });
+        continue;
+      }
       const linea = {
         id: t.id || null, fecha: t.date, hora: t.time || '',
         instrumento: t.instrument || '', direccion: t.direction || '',
@@ -94,7 +99,7 @@
       .sort((a, b) => (a.fecha || a.cuenta).localeCompare(b.fecha || b.cuenta));
     const sumaLineas = lineas.reduce((s, l) => s + l.centavos, 0);
     return {
-      desde, hasta, lineas,
+      desde, hasta, lineas, cierresSinPnl,
       n: lineas.length, sinPnl,
       total: deCentavos(totalCent), totalCentavos: totalCent,
       ganado: deCentavos(ganadoCent), perdido: deCentavos(perdidoCent),
@@ -106,7 +111,9 @@
 
   /* Cifras derivadas con fórmula e insumos, desde la misma composición. */
   function derivadas(comp) {
-    const n = comp ? comp.n : 0;
+    const sinMonto = Array.isArray(comp?.cierresSinPnl) ? comp.cierresSinPnl : [];
+    const n = comp ? comp.n + sinMonto.length : 0;
+    const nGanadoras = comp ? comp.lineas.filter(l => l.centavos > 0).length + sinMonto.filter(l => l.rReal > 0).length : 0;
     const ganado = comp ? comp.ganado : 0, perdido = comp ? comp.perdido : 0;
     const total = comp ? comp.total : 0;
     return {
@@ -114,6 +121,7 @@
         valor: total / n,
         formula: 'PnL neto ÷ operaciones cerradas',
         insumos: { pnlNeto: total, operaciones: n },
+        nota: sinMonto.length ? `${sinMonto.length} cerrada(s) sólo en R: PnL desconocido, media monetaria provisional` : undefined,
       } : null,
       profitFactor: perdido > 0 ? {
         valor: ganado / perdido,
@@ -127,9 +135,10 @@
           : 'sin operaciones con resultado',
       },
       winRate: n ? {
-        valor: comp.lineas.filter(l => l.centavos > 0).length / n,
+        valor: nGanadoras / n,
         formula: 'ganadoras ÷ cerradas',
-        insumos: { ganadoras: comp.lineas.filter(l => l.centavos > 0).length, cerradas: n },
+        insumos: { ganadoras: nGanadoras, cerradas: n },
+        nota: sinMonto.length ? `${sinMonto.length} cerrada(s) valorada(s) por R al faltar PnL` : undefined,
       } : null,
       /* Concentración: mejor día ÷ PnL neto, LA MISMA definición que la
        * tile (futStats.bestShare). Una hoja de trazabilidad que mostrara
@@ -155,7 +164,7 @@
        * tienen R no suman ni se inventan: se cuentan aparte, igual que
        * las operaciones sin PnL en la composición. */
       totalR: (() => {
-        const conR = (comp ? comp.lineas : []).filter(l => l.rReal !== null);
+        const conR = [...(comp ? comp.lineas : []), ...sinMonto].filter(l => l.rReal !== null);
         if (!conR.length) return {
           valor: null, formula: 'suma del R real por operación',
           insumos: { conR: 0, sinR: n },

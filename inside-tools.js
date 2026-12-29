@@ -122,16 +122,19 @@
     const v = ventaja(x);
     if (v.error) return { error: v.error };
     const objetivo = num(x.targetUSD), colchon = num(x.cushionUSD);
-    const e = v.expectancyUSD;
-    if (!(num(x.riskUSD) > 0) || e === null) return { error: 'falta el riesgo por operación para pasar la expectancy a dólares' };
+    const riesgo = num(x.riskUSD);
+    if (!(riesgo > 0)) return { error: 'falta el riesgo por operación para pasar la expectancy a dólares' };
+    // No reutilizar la cifra redondeada para decidir el signo o el cociente.
+    const e = v.p === v.breakEvenWinRate ? 0 : (v.p * v.payoffR - v.q) * riesgo;
+    if (!Number.isFinite(e)) return { error: 'expectancy fuera del rango representable' };
     return {
       expectancyUSD: e,
       opsObjetivo: objetivo > 0 ? (e > 0 ? Math.ceil(objetivo / e) : null) : null,
-      opsColchon: colchon > 0 ? (e < 0 ? Math.floor(colchon / -e) : null) : null,
+      opsColchon: colchon > 0 ? (e < 0 ? Math.ceil(colchon / -e) : null) : null,
       nota: objetivo > 0 && e <= 0 ? 'con expectancy no positiva el objetivo no se alcanza en esperanza: sube la media, no el tamaño'
         : e < 0 ? 'con expectancy negativa cada operación acerca el colchón a cero en esperanza'
         : 'media estadística sobre operaciones independientes; la racha real la miden ruina y drawdown esperado',
-      formula: 'operaciones ≈ objetivo ÷ E[$] por operación (techo); con E[$] < 0, colchón ÷ |E[$]| (suelo)',
+      formula: 'operaciones ≈ objetivo ÷ E[$] por operación (techo); con E[$] < 0, colchón ÷ |E[$]| (techo)',
       insumos: { winRate: v.p, payoffR: v.payoffR, riskUSD: num(x.riskUSD), targetUSD: objetivo, cushionUSD: colchon },
     };
   }

@@ -562,6 +562,62 @@
     if (!sinGuardar.size) sinGuardarMotivo = "";
     setStoreLabel();
   }
+
+  /* ── FASE 3 · GUARDADO EN EL SITIO (#68) Y MODALIDAD DE ENTRADA (#64) ──
+     La confirmación de guardado vive también en el botón que guardó:
+     siSeGuardo es el único «se guardó» de la casa, así que se envuelve
+     aquí y no en cada formulario. Se recuerda el último botón pulsado
+     (en captura, antes de que corra su manejador) y, si el guardado
+     llega dentro de 1,5 s, ese botón dice «Guardado ✓» durante 1,2 s y
+     recupera su contenido. Fuera: navegación, pestañas, segmentos, el
+     dock, los cierres y los botones gated, cuyo rótulo y pastilla
+     gobierna paintGateButtons(). */
+  let kitUltimoBoton = null;
+  const kitAvisos = new WeakMap();
+  document.addEventListener("click", e => {
+    const b = e.target && e.target.closest ? e.target.closest("button") : null;
+    // Las acciones internas de render también producen clics: no deben borrar
+    // un guardado pendiente. Reabrir sí invalida el aviso de esa pre-sesión.
+    if (b && b.id === "preReopen") kitUltimoBoton = null;
+    // Solo botones de guardado dedicados, sin iconos ni hijos que otro render necesita.
+    if (!b || b.childElementCount || b.disabled || b.id !== "preSave") return;
+    kitUltimoBoton = { el: b, at: Date.now(), path: "days/" + state.day.date };
+  }, true);
+  const _siSeGuardoF3 = siSeGuardo;
+  siSeGuardo = function (clave, msg) {
+    _siSeGuardoF3(clave, msg);
+    const u = kitUltimoBoton;
+    if (!u || u.path !== clave) return;
+    kitUltimoBoton = null;
+    if (Date.now() - u.at > 1500 || !u.el.isConnected || u.el.disabled || u.el.childElementCount) return;
+    const b = u.el;
+    // renderPreSession oculta Guardar al cerrar el checklist, antes incluso
+    // de que llegue la confirmación. El aviso visible existente es #preSaved.
+    if (b.hidden) {
+      if (u.confirmacion && u.ses === sesSel()) preFlash("Guardado ✓ · " + u.confirmacion);
+      return;
+    }
+    const previo = kitAvisos.get(b);
+    if (previo) clearTimeout(previo.timer);
+    const texto = previo && b.textContent === "Guardado ✓" ? previo.texto : b.textContent;
+    b.classList.add("guardado-ok"); b.textContent = "Guardado ✓";
+    const timer = setTimeout(() => {
+      b.classList.remove("guardado-ok");
+      if (!b.childElementCount && b.textContent === "Guardado ✓") b.textContent = texto;
+      kitAvisos.delete(b);
+    }, 1200);
+    kitAvisos.set(b, { timer, texto });
+  };
+  /* Modalidad: Tab → teclado (las respuestas al foco son instantáneas);
+     puntero → la física suave de la casa. La CSS cuelga de
+     html[data-input]; el atributo lo mantiene este par de escuchas. */
+  document.addEventListener("keydown", e => {
+    if (e.key === "Tab") document.documentElement.dataset.input = "keyboard";
+  }, true);
+  document.addEventListener("pointerdown", () => {
+    document.documentElement.dataset.input = "pointer";
+  }, true);
+
   const motivoDb = e => (e && e.code) || (e && e.name) || "error";
 
   /* El botón abre el diálogo. No lleva manejador de teclado: un <button> ya
@@ -4769,13 +4825,18 @@ function showTab(name) {
   // El aviso se queda en el panel de la pre-sesión: flash() escribe en «Sesión de hoy».
   function preFlash(msg) { const el = $("preSaved"); if (!el) return; el.textContent = msg; clearTimeout(timers.preflash); timers.preflash = setTimeout(() => { el.textContent = ""; }, 3500); }
   $("preSave").addEventListener("click", () => {
-    if (preNubePendiente()) return;
-    if (!state.settings.checks.length) { preFlash("añade pasos a la lista antes de guardarla"); return; }
+    if (preNubePendiente()) { kitUltimoBoton = null; return; }
+    if (!state.settings.checks.length) { kitUltimoBoton = null; preFlash("añade pasos a la lista antes de guardarla"); return; }
     const d = state.day; d.pres = d.pres || {};
     const snap = preSnapshot(); d.pres[sesSel()] = snap;
-    persistDay(); renderChecklist(); renderHistory(); invalidatePre();
     const falta = snap.total - snap.done;
-    preFlash(`${sesShort(snap.ses)}: ${falta ? `guardada con ${plu(falta, "paso sin marcar", "pasos sin marcar")}` : "guardada completa"}`);
+    const confirmacion = `${sesShort(snap.ses)}: ${falta ? `guardada con ${plu(falta, "paso sin marcar", "pasos sin marcar")}` : "guardada completa"}`;
+    if (kitUltimoBoton && kitUltimoBoton.el === $("preSave")) {
+      kitUltimoBoton.confirmacion = confirmacion;
+      kitUltimoBoton.ses = snap.ses;
+    }
+    preFlash(state.demo ? "Pre-sesión de ejemplo · no se guarda" : `Guardando pre-sesión de ${sesShort(snap.ses)}…`);
+    persistDay(); renderChecklist(); renderHistory(); invalidatePre();
   });
   $("preReopen").addEventListener("click", () => {
     if (preNubePendiente()) return;
@@ -10588,7 +10649,21 @@ function showTab(name) {
       const b = $(id); if (!b) return;
       b.classList.toggle("gated", g.blocked);
       b.title = tit;
-      b.textContent = g.blocked ? "⚠ " + txt : txt;
+      b.textContent = txt;
+      /* FASE 3 · K1 gated (plan v2 F3-T2): el estado no va dentro del
+         botón como una frase larga; va en una pastilla hermana
+         (.gate-pill), para que la acción se lea a secas y el aviso no
+         se pierda dentro del rótulo. Sin bloqueo, la pastilla se va. */
+      let pill = b.parentElement ? b.parentElement.querySelector(`.gate-pill[data-for="${id}"]`) : null;
+      if (g.blocked) {
+        if (!pill) {
+          pill = document.createElement("span");
+          pill.className = "gate-pill"; pill.dataset.for = id;
+          b.after(pill);
+        }
+        pill.textContent = "⚠ completa la preparación";
+        pill.title = tit;
+      } else if (pill) pill.remove();
     });
   }
 
@@ -12241,6 +12316,8 @@ function showTab(name) {
     });
     if ($("ftResult") && $("ftResult").value !== (ft.result || "")) $("ftResult").value = ft.result || "";
     const list = futFiltered(); const s = futStats(list); trazaUltimaLista = list;
+    const cierresSinMonto = list.filter(t => t.pnlEff == null && t.rReal != null).length;
+    const notaMontoParcial = cierresSinMonto ? ` · ${cierresSinMonto} cierre(s) sin P&L; cifras en $ provisionales` : "";
     /* Semana/mes sobre la MISMA lista filtrada que el P&L neto tocable:
        la cifra y su composición comparten alcance por construcción. */
     const trazaVent = tipo => {
@@ -12277,22 +12354,22 @@ function showTab(name) {
        la cuenta prop — ahí el umbral no lo inventó nadie, lo firmó la firma.
        Estar por debajo no es «bueno»: es estar dentro, y eso no se celebra. */
     $("ftTiles").innerHTML = `
-      <div class="tile"><span class="lab">P&amp;L neto</span><div class="v ${s.pnl > 0 ? "good" : s.pnl < 0 ? "bad" : ""}">${s.closed ? `<button type="button" class="traza-cifra" data-traza="filtrado" title="Ver composición exacta">${money(s.pnl)}</button>` : "—"}</div><div class="s">${plu(s.n, "operación", "operaciones")} · ${plu(s.closed, "cerrada", "cerradas")}</div></div>
+      <div class="tile"><span class="lab">P&amp;L neto</span><div class="v ${s.pnl > 0 ? "good" : s.pnl < 0 ? "bad" : ""}">${s.closed > cierresSinMonto ? `<button type="button" class="traza-cifra" data-traza="filtrado" title="Ver composición exacta">${money(s.pnl)}</button>` : "—"}</div><div class="s">${plu(s.n, "operación", "operaciones")} · ${plu(s.closed, "cerrada", "cerradas")}</div></div>
       <div class="tile"><span class="lab">Profit factor</span><div class="v"><button type="button" class="traza-cifra" data-traza="pf" title="Ver fórmula e insumos">${pfTxt}</button></div><div class="s">${s.pfRazon ? esc(s.pfRazon) : "ganado ÷ perdido"}</div></div>
       <div class="tile"><span class="lab">Win rate</span><div class="v">${s.wr == null ? "—" : `<button type="button" class="traza-cifra" data-traza="winrate" title="Ver fórmula e insumos">${pct(s.wr)}</button>`}</div><div class="bar3"><i style="width:${s.wins / tot * 100}%;background:var(--good)"></i><i style="width:${s.be / tot * 100}%;background:var(--dim)"></i><i style="width:${s.losses / tot * 100}%;background:var(--bad)"></i></div><div class="s">${s.wins} W · ${s.be} BE · ${s.losses} L</div></div>
       <div class="tile"><span class="lab">Ganancia / pérdida media</span><div class="v dual"><span class="pos">${s.avgWin != null ? money(s.avgWin) : "—"}</span> <span style="color:var(--dim)">/</span> <span class="neg">${s.avgLoss != null ? money(-s.avgLoss) : "—"}</span></div><div class="s">ratio ${wl}</div></div>
-      <div class="tile"><span class="lab">Expectativa</span><div class="v ${s.expect == null ? "" : s.expect > 0 ? "good" : "bad"}">${s.expect == null ? "—" : `<button type="button" class="traza-cifra" data-traza="expectancy" title="Ver fórmula e insumos">${money(s.expect)}</button>`}</div><div class="s">${s.avgR == null ? "por operación" : (s.avgR >= 0 ? "+" : "") + s.avgR.toFixed(2) + "R por operación"}</div></div>
+      <div class="tile"><span class="lab">Expectativa</span><div class="v ${s.expect == null ? "" : s.expect > 0 ? "good" : "bad"}">${s.expect == null || s.closed === cierresSinMonto ? "—" : `<button type="button" class="traza-cifra" data-traza="expectancy" title="Ver fórmula e insumos">${money(s.expect)}</button>`}</div><div class="s">${s.avgR == null ? "por operación" : (s.avgR >= 0 ? "+" : "") + s.avgR.toFixed(2) + "R por operación"}</div></div>
 
       
       <div class="tile"><span class="lab">Días verdes</span><div class="v">${s.dayWr == null ? "—" : pct(s.dayWr)}</div><div class="s">${s.greenDays} de ${s.days} · protocolo ${s.proto == null ? "—" : pct(s.proto)}</div></div>
-      <div class="tile"><span class="lab">Máx. drawdown</span><div class="v ${s.maxDD < 0 ? "bad" : ""}">${s.closed ? `<button type="button" class="traza-cifra" data-traza="maxdd" title="Ver pico y valle del drawdown">${money(s.maxDD)}</button>` : "—"}</div><div class="s">peor caída desde un máximo</div></div>
-      <div class="tile"><span class="lab">R acumulada</span><div class="v ${s.totalR > 0 ? "good" : s.totalR < 0 ? "bad" : ""}">${s.closed ? `<button type="button" class="traza-cifra" data-traza="r" title="Ver fórmula e insumos">${(s.totalR >= 0 ? "+" : "") + s.totalR.toFixed(1) + "R"}</button>` : "—"}</div><div class="s">${s.avgR == null ? "sin stops registrados" : "media " + (s.avgR >= 0 ? "+" : "") + s.avgR.toFixed(2) + "R"}</div></div>
-      <div class="tile"><span class="lab">Mejor / peor día</span><div class="v dual">${s.bestDay != null ? `<button type="button" class="traza-cifra" data-traza="dias" title="Ver composición por fecha"><span class="pos">${money(s.bestDay)}</span> <span style="color:var(--dim)">/</span> <span class="neg">${money(s.worstDay)}</span></button>` : "—"}</div><div class="s">${plu(s.days, "día operado", "días operados")}</div></div>
+      <div class="tile"><span class="lab">Máx. drawdown</span><div class="v ${s.maxDD < 0 ? "bad" : ""}">${s.closed > cierresSinMonto ? `<button type="button" class="traza-cifra" data-traza="maxdd" title="Ver pico y valle del drawdown">${money(s.maxDD)}</button>` : "—"}</div><div class="s">peor caída desde un máximo</div></div>
+      <div class="tile"><span class="lab">R acumulada</span><div class="v ${s.totalR > 0 ? "good" : s.totalR < 0 ? "bad" : ""}">${s.avgR != null ? `<button type="button" class="traza-cifra" data-traza="r" title="Ver fórmula e insumos">${(s.totalR >= 0 ? "+" : "") + s.totalR.toFixed(1) + "R"}</button>` : "—"}</div><div class="s">${s.avgR == null ? "sin stops registrados" : "media " + (s.avgR >= 0 ? "+" : "") + s.avgR.toFixed(2) + "R"}</div></div>
+      <div class="tile"><span class="lab">Mejor / peor día</span><div class="v dual">${s.bestDay != null && s.closed > cierresSinMonto ? `<button type="button" class="traza-cifra" data-traza="dias" title="Ver composición por fecha"><span class="pos">${money(s.bestDay)}</span> <span style="color:var(--dim)">/</span> <span class="neg">${money(s.worstDay)}</span></button>` : "—"}</div><div class="s">${plu(s.days, "día operado", "días operados")}</div></div>
       ${trazaTile("P&amp;L semana", "semana", trazaSem)}
       ${trazaTile("P&amp;L mes", "mes", trazaMes)}
       <div class="tile"><span class="lab">Concentración</span><div class="v ${s.bestShare != null && cons && s.bestShare > cons.L ? "bad" : ""}">${s.bestShare == null ? "—" : `<button type="button" class="traza-cifra" data-traza="concentracion" title="Ver fórmula e insumos">${pct(s.bestShare)}</button>`}</div><div class="s">${cons ? `mejor día ÷ ganancia · límite ${pct(cons.L)}` : "mejor día ÷ ganancia total"}</div></div>`;
     groupMetrics("ftTiles", [0, 4, 6], ".tile", "Más métricas");
-    $("ftSampleNote").textContent = s.closed < 20 ? `Muestra insuficiente: ${plu(s.closed, "operación cerrada", "operaciones cerradas")}. Aún no permite evaluar una ventaja.` : `${plu(s.closed, "operación cerrada", "operaciones cerradas")} · P&L neto`;
+    $("ftSampleNote").textContent = (s.closed < 20 ? `Muestra insuficiente: ${plu(s.closed, "operación cerrada", "operaciones cerradas")}. Aún no permite evaluar una ventaja.` : `${plu(s.closed, "operación cerrada", "operaciones cerradas")} · P&L neto`) + notaMontoParcial;
     const sf2 = $("ftAcct"); sf2.innerHTML = `<option value="">todas las cuentas</option>` + acctOptions().map(([v, l]) => `<option value="${esc(v)}" ${ft.acct === v ? "selected" : ""}>${esc(l)}</option>`).join("") + `<option value="__none" ${ft.acct === "__none" ? "selected" : ""}>sin cuenta asignada</option>`;
     const noAcct = all.filter(t => !t.accountId || !acctById(t.accountId)).length;
     $("ftSync").className = "synced" + (noAcct ? " manual" : "");
@@ -16296,7 +16373,7 @@ function showTab(name) {
         ${v.error ? "" : card("Medio Kelly", pct(v.kellyMedio), "", "f*/2 · la fracción que el motor ya usa como referencia prudente con muestra sólida")}
         ${v.error || v.riesgoMedioKellyUSD == null ? "" : card("Medio Kelly en $", money(v.riesgoMedioKellyUSD), "", `f*/2 × colchón ${money(x.cushionUSD)} · Kelly completo serían ${money(v.riesgoKellyUSD)} · tu riesgo actual: ${money(x.riskUSD)} por operación`)}
         ${v.error ? "" : card("Expectancy", r2(v.expectancyR), v.expectancyR > 0 ? "good" : "bad", `E[R] = p·b − (1−p) · ${money(v.expectancyUSD)} por operación a ${money(x.riskUSD)} de riesgo`)}
-        ${rit.error || !(x.targetUSD > 0 || rit.opsColchon != null) ? "" : card("Ritmo al objetivo", rit.opsObjetivo != null ? plu(rit.opsObjetivo, "operación", "operaciones") : "no se llega", rit.opsObjetivo != null ? "" : "bad", rit.opsObjetivo != null ? `a E ${money(rit.expectancyUSD)}/op en esperanza para ${money(x.targetUSD)} · es una media: la varianza la miden ruina y drawdown` : `con E ${money(rit.expectancyUSD)}/op el objetivo de ${money(x.targetUSD)} no se alcanza en esperanza${rit.opsColchon != null ? ` · el colchón se agota en ~${rit.opsColchon} ops` : ""}`)}
+        ${rit.error || !(x.targetUSD > 0 || rit.opsColchon != null) ? "" : card("Ritmo al objetivo", rit.opsObjetivo != null ? plu(rit.opsObjetivo, "operación", "operaciones") : "no se llega", rit.opsObjetivo != null ? "" : "bad", rit.opsObjetivo != null ? `a E ${money(rit.expectancyUSD, rit.expectancyUSD !== 0 && Math.abs(rit.expectancyUSD) < .01 ? 4 : 2)}/op en esperanza para ${money(x.targetUSD)} · es una media: la varianza la miden ruina y drawdown` : `con E ${money(rit.expectancyUSD, rit.expectancyUSD !== 0 && Math.abs(rit.expectancyUSD) < .01 ? 4 : 2)}/op el objetivo de ${money(x.targetUSD)} no se alcanza en esperanza${rit.opsColchon != null ? ` · el colchón se agota en ~${rit.opsColchon} ops` : ""}`)}
         ${v.error ? "" : card("Win rate de break-even", pct(v.breakEvenWinRate), v.p > v.breakEvenWinRate ? "good" : "bad", `pBE = 1/(1+b) · tu p ${pct(v.p)} está ${v.p > v.breakEvenWinRate ? "por encima" : "por debajo"}`)}
         ${ruin.error ? "" : card("Riesgo de ruina", pct(ruin.pRuina), ruin.pRuina > 0.2 ? "bad" : ruin.pRuina > 0.08 ? "warn" : "good", `QE.simularParametrico · colchón ${money(x.cushionUSD)} = ${(x.cushionUSD / x.riskUSD).toFixed(1)}R · ${x.horizon} operaciones${ruin.pObjetivo != null ? ` · pasar: ${pct(ruin.pObjetivo)}` : ""}`)}
         ${dd.error ? "" : card("Drawdown esperado", money(dd.mediaUSD), "bad", `media del máximo pico−valle en ${x.horizon} ops · mediana ${money(dd.medianaUSD)} · p90 ${money(dd.p90USD)} · Monte Carlo sembrado, 4.000 caminos`)}
@@ -20460,8 +20537,10 @@ function showTab(name) {
     el.innerHTML = `<div class="traza-card">
       <header><h3>${esc(titulo)}</h3>
       <button type="button" class="btn sm ghost" data-traza-cerrar aria-label="Cerrar composición">Cerrar</button></header>
+      ${derivada?.mostrar != null ? `<p class="traza-total" data-traza-resultado>${esc(derivada.mostrar)}</p>` : ""}
       ${derivada ? `<p class="traza-formula">${esc(derivada.formula)}${derivada.nota ? " · " + esc(derivada.nota) : ""}</p>` : ""}
-      <p class="traza-total">${money(comp.total, 2)} <small>${comp.n} operaciones${comp.sinPnl ? ` · ${comp.sinPnl} sin resultado, no suman` : ""} · suma verificada, diferencia ${money(comp.diferenciaCentavos / 100, 2)}</small></p>
+      <p class="${derivada?.mostrar != null ? "traza-formula" : "traza-total"}">${comp.n ? money(comp.total, 2) : "—"} · P&L conocido <small>${comp.n} operaciones${comp.sinPnl ? ` · ${comp.sinPnl} sin P&L, no suman` : ""} · suma verificada, diferencia ${money(comp.diferenciaCentavos / 100, 2)}</small></p>
+      ${derivada && comp.cierresSinPnl?.length ? `<div class="traza-subs"><div><h4>Cierres sólo en R · P&L desconocido</h4><ul>${comp.cierresSinPnl.map(l => `<li><span>${esc(l.fecha)} ${esc(l.hora)} · ${esc(qeR(l.rReal))}</span>${l.id ? `<button class="btn sm ghost traza-ir" type="button" data-traza-trade="${esc(l.id)}">Ir</button>` : ""}</li>`).join("")}</ul></div></div>` : ""}
       <div class="traza-subs"><div><h4>Por cuenta</h4><ul>${sub(comp.porCuenta, "cuenta")}</ul></div>
       <div><h4>Por fecha</h4><ul>${sub(comp.porFecha, "fecha")}</ul></div></div>
       <div class="traza-tabla"><table class="t"><thead><tr><th>Fecha</th><th>Operación</th><th>Cuenta</th><th class="r">Monto</th><th></th></tr></thead>
@@ -20517,21 +20596,22 @@ function showTab(name) {
       const comp = CabinaTraza.composicion(trazaTrades().filter(t => ids.has(t.id)), {});
       const d = CabinaTraza.derivadas(comp);
       if (tipo === "filtrado") trazaAbrir("Composición · P&L neto filtrado", comp);
-      else if (tipo === "pf") trazaAbrir("Profit factor · fórmula e insumos", comp, d.profitFactor);
-      else if (tipo === "expectancy") trazaAbrir("Expectativa · fórmula e insumos", comp, d.expectancy);
-      else if (tipo === "winrate") trazaAbrir("Win rate · fórmula e insumos", comp, d.winRate);
-      else if (tipo === "concentracion") trazaAbrir("Concentración · fórmula e insumos", comp, d.concentracion);
-      else if (tipo === "r") trazaAbrir("R acumulada · fórmula e insumos", comp, d.totalR);
+      else if (tipo === "pf") trazaAbrir("Profit factor · fórmula e insumos", comp, { ...d.profitFactor, mostrar: d.profitFactor.valor == null ? "No definido" : d.profitFactor.valor.toFixed(2) });
+      else if (tipo === "expectancy" && d.expectancy) trazaAbrir("Expectativa · fórmula e insumos", comp, { ...d.expectancy, mostrar: money(d.expectancy.valor, 2) });
+      else if (tipo === "winrate" && d.winRate) trazaAbrir("Win rate · fórmula e insumos", comp, { ...d.winRate, mostrar: pct(d.winRate.valor) + ` (${d.winRate.insumos.ganadoras}/${d.winRate.insumos.cerradas})` });
+      else if (tipo === "concentracion") trazaAbrir("Concentración · fórmula e insumos", comp, { ...d.concentracion, mostrar: d.concentracion.valor == null ? "No definida" : pct(d.concentracion.valor) });
+      else if (tipo === "r") trazaAbrir("R acumulada · fórmula e insumos", comp, { ...d.totalR, mostrar: qeR(d.totalR.valor, 1) });
       else if (tipo === "maxdd") {
         const dd = CabinaTraza.drawdown(comp);
         if (dd) trazaAbrir("Máx. drawdown · pico y valle", comp, {
-          formula: dd.formula,
+          formula: dd.formula, mostrar: money(dd.valor, 2),
           nota: `${money(dd.valor, 2)} entre el pico del ${dd.fechaPico} (acumulado ${money(dd.picoAcumulado, 2)}) y el valle del ${dd.fechaValle} · sobre las operaciones con PnL del alcance`,
         });
       } else if (tipo === "dias" && d.diasExtremos) {
         trazaAbrir("Mejor y peor día · composición por fecha", comp, {
           formula: d.diasExtremos.formula,
-          nota: `mejor ${d.diasExtremos.mejor.fecha}: ${money(d.diasExtremos.mejor.monto, 2)} en ${d.diasExtremos.mejor.n} op. · peor ${d.diasExtremos.peor.fecha}: ${money(d.diasExtremos.peor.monto, 2)} en ${d.diasExtremos.peor.n} op.`,
+          mostrar: money(d.diasExtremos.mejor.monto, 2) + " / " + money(d.diasExtremos.peor.monto, 2),
+          nota: `${comp.cierresSinPnl?.length ? "provisional: faltan importes de cierres sólo en R · " : ""}mejor ${d.diasExtremos.mejor.fecha}: ${money(d.diasExtremos.mejor.monto, 2)} en ${d.diasExtremos.mejor.n} op. · peor ${d.diasExtremos.peor.fecha}: ${money(d.diasExtremos.peor.monto, 2)} en ${d.diasExtremos.peor.n} op.`,
         });
       }
     }
