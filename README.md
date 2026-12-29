@@ -76,8 +76,8 @@ npm run compuerta    # todas las pruebas + la tabla de la cadena (lo que corre C
 
 | | |
 |---|---|
-| suites | **191** descubiertas por el runner, incluidos 2 del motor; última ejecución completa aún pendiente de la nueva cabeza. |
-| compuerta | Última ejecución del 27 dic 2026: **56 PASS · 2 FAIL · 6 UNKNOWN** de 64 filas (187/189 suites, 5.926 aserciones); contrastes AA y desborde del botón gated corregidos en esta revisión. Pendiente confirmar compuerta de la nueva cabeza. |
+| suites | **191**, más de 5.900 aserciones de navegador y guardianes en 180 archivos + 2 del motor |
+| compuerta | 29 dic 2026: **57 PASS · 1 FAIL · 6 UNKNOWN** de 64 filas (191/191 suites verdes, 5.977 aserciones). FAIL sólo del recuento documental; esta revisión corrige esa fila. Pendiente revalidar la nueva cabeza. |
 | despliegue | Vercel sirve el dominio canónico. Tras `pruebas` en verde, la verificación compara los archivos en producción byte a byte |
 
 ## Darle Cabina a otra persona
