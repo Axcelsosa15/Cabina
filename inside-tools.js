@@ -20,7 +20,10 @@
   const round = (v, d) => {
     if (!Number.isFinite(v)) return null;
     const f = 10 ** (d == null ? 6 : d);
-    return Math.round(v * f) / f;
+    const scaled = v * f;
+    // A finite large number is already integral at this precision. Avoid
+    // leaking Infinity only because the display scaling overflowed.
+    return Number.isFinite(scaled) ? Math.round(scaled) / f : v;
   };
 
   function probabilidad(winRate) {
@@ -125,13 +128,22 @@
     const riesgo = num(x.riskUSD);
     if (!(riesgo > 0)) return { error: 'falta el riesgo por operación para pasar la expectancy a dólares' };
     // No reutilizar la cifra redondeada para decidir el signo o el cociente.
-    const e = v.p === v.breakEvenWinRate ? 0 : (v.p * v.payoffR - v.q) * riesgo;
+    const edge = v.p === v.breakEvenWinRate ? 0 : v.p * v.payoffR - v.q;
+    const e = edge * riesgo;
     if (!Number.isFinite(e)) return { error: 'expectancy fuera del rango representable' };
+    const pasos = (capital, diferencia) => {
+      if (!(capital > 0) || !(diferencia > 0)) return null;
+      const n = Math.max(1, Math.ceil(capital / diferencia));
+      return Number.isSafeInteger(n) ? n : null;
+    };
+    const opsObjetivo = pasos(objetivo, e), opsColchon = pasos(colchon, -e);
+    const objetivoFueraRango = objetivo > 0 && edge > 0 && opsObjetivo === null;
+    const colchonFueraRango = colchon > 0 && edge < 0 && opsColchon === null;
     return {
       expectancyUSD: e,
-      opsObjetivo: objetivo > 0 ? (e > 0 ? Math.ceil(objetivo / e) : null) : null,
-      opsColchon: colchon > 0 ? (e < 0 ? Math.ceil(colchon / -e) : null) : null,
-      nota: objetivo > 0 && e <= 0 ? 'con expectancy no positiva el objetivo no se alcanza en esperanza: sube la media, no el tamaño'
+      opsObjetivo, opsColchon, objetivoFueraRango, colchonFueraRango,
+      nota: objetivoFueraRango || colchonFueraRango ? 'el número de operaciones supera la precisión representable: no se afirma una cifra'
+        : objetivo > 0 && e <= 0 ? 'con expectancy no positiva el objetivo no se alcanza en esperanza: sube la media, no el tamaño'
         : e < 0 ? 'con expectancy negativa cada operación acerca el colchón a cero en esperanza'
         : 'media estadística sobre operaciones independientes; la racha real la miden ruina y drawdown esperado',
       formula: 'operaciones ≈ objetivo ÷ E[$] por operación (techo); con E[$] < 0, colchón ÷ |E[$]| (techo)',

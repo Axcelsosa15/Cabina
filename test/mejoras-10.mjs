@@ -44,6 +44,14 @@ console.log('\n═══ M2 · ritmo al objetivo (expectancy en $) ═══');
   ok(micro.opsObjetivo === 250, 'E=0.004/op no se redondea a cero para calcular el ritmo', JSON.stringify(micro));
   const fraccion = T.ritmo({ winRate: 30, payoffR: 1, riskUSD: 100, cushionUSD: 410 });
   ok(fraccion.opsColchon === 11, 'E=−$40/op con colchón $410 se agota al cruzar 0 en la operación 11', fraccion.opsColchon);
+  const inseguro = T.ritmo({winRate:.5000000000000001,payoffR:1,riskUSD:1,targetUSD:100000});
+  ok(inseguro.opsObjetivo === null && inseguro.objetivoFueraRango && /precisión/.test(inseguro.nota), 'no se muestra un entero fuera de precisión junto a break-even', inseguro);
+  const infinito = T.ritmo({winRate:.5000000000000001,payoffR:1,riskUSD:5e-308,targetUSD:10});
+  ok(infinito.opsObjetivo === null && infinito.objetivoFueraRango, 'no se muestra Infinity en el horizonte');
+  const quema = T.ritmo({winRate:.4999999999999999,payoffR:1,riskUSD:1,cushionUSD:100000});
+  ok(quema.opsColchon === null && quema.colchonFueraRango, 'colchón junto a break-even no muestra entero inseguro');
+  const gigante = T.ventaja({winRate:50,payoffR:2,riskUSD:1e307,cushionUSD:1e308});
+  ok(Number.isFinite(gigante.expectancyUSD) && Number.isFinite(gigante.riesgoKellyUSD), 'un valor finito no se convierte en Infinity al redondear');
 
 }
 
@@ -201,6 +209,16 @@ try {
     await sheet.waitFor({state:'hidden'});
     ok(await btn.evaluate(el=>el===document.activeElement),`${width}px · Escape devuelve el foco a la cifra`);
     ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),`${width}px · sin desborde`);
+    if(width===390){
+      await page.evaluate(()=>document.querySelector('#tabnav .tabbtn[data-tab="calc"]').click());
+      await page.locator('#calcSeg [data-v="tools"]').click();
+      await page.evaluate(()=>{
+        for(const [id,value] of [["it_wr","50.00000000000001"],["it_payoff","1"],["it_risk","1"],["it_target","100000"]])document.getElementById(id).value=value;
+        document.getElementById("it_target").dispatchEvent(new Event("input",{bubbles:true}));
+      });
+      const pace=page.locator('#itOut .qec').filter({hasText:'Ritmo al objetivo'});
+      ok((await pace.innerText()).includes("Fuera de precisión")&&!/Infinity|∞|4503599627370496/.test(await pace.innerText()),'390px · ritmo fuera de rango no dibuja una cifra falsa');
+    }
     ok(!errors.length,`${width}px · sin errores de página`,errors.join(' | '));
     await ctx.close();
   }
