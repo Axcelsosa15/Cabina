@@ -15,20 +15,33 @@
 
   const ROLL_MIN = 18 * 60; // 18:00 ET
 
-  function addIsoDays(iso, n) {
+  function parseIsoDate(iso) {
     const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
     if (!m) return null;
     const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
     if (!y || !mo || !d) return null;
-    const dt = new Date(Date.UTC(y, mo - 1, d + Number(n) || 0));
+    const dt = new Date(0);
+    dt.setUTCFullYear(y, mo - 1, d);
+    // Date normaliza fechas inexistentes y Date.UTC transforma 0–99 en 1900–1999.
+    if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
+    return dt;
+  }
+
+  function addIsoDays(iso, n) {
+    const dt = parseIsoDate(iso);
+    const days = Number(n);
+    if (!dt || !Number.isInteger(days)) return null;
+    dt.setUTCDate(dt.getUTCDate() + days);
+    if (!Number.isFinite(dt.getTime()) || dt.getUTCFullYear() < 1 || dt.getUTCFullYear() > 9999) return null;
     return dt.toISOString().slice(0, 10);
   }
 
   /* n = { date: 'YYYY-MM-DD', min: minutos desde medianoche ET } (como etAt). */
   function cmeTradeDate(n) {
-    if (!n || typeof n.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(n.date)) return null;
+    if (!n || typeof n.date !== 'string' || !parseIsoDate(n.date)) return null;
+    if (n.min == null || n.min === '') return n.date;
     const min = Number(n.min);
-    if (!Number.isFinite(min)) return n.date;
+    if (!Number.isInteger(min) || min < 0 || min >= 24 * 60) return null;
     if (min < ROLL_MIN) return n.date;
     return addIsoDays(n.date, 1);
   }
@@ -37,11 +50,12 @@
   function ofTrade(rec, nowEt) {
     if (!rec || rec.type && rec.type !== 'futuros') return null;
     const date = String(rec.date || '');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
-    const tm = String(rec.time == null ? '' : rec.time).match(/^(\d{1,2}):(\d{2})/);
-    if (tm) {
-      const min = Number(tm[1]) * 60 + Number(tm[2]);
-      return cmeTradeDate({ date, min });
+    if (!parseIsoDate(date)) return null;
+    const time = String(rec.time == null ? '' : rec.time).trim();
+    if (time) {
+      const tm = time.match(/^(\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?$/);
+      if (!tm || Number(tm[1]) > 23 || Number(tm[2]) > 59 || (tm[3] != null && Number(tm[3]) > 59)) return null;
+      return cmeTradeDate({ date, min: Number(tm[1]) * 60 + Number(tm[2]) });
     }
     if (nowEt && nowEt.date === date && Number.isFinite(nowEt.min)) return cmeTradeDate(nowEt);
     return date;
