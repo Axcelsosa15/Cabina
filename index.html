@@ -3244,7 +3244,7 @@ body.editing .check li > .tools button { min-width: 34px; min-height: 34px; }
   --sh-2: 0 8px 22px -16px rgba(22,24,28,.18) !important;
   --r-sm: 6px !important;
   --r-md: 10px !important;
-  --r-lg: 14px !important;
+  --r-lg: var(--cab-card-radius) !important;
   --ui-glow: transparent !important;
   --ui-panel: #ffffff !important;
   --ui-panel-raised: #f7f6f2 !important;
@@ -5285,7 +5285,6 @@ html:has(.cab-canvas-editing) { overflow-anchor:none; }
 /* Oscuro · acabado propio, no inversión barata ni glow teal. */
 html[data-cabina-theme="dark"] {
   --sh-1: 0 1px 2px rgba(0,0,0,.35);
-  --sh-2: 0 12px 32px rgba(0,0,0,.45);
   --ui-glow: transparent;
 }
 html[data-cabina-theme="dark"] .topbar {
