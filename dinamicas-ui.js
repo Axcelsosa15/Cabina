@@ -772,6 +772,24 @@ html[data-cabina-view="redesign"] .cdin-card{
   box-shadow:var(--rd-glass-shadow)}
 html[data-cabina-view="redesign"] .cdin-verdict{border-radius:var(--rd-radius-md)}
 @media (min-width:900px){.cdin-fab{bottom:24px}.cdin-panel{bottom:84px}}
+/* En Cabina el acceso pertenece a las acciones existentes del encabezado.
+   No debe tapar cifras ni botones del journal mientras el panel está cerrado.
+   La posición flotante queda únicamente como fallback si falta el ancla. */
+#tbSecondary .cdin-fab{position:static;min-height:44px;min-width:44px;
+  box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;
+  white-space:nowrap}
+/* Si aparece Resolver conflicto, el encabezado puede tener menos ancho que
+   sus acciones. No permitir que el texto de un control encogido se pinte
+   (y reciba clics) sobre el botón vecino. La fila se adapta sin ocultar Cuenta. */
+@media (min-width:701px){
+  #tbSecondary:has(>.cdin-fab){flex:0 0 auto}
+  #tbSecondary .cdin-fab{flex:0 0 auto;min-width:max-content}
+}
+@media (min-width:1280px){
+  .topbar:has(#tbSecondary>.cdin-fab){height:auto}
+  .topbar:has(#tbSecondary>.cdin-fab) .clock,
+  .topbar:has(#tbSecondary>.cdin-fab) .tb-actions{flex-wrap:wrap}
+}
 @media (prefers-reduced-motion:reduce){
   .cdin-fab,.cdin-panel,.cdin-card{transition:none!important;animation:none!important}}`;
 
@@ -1053,7 +1071,17 @@ html[data-cabina-view="redesign"] .cdin-verdict{border-radius:var(--rd-radius-md
     elsSim = { simBox, kzLinea };
     elsCierre = { ciBox };
 
-    fab.addEventListener('click', () => panel.hidden ? open() : closePanel());
+    fab.addEventListener('click', () => {
+      if (!panel.hidden) { closePanel(); return; }
+      // En móvil, el mismo acceso vive en Más acciones; cerrar el menú antes
+      // de abrir y devolver el foco a su disparador, no a un botón oculto.
+      const secondary = fab.closest('#tbSecondary');
+      const more = d.getElementById('tbMoreBtn');
+      if (secondary && secondary.classList.contains('is-open') && more) {
+        more.click();
+        open(more);
+      } else open(fab);
+    });
     close.addEventListener('click', closePanel);
     panel.addEventListener('keydown', e => {
       if (e.key === 'Escape') { e.stopPropagation(); closePanel(); }
@@ -1063,7 +1091,12 @@ html[data-cabina-view="redesign"] .cdin-verdict{border-radius:var(--rd-radius-md
       control.addEventListener('change', programarRefresh);
 
     d.head.append(style);
-    d.body.append(fab, panel);
+    const secondary = d.getElementById('tbSecondary');
+    if (secondary) {
+      fab.classList.add('editbtn');
+      secondary.prepend(fab);
+      d.body.append(panel);
+    } else d.body.append(fab, panel);
     els = { style, fab, panel, riesgo, setup, franja, verdict, vTitle, vList, vOrigen };
     inyectarEnAjustesYMas();
     refresh();
@@ -1218,7 +1251,7 @@ html[data-cabina-view="redesign"] .cdin-verdict{border-radius:var(--rd-radius-md
       btn.addEventListener('click', () => {
         const cerrar = d.querySelector('#mobileMoreOv [data-mobile-more-close]');
         if (cerrar) cerrar.click();
-        open();
+        open(d.getElementById('mobileMoreBtn'));
       });
       grid.append(btn);
     }
@@ -1324,9 +1357,9 @@ html[data-cabina-view="redesign"] .cdin-verdict{border-radius:var(--rd-radius-md
     clearTimeout(temporizador);
     temporizador = setTimeout(refresh, 120);
   }
-  function open() {
+  function open(opener) {
     if (!els) return;
-    ultimoFoco = doc().activeElement;
+    ultimoFoco = opener && typeof opener.focus === 'function' ? opener : doc().activeElement;
     els.panel.hidden = false;
     els.fab.setAttribute('aria-expanded', 'true');
     refresh();
@@ -1339,8 +1372,13 @@ html[data-cabina-view="redesign"] .cdin-verdict{border-radius:var(--rd-radius-md
     if (!els) return;
     els.panel.hidden = true;
     els.fab.setAttribute('aria-expanded', 'false');
-    if (ultimoFoco && ultimoFoco.focus) ultimoFoco.focus();
-    else els.fab.focus();
+    const visible = n => n && n.isConnected && n.getClientRects().length > 0;
+    if (visible(ultimoFoco) && ultimoFoco.focus) ultimoFoco.focus();
+    else if (visible(els.fab)) els.fab.focus();
+    else {
+      const more = doc().getElementById('tbMoreBtn');
+      if (visible(more)) more.focus();
+    }
   }
   function mount() {
     if (els || !doc() || !doc().body) return !!els;

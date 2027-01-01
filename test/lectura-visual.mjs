@@ -5,6 +5,8 @@
    no se coma el primer pantallazo del teléfono. */
 import { chromium } from 'playwright';
 import { sirvePublicado } from './publicado.mjs';
+import { nubeDoble } from './nube-doble.mjs';
+import { mkdirSync } from 'node:fs';
 
 const fallos = [];
 const ok = (c, t, d) => { console.log(`  ${c ? '✅' : '❌'} ${t}${d != null ? '   ' + d : ''}`); if (!c) fallos.push(t); };
@@ -34,10 +36,50 @@ async function demo(width, height) {
 }
 
 try {
+  // A real mock conflict reveals the extra resolver button in the toolbar;
+  // the newly integrated risk button must never cover the account action.
+  {
+    const ctx=await browser.newContext({viewport:{width:1280,height:800},reducedMotion:"reduce"});
+    await ctx.route("**/*",r=>r.request().url().startsWith(base)?r.fallback():r.abort());
+    await ctx.addInitScript(()=>Object.defineProperty(document,"visibilityState",{configurable:true,get:()=>"hidden"}));
+    const d=nubeDoble(),uid=await d.conSesion(ctx,"otro@ejemplo.com");
+    const op={id:"t_header",type:"futuros",instrument:"MNQ",direction:"long",entry:20000,stop:19990,exit:20010,qty:1,date:"2026-09-01",time:"10:00",notes:"Inicial QA"};
+    d.siembra(uid,"trades/t_header",op);
+    const page=await ctx.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));
+    await page.goto(base,{waitUntil:"load"});
+    await page.waitForFunction(()=>window.FUT?.trades().some(t=>t.id==="t_header"&&t.notes==="Inicial QA"));
+    d.escribeOtro(uid,"trades/t_header",{...op,notes:"Cambio remoto QA"});
+    await page.evaluate(()=>FUT.updateTrade("t_header",{notes:"Cambio local QA"}));
+    await page.waitForFunction(()=>document.getElementById("saveState").textContent==="CONFLICTO · 1");
+    await page.keyboard.press("Escape");
+    const cuenta=page.locator("#cuentaBtn");
+    const testHit=await cuenta.evaluate(el=>{
+      const r=el.getBoundingClientRect(),target=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2),fab=document.getElementById("cdinFab"),fr=fab.getBoundingClientRect();
+      return {hit:target?.closest("button")?.id,rect:[r.x,r.y,r.width,r.height],risk:[fr.x,fr.y,fr.width,fr.height],riskClient:fab.clientWidth,riskScroll:fab.scrollWidth,overflow:document.documentElement.scrollWidth-innerWidth};
+    });
+    mkdirSync("qa-screenshots",{recursive:true});
+    await page.screenshot({path:"qa-screenshots/header-conflict-account-1280.png"});
+    ok(testHit.hit==="cuentaBtn"&&testHit.riskScroll<=testHit.riskClient+1&&testHit.overflow<=1,"1280px · conflicto activo, Dinámicas no invade el acceso a cuenta",JSON.stringify(testHit));
+    if(testHit.hit==="cuentaBtn"){
+      await cuenta.click();ok(await page.locator("#auSalir").isVisible()&&await page.locator("#cdinPanel").isHidden(),"1280px · el clic abre cuenta, nunca Dinámicas");
+    }
+    ok(errors.length===0,"1280px · sin errores al preparar conflicto sintético",errors.join(" | "));
+    await ctx.close();
+  }
+
   const desk = await demo(1440, 900);
   await desk.page.evaluate(() => document.querySelector('#tabnav .tabbtn[data-tab="futuros"]').click());
   await desk.page.locator('#ftSeg [data-v="diario"]').click();
   await desk.page.locator('#jrTable tbody tr[data-id]').first().waitFor();
+  const accesoRiesgo = desk.page.locator('#tbSecondary #cdinFab');
+  ok(await accesoRiesgo.count() === 1 && await accesoRiesgo.isVisible() &&
+    await accesoRiesgo.evaluate(el => getComputedStyle(el).position === 'static'),
+    '1440px · Dinámicas está integrado al encabezado, no flotando sobre el journal');
+  await accesoRiesgo.click();
+  ok(await desk.page.locator('#cdinPanel').isVisible(), '1440px · se conserva el acceso al veredicto');
+  await desk.page.locator('#cdinRiesgo').press('Escape');
+  ok(await desk.page.locator('#cdinPanel').isHidden() && await accesoRiesgo.evaluate(el => el === document.activeElement),
+    '1440px · Escape cierra el veredicto y devuelve el foco');
   const fila = await desk.page.locator('#jrTable tbody tr[data-id]').first().evaluate(tr => {
     const cuenta = [...tr.children].find(td => (td.textContent || '').includes('Evaluación') || (td.textContent || '').includes('Fondeada'));
     const cs = cuenta ? getComputedStyle(cuenta) : null;
@@ -91,6 +133,21 @@ try {
   await movil.page.evaluate(() => document.querySelector('#tabnav .tabbtn[data-tab="futuros"]').click());
   await movil.page.locator('#ftSeg [data-v="diario"]').click();
   await movil.page.locator('#jrTable tbody tr[data-id]').first().waitFor();
+  const fabMovil = movil.page.locator('#cdinFab');
+  ok(await fabMovil.isHidden(), '390px · el acceso cerrado no tapa ninguna fila del journal');
+  await movil.page.locator('#tbMoreBtn').click();
+  await fabMovil.click();
+  ok(await movil.page.locator('#cdinPanel').isVisible(), '390px · Más acciones conserva el acceso a Dinámicas');
+  await movil.page.locator('#cdinRiesgo').press('Escape');
+  ok(await movil.page.locator('#cdinPanel').isHidden() &&
+    await movil.page.locator('#tbMoreBtn').evaluate(el => el === document.activeElement) && await fabMovil.isHidden(),
+    '390px · Escape devuelve el foco a Más sin reactivar el flotante');
+  await movil.page.locator('#mobileMoreBtn').click();
+  await movil.page.locator('#cdinMoreBtn').click();
+  ok(await movil.page.locator('#cdinPanel').isVisible(), '390px · el acceso de Más secciones sigue funcionando');
+  await movil.page.locator('#cdinRiesgo').press('Escape');
+  ok(await movil.page.locator('#mobileMoreBtn').evaluate(el => el === document.activeElement),
+    '390px · cerrar Dinámicas del dock devuelve el foco a Más secciones');
   /* El journal del teléfono: por día, una fila por operación, el resto al tocar.
      Los totales se comparan con las operaciones guardadas, no con otro texto
      pintado por la misma función. */
