@@ -20,7 +20,10 @@
   const round = (v, d) => {
     if (!Number.isFinite(v)) return null;
     const f = 10 ** (d == null ? 6 : d);
-    return Math.round(v * f) / f;
+    const scaled = v * f;
+    // A finite large number is already integral at this precision. Avoid
+    // leaking Infinity only because the display scaling overflowed.
+    return Number.isFinite(scaled) ? Math.round(scaled) / f : v;
   };
 
   function probabilidad(winRate) {
@@ -39,6 +42,7 @@
     const p = probabilidad(x.winRate);
     const b = num(x.payoffR);
     const riesgo = num(x.riskUSD);
+    const colchon = num(x.cushionUSD);
     if (p === null || !(b > 0)) return { error: 'win rate entre 0 y 100% (sin llegar a los extremos) y payoff mayor que cero' };
     const q = 1 - p;
     const kellyCompleto = p - q / b;
@@ -51,6 +55,11 @@
       kellyCompleto: round(kellyCompleto),
       kellyMedio: round(kellyCompleto / 2),
       kellyCuarto: round(kellyCompleto / 4),
+      /* El % de Kelly no dimensiona nada hasta convertirlo a $ sobre el
+       * capital que de verdad se puede perder: el colchón. Sin colchón
+       * válido, o con ventaja no positiva, no hay cifra que mostrar. */
+      riesgoKellyUSD: colchon > 0 && kellyCompleto > 0 ? round(kellyCompleto * colchon, 2) : null,
+      riesgoMedioKellyUSD: colchon > 0 && kellyCompleto > 0 ? round(kellyCompleto / 2 * colchon, 2) : null,
       kellyAplicado: kellyCompleto > 0 ? null : 'fracción óptima: no operar con ventaja no positiva',
       formulas: {
         kelly: 'f* = p − (1−p) / b',
@@ -74,8 +83,71 @@
     return {
       probPerdida: q, horizon,
       filas: lengths.map(k => ({ perdidasSeguidas: k, probabilidad: probabilidadDeRacha(q, k, horizon) })),
+      /* La misma función exacta de QE con p en vez de q: la racha ganadora
+       * no necesita un segundo cálculo, sólo el espejo honesto. */
+      filasGanadoras: lengths.map(k => ({ ganadasSeguidas: k, probabilidad: probabilidadDeRacha(p, k, horizon) })),
       formula: 'P(al menos k pérdidas seguidas en n operaciones), programación dinámica exacta de QE',
+      formulaGanadoras: 'P(al menos k ganadas seguidas en n operaciones), la misma programación dinámica de QE con p',
       insumos: { winRate: p, probPerdida: q, horizon, lengths },
+    };
+  }
+
+  /* Recuperación de una caída: perder d% exige ganar d/(1−d) sólo para
+   * volver al pico. Es la asimetría que quema cuentas: −50% no se arregla
+   * con +50%, se arregla con +100%. Cerrada, sin motor. */
+  function recuperacion(params) {
+    const x = params || {};
+    const d = num(x.caidaPct);
+    if (d === null || !(d > 0) || d >= 100) return { error: 'caída entre 0% y 100% (sin llegar a 100%: desde ahí no hay vuelta)' };
+    const f = d / 100;
+    const necesaria = f / (1 - f);
+    const tabla = [10, 20, 25, 33.33, 50, 66.67, 75].map(v => ({
+      caidaPct: v, necesariaPct: round(v / (100 - v) * 100, 2),
+    }));
+    return {
+      caidaPct: d,
+      necesariaPct: round(necesaria * 100, 2),
+      necesariaR: x.riesgoUSD > 0 && num(x.caidaUSD) > 0
+        ? round(num(x.caidaUSD) / num(x.riesgoUSD), 4) : null,
+      tabla,
+      formula: 'ganancia necesaria = caída ÷ (1 − caída), sobre el capital que queda',
+      insumos: { caidaPct: d },
+    };
+  }
+
+  /* Ritmo: a la expectancy actual, cuántas operaciones hacen falta EN
+   * ESPERANZA para un objetivo (o para agotar el colchón si la ventaja es
+   * negativa). Es una media, no una promesa: la varianza manda y para eso
+   * están ruina y drawdown esperado. Si E ≤ 0 y hay objetivo, la respuesta
+   * honesta es que a este ritmo no se llega. */
+  function ritmo(params) {
+    const x = params || {};
+    const v = ventaja(x);
+    if (v.error) return { error: v.error };
+    const objetivo = num(x.targetUSD), colchon = num(x.cushionUSD);
+    const riesgo = num(x.riskUSD);
+    if (!(riesgo > 0)) return { error: 'falta el riesgo por operación para pasar la expectancy a dólares' };
+    // No reutilizar la cifra redondeada para decidir el signo o el cociente.
+    const edge = v.p === v.breakEvenWinRate ? 0 : v.p * v.payoffR - v.q;
+    const e = edge * riesgo;
+    if (!Number.isFinite(e)) return { error: 'expectancy fuera del rango representable' };
+    const pasos = (capital, diferencia) => {
+      if (!(capital > 0) || !(diferencia > 0)) return null;
+      const n = Math.max(1, Math.ceil(capital / diferencia));
+      return Number.isSafeInteger(n) ? n : null;
+    };
+    const opsObjetivo = pasos(objetivo, e), opsColchon = pasos(colchon, -e);
+    const objetivoFueraRango = objetivo > 0 && edge > 0 && opsObjetivo === null;
+    const colchonFueraRango = colchon > 0 && edge < 0 && opsColchon === null;
+    return {
+      expectancyUSD: e,
+      opsObjetivo, opsColchon, objetivoFueraRango, colchonFueraRango,
+      nota: objetivoFueraRango || colchonFueraRango ? 'el número de operaciones supera la precisión representable: no se afirma una cifra'
+        : objetivo > 0 && e <= 0 ? 'con expectancy no positiva el objetivo no se alcanza en esperanza: sube la media, no el tamaño'
+        : e < 0 ? 'con expectancy negativa cada operación acerca el colchón a cero en esperanza'
+        : 'media estadística sobre operaciones independientes; la racha real la miden ruina y drawdown esperado',
+      formula: 'operaciones ≈ objetivo ÷ E[$] por operación (techo); con E[$] < 0, colchón ÷ |E[$]| (techo)',
+      insumos: { winRate: v.p, payoffR: v.payoffR, riskUSD: num(x.riskUSD), targetUSD: objetivo, cushionUSD: colchon },
     };
   }
 
@@ -195,7 +267,7 @@
     };
   }
 
-  const API = { ventaja, rachas, ruina, drawdownEsperado, stopPorVolatilidad, tamanio };
+  const API = { ventaja, rachas, ruina, drawdownEsperado, stopPorVolatilidad, tamanio, recuperacion, ritmo };
   root.CabinaInsideTools = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

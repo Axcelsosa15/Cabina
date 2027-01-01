@@ -45,12 +45,14 @@ jobs:
     # entonces `latest` significa «que la imagen del runner pueda romper el repo
     # un martes», y eso ya pasó.
     runs-on: ubuntu-24.04
-    # 32 y no 25: con los reintentos de apt el peor caso de la instalación son 12
-    # minutos, y la compuerta tarda ~13. Con 25 el trabajo moría por su propio tope
-    # justo cuando los reintentos funcionaban, que es la forma más tonta de perder
-    # una corrida. Cada paso tiene además el suyo, más corto, para que un cuelgue
-    # salga en rojo diciendo DÓNDE y no como un «cancelled» sin causa.
-    timeout-minutes: 32
+    # El tiempo medido cambió: main 52526246869 ejecutó las 189 suites en
+    # 1803 s (30 min). PR #258, corrida 52573544435, Chromium arrancó a
+    # 17:21:16 y el tope global canceló la compuerta a 17:52:53. No fue
+    # un resultado rojo de producto: el proceso nunca terminó.
+    # Los topes propios suman 4 (Chromium) + 18 (apt) + 3 (arranque) +
+    # 42 (compuerta) = 67 min; 8 min adicionales cubren setup/npm.
+    # Un máximo más amplio no alarga una corrida sana ni omite pruebas.
+    timeout-minutes: 75
     # La compuerta es la fuente de verdad del release.
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -215,4 +217,7 @@ jobs:
       # y que quedan NOMBRADAS en el log en vez de omitidas. Sale 1 si hay una
       # fila en FAIL; una fila UNKNOWN nunca afecta al codigo de salida.
       - name: Correr la compuerta (incluye la suite entera)
+        # El paso tiene su propio tope para no volver a cortar la
+        # prueba por el presupuesto compartido con la instalación.
+        timeout-minutes: 42
         run: npm run compuerta

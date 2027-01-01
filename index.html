@@ -7759,15 +7759,16 @@ html[data-cabina-view="redesign"] nav.tabnav#tabnav[data-active-flow] > .tabbtn.
 /* Etapa 2 · lectura del journal y de Resumen, más primer uso vacío. */
 .cab-resumen-lectura { align-items: stretch; }
 .ftview[data-v="resumen"] .cab-futures-workspace { gap: 10px; }
-.cab-resumen-calbody { padding: 6px 10px 8px; }
-.cab-resumen-cal .d { min-height: 44px; padding: 3px 6px; }
+#resCalPanel .cab-resumen-calbody { padding: 6px 8px 8px; }
+#resCalPanel .icon { min-width: 44px; min-height: 44px; }
+#resCal .d { min-height: 44px; padding: 3px 2px; }
 .cab-resumen-cal .d .p { font-size: 11px; }
 @media (min-width: 901px) {
   .ftview[data-v="resumen"] .cab-futures-workspace { gap: 4px; }
-  .cab-futures-charts-primary .panel > .body { padding-block: 6px; }
-  .ftview[data-v="resumen"] .cab-resumen-calbody { padding-top: 2px; }
-  /* Los totales semanales no deben estirar todas las filas del resumen. */
-  .cab-resumen-cal .w { min-height: 48px; padding-block: 4px; }
+  .ftview[data-v="resumen"] .cab-futures-charts-primary .panel > .body { padding-block: 6px; }
+  /* Reservar hasta seis semanas sin reducir el área pulsable de cada día. */
+  #resCal .d { line-height: 1.2; }
+  #resCal .w { min-height: 44px; padding: 3px 4px; }
 }
 #resBreak { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 #resBreak h3 { margin: 0 0 8px; font: 600 13px/1.3 var(--font-ui); color: var(--text); }
@@ -7791,7 +7792,6 @@ html[data-cabina-view="redesign"] nav.tabnav#tabnav[data-active-flow] > .tabbtn.
   #jrTable table.jr-cards tr.jr-trade-open { background: color-mix(in srgb, var(--warn) 14%, var(--surface)); box-shadow: inset 3px 0 0 var(--warn); }
   #jrTable table.jr-cards tr.jr-trade-open .jr-res > b { color: var(--warn); }
   #jrTable table.jr-cards :is(td, th).user-column-pinned { position: static !important; left: auto !important; }
-  .cab-resumen-cal .d { min-height: 44px; }
 }
 /* ══ DETALLE · esquinas con luz y sólidos con acabado ═════════════
    Pasada de detalle sobre el sistema UNIFICADO (no es un sistema
@@ -9440,6 +9440,7 @@ html[data-input="keyboard"] :focus-visible { transition: none; }
           <div class="f"><label class="lab" for="it_payoff">Payoff b (ganancia media ÷ pérdida media, en R)</label><input type="number" id="it_payoff" step="0.05" min="0.05" inputmode="decimal"></div>
           <div class="f"><label class="lab" for="it_risk">Riesgo por operación ($)</label><input type="number" id="it_risk" step="5" min="1" inputmode="decimal"></div>
           <div class="f"><label class="lab" for="it_cushion">Colchón hasta quemar la cuenta ($)</label><input type="number" id="it_cushion" step="50" min="1" inputmode="decimal"></div>
+          <div class="f"><label class="lab" for="it_dd">Caída desde el pico (%) · para la recuperación</label><input type="number" id="it_dd" step="1" min="0.1" max="99.9" inputmode="decimal"></div>
           <div class="f"><label class="lab" for="it_target">Objetivo ($ · 0 = sin objetivo)</label><input type="number" id="it_target" step="50" min="0" inputmode="decimal"></div>
           <div class="f"><label class="lab" for="it_horizon">Horizonte (operaciones)</label><input type="number" id="it_horizon" step="10" min="1" max="1000" inputmode="numeric"></div>
           <div class="f"><label class="lab" for="it_streak">Racha perdedora a medir (pérdidas seguidas)</label><input type="number" id="it_streak" step="1" min="1" inputmode="numeric"></div>

@@ -114,6 +114,22 @@ try {
 
   const span = Math.max(lectura.pnlBox.bottom, lectura.curveBox.bottom, lectura.calBox.bottom) - lectura.start;
   ok(span <= 900, '1440px · P&L neto, curva y calendario caben en 900 px de Resumen', String(Math.round(span)));
+  // La demo cambia de mes con el reloj. Probar también la altura máxima del calendario.
+  const seisSemanas = await desk.page.evaluate(() => {
+    const cal = document.querySelector('#resCal');
+    const view = cal.closest('.ftview');
+    let pasos = 0;
+    while (cal.querySelectorAll('.w').length < 6 && pasos < 12) {
+      document.querySelector('#resCalPrev').click();
+      pasos++;
+    }
+    const alto = cal.getBoundingClientRect().bottom - view.getBoundingClientRect().top;
+    const semanas = cal.querySelectorAll('.w').length;
+    for (let i = 0; i < pasos; i++) document.querySelector('#resCalNext').click();
+    return { alto, semanas };
+  });
+  ok(seisSemanas.semanas === 6 && seisSemanas.alto <= 900,
+    '1440px · también caben los meses de seis semanas', JSON.stringify(seisSemanas));
 
   const resumenPnl = dinero(lectura.pnl);
   await desk.page.evaluate(() => document.querySelector('#tabnav .tabbtn[data-tab="edge"]').click());
@@ -212,6 +228,16 @@ try {
 
   const movil = await demo(390, 844);
   await movil.page.evaluate(() => document.querySelector('#tabnav .tabbtn[data-tab="futuros"]').click());
+  await movil.page.locator('#ftSeg [data-v="resumen"]').click();
+  await movil.page.locator('#resCal button.d').first().waitFor();
+  const calendarioMovil = await movil.page.evaluate(() => {
+    const controles = [...document.querySelectorAll('#resCalPanel button')];
+    return document.documentElement.scrollWidth <= innerWidth && controles.every(el => {
+      const r = el.getBoundingClientRect();
+      return r.width >= 44 && r.height >= 44;
+    });
+  });
+  ok(calendarioMovil, '390px · calendario sin desborde y controles de al menos 44 px');
   await movil.page.locator('#ftSeg [data-v="diario"]').click();
   await movil.page.locator('#jrTable tbody tr[data-id]').first().waitFor();
   const mov = await movil.page.evaluate(() => ({
