@@ -50,6 +50,30 @@ ok(TD.cmeTradeDate(null) === null && TD.cmeTradeDate({ date: 'no' }) === null,
 ok(TD.ROLL_MIN === 18 * 60, 'rollover documentado a las 18:00');
 ok(TD.addIsoDays('2026-02-28', 1) === '2026-03-01', 'addIsoDays cruza mes');
 
+console.log('\n═══ fechas y horas inválidas no inventan una sesión ═══');
+for (const date of ['2026-02-30','2026-02-29','2026-13-01','2026-00-15','2026-04-31','0000-01-01']) {
+  ok(TD.cmeTradeDate({date,min:1080}) === null && TD.cmeTradeDate({date,min:100}) === null, 'fecha civil inválida rechazada: ' + date);
+  ok(TD.ofTrade({type:'futuros',date}) === null, 'sin hora no devuelve fecha inválida: ' + date);
+}
+for (const min of [-1,1440,1080.5,Infinity]) {
+  ok(TD.cmeTradeDate({date:'2026-12-29',min}) === null, 'minuto ET inválido no mueve el día: ' + min);
+}
+for (const time of ['25:00','17:99','19:30junk','19:30:60','23:','no']) {
+  ok(TD.ofTrade({type:'futuros',date:'2026-12-29',time}, {date:'2026-12-29',min:1140}) === null,
+    'hora inválida no cae al reloj ni inventa trade date: ' + time);
+}
+ok(TD.addIsoDays('2028-02-29',1) === '2028-03-01', 'día bisiesto válido');
+ok(TD.addIsoDays('0099-12-31',1) === '0100-01-01', 'años anteriores a 100 no saltan a 1900');
+ok(TD.addIsoDays('9999-12-31',1) === null, 'rollover fuera del rango ISO no devuelve año parcial');
+ok(TD.ofTrade({type:'futuros',date:'2026-12-29',time:'19:30:40'}) === '2026-12-30', 'hora válida con segundos conserva rollover');
+ok(TD.ofTrade({type:'futuros',date:'2026-12-29',time:'19:30:40.125'}) === '2026-12-30', 'segundos fraccionarios legales conservan rollover');
+ok(TD.ofTrade({type:'futuros',date:'2026-12-29',time:'9:30'}) === '2026-12-29', 'hora de un dígito compatible con históricos');
+ok(TD.ofTrade({type:'futuros',date:'2026-12-29',time:' 19:30 '}) === '2026-12-30', 'espacios exteriores no alteran hora legal');
+ok(TD.cmeTradeDate({date:'2026-12-29',min:'1080'}) === '2026-12-30', 'minuto decimal como texto compatible');
+ok(TD.cmeTradeDate({date:'2026-12-29'}) === '2026-12-29', 'sin minuto conocido conserva fecha civil');
+const invalidSeal = TD.seal({type:'futuros',date:'2026-12-29',time:'25:00'}, {prev:null});
+ok(!Object.hasOwn(invalidSeal,'brokerTradeDate'), 'alta inválida no sella una sesión inexistente');
+
 console.log('\n═══ seal al editar fecha/hora ═══');
 {
   const alta = TD.seal({ type: 'futuros', date: '2026-09-14', time: '19:00', source: 'quick_add' }, { prev: null });
