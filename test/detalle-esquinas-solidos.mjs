@@ -47,7 +47,12 @@ const zonaTok = html.slice(iniTok, finTok);
 ok(iniTok > 0 && !/#[0-9a-fA-F]{3,8}\b/.test(zonaTok),
   'tokens de detalle: cero hex nuevo');
 const ini = html.indexOf('DETALLE · esquinas con luz');
-const fin = html.indexOf('</style>', ini);
+/* FASE 3: la capa del kit (F3) cierra ahora el <style>; la disciplina de
+   esta suite manda sobre la capa DETALLE, así que su corte termina donde
+   empieza la capa siguiente. Antes el corte llegaba a </style> porque
+   DETALLE era la última capa: el invariante no cambia, cambia el límite. */
+const finF3 = html.indexOf('FASE 3 · KIT', ini);
+const fin = finF3 > 0 ? finF3 : html.indexOf('</style>', ini);
 const capa = html.slice(ini, fin).replace(/\/\*[\s\S]*?\*\//g, ' ');
 ok(ini > 0, 'la capa DETALLE existe al final del último <style>');
 ok(!/#[0-9a-fA-F]{3,8}\b/.test(capa), 'capa DETALLE: cero hex nuevo');

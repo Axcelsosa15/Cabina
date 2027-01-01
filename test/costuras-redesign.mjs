@@ -92,6 +92,9 @@ const mideMovil = p => p.evaluate(() => {
     sectionNavVisible: vis(sn),
     gated: ft ? { clase: ft.classList.contains('gated'), bg: cs(ft).backgroundColor,
       color: cs(ft).color, after: getComputedStyle(ft, '::after').content,
+      /* FASE 3 (F3-T2): la causa ya no cuelga del ::after del botón; vive
+         en la pastilla hermana .gate-pill que pinta paintGateButtons(). */
+      pill: ft.parentElement?.querySelector('.gate-pill')?.textContent || '',
       contraste: contraste(ft), alto: ft.getBoundingClientRect().height } : null,
     panel: panel ? { radio: cs(panel).borderTopLeftRadius, sombra: cs(panel).boxShadow } : null,
     bodyFs: parseFloat(cs(document.body).fontSize),
@@ -108,8 +111,11 @@ for (const view of ['clasica', 'redesign']) for (const dark of [false, true]) {
     `${tag}: sectionNav ${view === 'clasica' ? 'visible en Clásica' : 'oculto en Redesign'}`);
   ok(m.gated?.clase && m.gated.bg !== 'rgb(141, 47, 44)',
     `${tag}: gated ya no es rojo sólido`, m.gated?.bg);
-  ok(m.gated?.after.includes('completa la preparación'),
-    `${tag}: gated nombra la causa`, m.gated?.after);
+  /* FASE 3 (F3-T2): el patrón cambió a propósito — acción en el botón y
+     estado en la pastilla separada; el ::after largo quedó anulado por la
+     capa de la fase. La causa se sigue nombrando, en la pastilla. */
+  ok(m.gated?.pill.includes('completa la preparación'),
+    `${tag}: gated nombra la causa en su pastilla`, m.gated?.pill);
   ok(m.gated?.contraste >= 4.5, `${tag}: contraste gated ≥4.5:1`,
     m.gated?.contraste.toFixed(2));
   ok(m.gated?.alto >= 44, `${tag}: gated ≥44px`, Math.round(m.gated?.alto));

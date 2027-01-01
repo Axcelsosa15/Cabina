@@ -136,8 +136,12 @@ const acct = await mide('.acct');
 ok(acct && acct.radio === radioMd && acct.blur === 'none',
   'Inicio: .acct con el radio único de tarjeta y sin blur', acct && `r=${acct.radio} (md=${radioMd})`);
 const panel = await mide('section.panel');
-ok(panel && panel.radio === radioCard && panel.blur.includes('blur'),
-  'Inicio: panel con radio de panel y cristal con blur', panel && `r=${panel.radio} · ${panel.blur}`);
+/* FASE 3 (plan v2 §7.7 y decisión D13): en móvil el glass vive solo en
+   el shell y los paneles de datos van sólidos — el panel conserva su
+   radio y su fondo de cristal, sin desenfoque. El presupuesto lo mide
+   test/fase3-blur.mjs (≤3 capas simultáneas a 390px). */
+ok(panel && panel.radio === radioCard && panel.blur === 'none',
+  'Inicio: panel con radio de panel y sólido en móvil (glass solo en el shell, F3)', panel && `r=${panel.radio} · ${panel.blur}`);
 for (const tab of ['futuros', 'estadisticas', 'calc', 'ajustes']) {
   await ir(tab);
   const des = await pag.evaluate(() =>
