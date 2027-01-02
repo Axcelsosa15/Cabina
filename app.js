@@ -18570,7 +18570,7 @@ function showTab(name) {
        borrada, contándola en sus métricas y ofreciendo su instrumento en el
        desplegable, sin ningún aviso: parecía al día. */
     estudio:    ["estudio", () => renderEstudio()],
-    credo:      ["credo", () => renderCredo()],
+    credo:      ["credo", () => { renderCredo(); renderCabEmptyInicio(); }],
     /* EL DETALLE DE UN MERCADO CALCULA DESDE LAS OPERACIONES. `posCalc()` y
        `posLotes()` sacan los lotes y el resultado de la posición de
        `coll("trades")` —las compras y ventas de inversión viven ahí, con las de
@@ -18824,7 +18824,7 @@ function showTab(name) {
     try { localStorage.removeItem(CREDO_VISTO); } catch { }
     renderCredo();
   });
-  coll("credo").subscribe(() => { fanout([Z.credo, Z.respaldo]); renderCabEmptyInicio(); });
+  coll("credo").subscribe(() => fanout([Z.credo, Z.respaldo]));
 
   coll("playbooks").subscribe(() => fanout([Z.futuros, Z.invOps, Z.playbook, Z.contadores, Z.edge, Z.estudio, Z.labs]));
   coll("journal").subscribe(() => fanout([Z.labs]));
