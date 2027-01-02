@@ -7763,10 +7763,9 @@ html[data-cabina-view="redesign"] nav.tabnav#tabnav[data-active-flow] > .tabbtn.
 #resCal .d { min-height: 44px; padding: 3px 2px; }
 .cab-resumen-cal .d .p { font-size: 11px; }
 @media (min-width: 901px) {
-  .ftview[data-v="resumen"] .cab-futures-workspace { gap: 4px; }
-  .ftview[data-v="resumen"] .cab-futures-charts-primary .panel > .body { padding-block: 6px; }
+  .tab .ftview[data-v="resumen"] .cab-futures-workspace { gap: 8px; }
   /* Reservar hasta seis semanas sin reducir el área pulsable de cada día. */
-  #resCal .d { line-height: 1.2; }
+  #resCal .d { line-height: var(--rd-lh-tight); }
   #resCal .w { min-height: 44px; padding: 3px 4px; }
 }
 #resBreak { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
