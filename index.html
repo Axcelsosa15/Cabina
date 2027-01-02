@@ -7755,6 +7755,42 @@ html[data-cabina-view="redesign"] nav.tabnav#tabnav[data-active-flow] > .tabbtn.
 #mobileMoreOv [data-mobile-more-tab][hidden], #mobileMoreOv .mobile-more-label[hidden] { display: none !important; }
 @media (min-width: 701px) { #registerOv { display: none !important; } }
 @media (prefers-reduced-motion: reduce) { #registerOv, #registerOv * { transition: none !important; } }
+/* Etapa 2 · lectura del journal y de Resumen, más primer uso vacío. */
+.cab-resumen-lectura { align-items: stretch; }
+.ftview[data-v="resumen"] .cab-futures-workspace { gap: 10px; }
+#resCalPanel .cab-resumen-calbody { padding: 6px 8px 8px; }
+#resCalPanel .icon { min-width: 44px; min-height: 44px; }
+#resCal .d { min-height: 44px; padding: 3px 2px; }
+.cab-resumen-cal .d .p { font-size: 11px; }
+@media (min-width: 901px) {
+  .tab .ftview[data-v="resumen"] .cab-futures-workspace { gap: 8px; }
+  /* Reservar hasta seis semanas sin reducir el área pulsable de cada día. */
+  #resCal .d { line-height: var(--rd-lh-tight); }
+  #resCal .w { min-height: 44px; padding: 3px 4px; }
+}
+#resBreak { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+#resBreak h3 { margin: 0 0 8px; font: 600 13px/1.3 var(--font-ui); color: var(--text); }
+#resBreak ol { margin: 0; padding: 0; list-style: none; }
+#resBreak li { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); font: 450 13px/1.35 var(--font-ui); }
+#resBreak li span { min-width: 0; overflow-wrap: anywhere; }
+#resBreak li b { flex: none; font-variant-numeric: tabular-nums; font-family: var(--font-mono); font-weight: 600; }
+#jrTable table.t tbody tr.jr-trade-open { background: color-mix(in srgb, var(--warn) 12%, var(--surface)); box-shadow: inset 3px 0 0 var(--warn); }
+#jrTable table.t tbody tr.jr-trade-open td.user-column-pinned { background: color-mix(in srgb, var(--warn) 12%, var(--surface-2)); }
+#jrTable .jr-open-chip { display: inline-flex; align-items: center; min-height: 22px; padding: 0 8px; border-radius: 999px; background: var(--warn-soft); color: var(--warn); font: 700 11px/1 var(--font-ui); letter-spacing: .02em; }
+.cab-empty-inicio { margin: 0 0 16px; }
+.cab-empty-inicio .body { display: grid; gap: 12px; }
+.cab-empty-inicio p { margin: 0; max-width: 62ch; color: var(--text); font: 450 15px/1.45 var(--font-ui); }
+.cab-empty-inicio .btn.primary { min-height: 44px; justify-self: start; }
+#credoSeedEmpty, #credoClear, #credoClearSaved { min-height: 44px; }
+#jrTable .twrap, #jrTable { max-width: 100%; }
+@media (max-width: 900px) {
+  #resBreak { grid-template-columns: 1fr; }
+}
+@media (max-width: 700px) {
+  #jrTable table.jr-cards tr.jr-trade-open { background: color-mix(in srgb, var(--warn) 14%, var(--surface)); box-shadow: inset 3px 0 0 var(--warn); }
+  #jrTable table.jr-cards tr.jr-trade-open .jr-res > b { color: var(--warn); }
+  #jrTable table.jr-cards :is(td, th).user-column-pinned { position: static !important; left: auto !important; }
+}
 /* ══ DETALLE · esquinas con luz y sólidos con acabado ═════════════
    Pasada de detalle sobre el sistema UNIFICADO (no es un sistema
    nuevo: mismos tokens --rd-*, cero hex, cero blur nuevo, Clásica
@@ -8279,6 +8315,15 @@ html[data-input="keyboard"] :focus-visible { transition: none; }
 <!-- ======================= CABINA ======================= -->
 <div class="tab active" data-tab="cabina">
 <section class="deck" aria-label="Inicio de Cabina"><h1 class="deck-t">Inicio</h1></section>
+<section class="panel cab-empty-inicio" id="cabEmptyInicio" hidden>
+  <header><h2>Empieza aquí</h2><span class="meta" id="cabEmptyWhere">este navegador</span></header>
+  <div class="body">
+    <p id="cabEmptyCopy">Todavía no hay operaciones. Lo que registres se guarda sólo en este navegador. Crea una cuenta si quieres conservarlo al cambiar de dispositivo.</p>
+    <div class="jactions">
+      <button type="button" class="btn primary" id="cabEmptyPrimary">Cargar plantilla de reglas</button>
+    </div>
+  </div>
+</section>
 <!-- LA SESIÓN OPERATIVA. No es un panel de «Vista»: identidad, estado y
      guardado no se pueden ocultar ni mover. La pinta renderSesion(). -->
 <section class="sesbar" id="sesBar" data-estado="preparacion" aria-labelledby="sesBarT">
@@ -8341,12 +8386,14 @@ html[data-input="keyboard"] :focus-visible { transition: none; }
     <h2>Antes de operar</h2>
     <span class="meta" id="credoMeta"></span>
     <button type="button" class="btn sm ghost" id="credoEdit">Editar</button>
+    <button type="button" class="btn sm ghost" id="credoClearSaved">Borrar todas las reglas</button>
     <button type="button" class="btn sm primary" id="credoOk">Leídas</button>
   </header>
   <div class="credo-vacio" id="credoVacio" hidden>
     <p>Escribe las reglas que revisarás antes de operar.</p>
     <details class="ui-disclosure"><summary>Cómo funcionan estas reglas</summary><p>Las reglas duras las vigila Cabina. Estas reglas personales se revisan antes de la sesión.</p></details>
     <button type="button" class="btn primary" id="credoEmpezar">Escribir mis reglas</button>
+    <button type="button" class="btn ghost" id="credoSeedEmpty">Cargar plantilla de reglas</button>
   </div>
   <ol class="credo-list" id="credoList"></ol>
   <div class="credo-ed" id="credoEdBox" hidden>
@@ -8356,6 +8403,7 @@ html[data-input="keyboard"] :focus-visible { transition: none; }
       <button type="button" class="btn primary" id="credoSave">Guardar</button>
       <button type="button" class="btn ghost" id="credoCancel">Cancelar</button>
       <button type="button" class="btn ghost" id="credoSeed">Cargar una plantilla</button>
+      <button type="button" class="btn ghost" id="credoClear">Borrar todas las reglas</button>
     </div>
   </div>
 </section>
@@ -8524,7 +8572,7 @@ html[data-input="keyboard"] :focus-visible { transition: none; }
 </details>
 <div class="lab-kpis" id="cabKpis" aria-label="Indicadores de sesión"></div>
 <section class="panel" id="cabEquityPanel">
-  <header><h2>Curva de equity</h2><span class="meta" id="cabEquityMeta">mismas operaciones que Analítica</span></header>
+  <header><h2>P&amp;L neto desde cero</h2><span class="meta" id="cabEquityMeta">mismas operaciones que Analítica</span></header>
   <div class="body" id="cabEquity"></div>
 </section>
 <section class="panel" id="cabRecentPanel">
@@ -8787,14 +8835,33 @@ html[data-input="keyboard"] :focus-visible { transition: none; }
       </section>
       <div class="grid eq cab-futures-charts-primary">
       <section class="panel">
-          <header><h2>Curva de equity</h2><span class="meta" id="eqMeta"></span></header>
+          <header><h2>P&amp;L neto desde cero</h2><span class="meta" id="eqMeta"></span></header>
           <div class="body"><div class="chartwrap" id="eqWrap"></div></div>
         </section>
       <section class="panel">
-          <header><h2>P&amp;L diario</h2><span class="meta" id="dailyMeta"></span></header>
-          <div class="body"><div class="chartwrap" id="dailyWrap"></div></div>
+          <header><h2>Equity de la cuenta</h2><span class="meta" id="eqAcctMeta"></span></header>
+          <div class="body"><div class="chartwrap" id="eqAcctWrap"></div></div>
         </section>
       </div>
+      <div class="grid eq cab-resumen-lectura" id="resumenLectura">
+      <section class="panel" id="resCalPanel">
+        <header>
+          <div class="tools"><button type="button" class="icon" id="resCalPrev" title="Mes anterior">‹</button><h2 id="resCalTitle" style="margin:0 6px">Calendario de P&amp;L</h2><button type="button" class="icon" id="resCalNext" title="Mes siguiente">›</button></div>
+          <span class="meta" id="resCalMeta"></span>
+        </header>
+        <div class="body cab-resumen-calbody">
+          <div class="cal cab-resumen-cal" id="resCal"></div>
+        </div>
+      </section>
+      <section class="panel" id="resBreakPanel">
+        <header><h2>Dónde se ganó o se perdió</h2><span class="meta">setup, hora y dirección · mismo filtro</span></header>
+        <div class="body" id="resBreak"></div>
+      </section>
+      </div>
+      <section class="panel">
+          <header><h2>P&amp;L diario</h2><span class="meta" id="dailyMeta"></span></header>
+          <div class="body"><div class="chartwrap" id="dailyWrap"></div></div>
+      </section>
       <section class="panel">
         <header><h2>Rachas y disciplina</h2><span class="meta" id="strMeta"></span></header>
         <div class="body"><div id="disciplineFutures"></div><details class="discipline-results"><summary>Rachas de resultados · sin XP</summary><div class="tiles three" id="ftStreaks" style="border:1px solid var(--line);border-radius:4px;overflow:hidden"></div></details></div>
