@@ -284,9 +284,27 @@ console.log('\n═══ 10 · un conflicto de A no cruza a la sesión de B ═�
    que `conflictos` y las versiones leídas mueren con ella; aquí se afirma, porque
    depender de eso sin comprobarlo es depender de un comentario. */
 {
-  const C = await dispositivo('otro@ejemplo.com');
-  d.siembra(C.uid, 'trades/t9', OP('t9', 'de C'));
-  await C.p.evaluate(() => window.dispatchEvent(new Event('online'))); await esperaNota(C.p, 't9', 'de C');
+  // conSesion reinstala la misma cuenta en cada navegación. Aquí ambas
+  // entradas deben pasar por la interfaz, incluso después de salir.
+  const ctx = await nav.newContext();
+  await ctx.route('**/*', r => r.request().url().startsWith(BASE) ? r.fallback() : r.abort());
+  await ctx.route(d.NUBE + '/**', d.ruta);
+  const p = await ctx.newPage();
+  p.on('pageerror', e => errs.push(e.message));
+  await p.goto(BASE);
+  async function entrar(email, nota) {
+    const pass = 'solo-para-el-doble';
+    const uid = d.nuevoUsuario(email, pass);
+    d.siembra(uid, 'trades/t9', OP('t9', nota));
+    await p.click('#cuentaBtn');
+    await p.fill('#auEmail', email);
+    await p.fill('#auPass', pass);
+    await Promise.all([p.waitForEvent('load'), p.click('#auEntrar')]);
+    await p.waitForFunction(() => typeof window.FUT !== 'undefined');
+    await esperaNota(p, 't9', nota);
+    return uid;
+  }
+  const C = { ctx, p, uid: await entrar('c@ejemplo.invalid', 'de C') };
   /* Otro dispositivo de C escribe: la versión que esta pestaña tiene queda vieja. */
   d.escribeOtro(C.uid, 'trades/t9', Object.assign({}, OP('t9', 'cambiado por otro'), { id: 't9' }));
   await C.p.evaluate(() => FUT.updateTrade('t9', { notes: 'C escribe y choca' }));
@@ -296,7 +314,7 @@ console.log('\n═══ 10 · un conflicto de A no cruza a la sesión de B ═�
 
   /* Salir y entrar como otra persona en la MISMA pestaña. */
   await C.p.click('#cuentaBtn'); await quieto(C.p, 60, 2000);
-  const recarga = C.p.waitForEvent('load', { timeout: 15000 }).catch(() => null);
+  const recarga = C.p.waitForEvent('load', { timeout: 15000 });
   await C.p.click('#auSalir');
   await recarga;
   await C.p.waitForFunction(() => typeof window.FUT !== 'undefined', null, { timeout: 20000 });
@@ -305,6 +323,13 @@ console.log('\n═══ 10 · un conflicto de A no cruza a la sesión de B ═�
      'al salir, el conflicto NO sigue colgado del rótulo', await rotulo(C.p));
   ok(await C.p.evaluate(() => !document.getElementById('ov').classList.contains('open')),
      'y no queda ningún diálogo abierto ofreciendo escribir el dato de otro');
+  const uidD = await entrar('d@ejemplo.invalid', 'de D');
+  ok(uidD !== C.uid && await p.evaluate(() =>
+    FUT.trades().length === 1 && FUT.trades()[0].notes === 'de D' &&
+    !/CONFLICTO/.test(document.getElementById('saveState').textContent) &&
+    document.getElementById('resolveConflict').hidden &&
+    !document.getElementById('ov').classList.contains('open')),
+    'D ve solo su operación en la misma pestaña, sin el conflicto de C');
   /* Y el documento de C en la base sigue siendo el que escribió el otro dispositivo:
      nada de la sesión que se cerró llegó a escribirse. */
   ok(fila(C.uid, 'trades/t9').data.notes === 'cambiado por otro',
