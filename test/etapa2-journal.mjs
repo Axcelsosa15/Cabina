@@ -170,7 +170,7 @@ try {
     const wr = wrap.getBoundingClientRect();
     return { left: Math.round(r.left), wrapLeft: Math.round(wr.left), sticky: getComputedStyle(fecha).position };
   });
-  ok(pinnedStay.sticky === 'sticky' && pinnedStay.left >= pinnedStay.wrapLeft - 2,
+  ok(pinnedStay.sticky === 'sticky' && Math.abs(pinnedStay.left - pinnedStay.wrapLeft) <= 2,
     'al desplazar la tabla, la fecha fijada sigue a la vista', JSON.stringify(pinnedStay));
 
   // Preferences created by an older build: a stored pin must not disappear

@@ -3,6 +3,7 @@
    de un clic y se borra entera. La cabina sigue aceptando clics. */
 import { chromium } from 'playwright';
 import { sirvePublicado } from './publicado.mjs';
+import { nubeDoble } from './nube-doble.mjs';
 
 const fallos = [];
 const ok = (c, t, d) => { console.log(`  ${c ? '✅' : '❌'} ${t}${d != null ? '   ' + d : ''}`); if (!c) fallos.push(t); };
@@ -24,6 +25,35 @@ async function virgen(width, height) {
 }
 
 try {
+  // Una respuesta lenta no equivale a una cuenta sin reglas.
+  const nube = nubeDoble();
+  const cloud = await browser.newContext();
+  const uid = await nube.conSesion(cloud, 'reglas@ejemplo.invalid');
+  nube.siembra(uid, 'credo/r1', { id: 'r1', text: 'Regla guardada', order: 0 });
+  let liberar;
+  const pausa = new Promise(resolve => { liberar = resolve; });
+  await cloud.route(nube.NUBE + '/**', async route => {
+    const req = route.request();
+    if (req.method() === 'GET' && new URL(req.url()).searchParams.get('coll') === 'eq.credo') await pausa;
+    await route.fallback();
+  });
+  const p = await cloud.newPage();
+  try {
+    const lectura = p.waitForRequest(req => new URL(req.url()).searchParams.get('coll') === 'eq.credo');
+    await p.goto(base, { waitUntil: 'domcontentloaded' });
+    await lectura;
+    await p.locator('#cabEmptyPrimary').waitFor();
+    ok(await p.locator('#cabEmptyPrimary').isDisabled() && await p.locator('#credoSeedEmpty').isDisabled()
+      && await p.locator('#credoSave').isDisabled(), 'no se puede reemplazar una lista de reglas todavía en carga');
+    liberar();
+    await p.waitForFunction(() => document.querySelector('#cabEmptyPrimary').dataset.emptyAct === 'trade');
+    ok(await p.locator('#cabEmptyPrimary').isEnabled() && await p.locator('#credoSave').isEnabled()
+      && (await p.locator('#credoList').textContent()).trim() === 'Regla guardada',
+      'al recibir las reglas se conserva la lista y se habilitan los controles');
+  } finally {
+    liberar();
+    await cloud.close();
+  }
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     const { ctx, page, errors } = await virgen(w, h);
     const vista = await page.evaluate(() => {

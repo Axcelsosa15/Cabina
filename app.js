@@ -1548,6 +1548,7 @@
     "Dónde se ganó o se perdió": "Where it was made or lost",
     "Empieza aquí": "Start here",
     "Cargar plantilla de reglas": "Load rules template",
+    "Cargando reglas…": "Loading rules…",
     "Borrar todas las reglas": "Delete all rules",
     "Cómo fue la sesión": "How the session went",
     "Datos de la cuenta": "Account details",
@@ -18726,10 +18727,14 @@ function showTab(name) {
   ];
 
   const credoItems = () => coll("credo").items.slice().sort((a, b) => (a.order || 0) - (b.order || 0));
+  function credoPendiente() {
+    return !!(state.nube && !state.demo && !coll("credo").loaded);
+  }
   const credoVistoHoy = () => { try { return localStorage.getItem(CREDO_VISTO) === todayISO(); } catch { return false; } };
 
   function renderCredo() {
     const items = credoItems(), hay = items.length, visto = credoVistoHoy();
+    $("credoSeedEmpty").disabled = $("credoSave").disabled = credoPendiente();
     const editando = !$("credoEdBox").hidden;
     /* Sin reglas se enseña la huella, no un bloque vacío encima de los KPIs.
        Con reglas, la banda del día sigue hasta «Leídas». */
@@ -18754,6 +18759,7 @@ function showTab(name) {
     $("credoText").focus();
   }
   async function guardaCredo() {
+    if (credoPendiente()) return;
     const lineas = String($("credoText").value || "").split("\n").map(x => x.trim()).filter(Boolean).slice(0, 40);
     const c = coll("credo");
     /* Se reemplaza la lista entera: el textarea ES la lista, y conservar ids
@@ -18770,6 +18776,7 @@ function showTab(name) {
   $("credoCancel").addEventListener("click", () => { $("credoEdBox").hidden = true; renderCredo(); });
   $("credoSave").addEventListener("click", guardaCredo);
   async function cargaPlantillaCredo() {
+    if (credoPendiente() || credoItems().length) return;
     $("credoText").value = CREDO_PLANTILLA.join("\n");
     await guardaCredo();
   }
@@ -22712,7 +22719,8 @@ function showTab(name) {
       : "Todavía no hay operaciones. Lo que registres se guarda sólo en este navegador. Crea una cuenta si quieres conservarlo al cambiar de dispositivo.";
     if (btn) {
       const hayReglas = credoItems().length > 0;
-      btn.textContent = hayReglas ? "Registrar operación" : "Cargar plantilla de reglas";
+      btn.disabled = credoPendiente();
+      btn.textContent = btn.disabled ? "Cargando reglas…" : hayReglas ? "Registrar operación" : "Cargar plantilla de reglas";
       btn.dataset.emptyAct = hayReglas ? "trade" : "plantilla";
     }
   }
