@@ -56,6 +56,8 @@ const OP = (id, nota) => ({ id, type: 'futuros', instrument: 'MNQ', direction: '
 
 async function dispositivo(email) {
   const ctx = await nav.newContext();
+  // El doble ya simula toda la nube; fuentes externas no forman parte de esta prueba.
+  await ctx.route('**/*', r => r.request().url().startsWith(BASE) ? r.fallback() : r.abort());
   // Este caso requiere un dispositivo que SIGA con su versión vieja. En CI
   // los pasos pueden cruzar el tic de refresco de 20 s: entonces B ya leyó la
   // nueva y guardar sin conflicto es correcto. Simular una pestaña en segundo
@@ -74,15 +76,34 @@ async function dispositivo(email) {
 const fila = (uid, path) => nube.filas.get(uid + '|' + path);
 const rotulo = p => p.evaluate(() => document.getElementById('saveState').textContent);
 const pie = p => p.evaluate(() => document.getElementById('footerStore').textContent);
+// El DOM puede estar quieto antes de que un PATCH llegue a la base, y una
+// recarga disparada por online es async. Esperar a la versión y al dato
+// (no al reloj) asegura que B intenta escribir sobre una versión antigua.
+const esperaNota = (p, id, nota) => p.waitForFunction(
+  ({id, nota}) => FUT.trades().some(t => t.id === id && t.notes === nota),
+  {id, nota}, {timeout: 20000});
+const esperaEstado = (p, esperado) => p.waitForFunction(
+  e => document.getElementById('saveState').textContent === e,
+  esperado, {timeout: 20000});
+const esperaFila = async (uid, path, cumple) => {
+  const limite = Date.now() + 20000;
+  for (;;) {
+    const f = fila(uid, path);
+    if (cumple(f)) return f;
+    if (Date.now() >= limite) throw new Error('La base no alcanzó la condición: ' + path);
+    await new Promise(r => setTimeout(r, 50));
+  }
+};
 
 console.log('\n═══ 1 · la base lleva versión, y la pone ella ═══');
 const A = await dispositivo('dos@ejemplo.com');
 d.siembra(A.uid, 'trades/t1', OP('t1', 'original'));
 await A.p.evaluate(() => window.dispatchEvent(new Event('online')));
-await quieto(A.p, 60, 2500);
+await esperaNota(A.p, 't1', 'original');
 ok(fila(A.uid, 'trades/t1').version === 1, 'la fila sembrada está en versión 1', fila(A.uid, 'trades/t1').version);
 await A.p.evaluate(() => FUT.updateTrade('t1', { notes: 'escrito por A' }));
-await quieto(A.p, 60, 2500); await A.p.waitForTimeout(600);
+await esperaFila(A.uid, 'trades/t1', f => f?.version === 2 && f.data.notes === 'escrito por A');
+await esperaEstado(A.p, 'sincronizado');
 const f1 = fila(A.uid, 'trades/t1');
 ok(f1.data.notes === 'escrito por A', 'A escribe y la base lo tiene', f1.data.notes);
 ok(f1.version === 2, 'y la versión sube a 2 SIN que el cliente la mande', f1.version);
@@ -91,17 +112,21 @@ ok(await rotulo(A.p) === 'sincronizado', 'el rótulo dice sincronizado, porque l
 console.log('\n═══ 2 · EL CASO DEL ENCARGO: A gana, B tiene CONFLICTO ═══');
 /* Un segundo dispositivo del MISMO usuario. Lee lo que hay (versión 2). */
 const B = await dispositivo('dos@ejemplo.com');
-await quieto(B.p, 60, 2500);
+await esperaNota(B.p, 't1', 'escrito por A');
 ok(await B.p.evaluate(() => !!FUT.trades().find(t => t.id === 't1')), 'B ve la operación');
 
 /* A escribe otra vez: la base pasa a 3. B sigue creyendo que está en 2. */
 await A.p.evaluate(() => FUT.updateTrade('t1', { notes: 'Setup validado' }));
-await quieto(A.p, 60, 2500); await A.p.waitForTimeout(600);
+await esperaFila(A.uid, 'trades/t1', f => f?.version === 3 && f.data.notes === 'Setup validado');
+await esperaEstado(A.p, 'sincronizado');
 ok(fila(A.uid, 'trades/t1').version === 3, 'A escribe «Setup validado» y la base va por la 3', fila(A.uid, 'trades/t1').version);
 
 /* B intenta escribir con la versión vieja. */
+await esperaNota(B.p, 't1', 'escrito por A');
+const peticionesAntes = nube.pedidas.length;
 await B.p.evaluate(() => FUT.updateTrade('t1', { notes: 'Setup rechazado' }));
-await quieto(B.p, 60, 2500); await B.p.waitForTimeout(900);
+await esperaEstado(B.p, 'CONFLICTO · 1');
+ok(nube.pedidas.slice(peticionesAntes).some(x => x.m === 'PATCH' && new URL(x.ruta, BASE).searchParams.get('version') === 'eq.2' && new URL(x.ruta, BASE).searchParams.get('path') === 'eq.trades/t1'), 'B realmente envía PATCH condicional sobre versión 2');
 
 const fB = fila(A.uid, 'trades/t1');
 /* LA ASERCIÓN QUE NO PUEDE PASAR CON LAST-WRITE-WINS. */
@@ -117,7 +142,8 @@ console.log('\n═══ 3 · el diálogo ofrece las dos versiones, y ninguna ga
    acabas de guardar, la escritura no ocurrió, y enterarte por un rótulo pequeño no
    es enterarte—. Lo único que lo frena es que ya haya otro diálogo abierto, para no
    robar una edición a medias; entonces el rótulo queda como la vía de entrada. */
-await B.p.waitForTimeout(500);
+await B.p.locator('#ef_elijo').waitFor({state: 'visible', timeout: 20000});
+await B.p.waitForFunction(() => /Setup validado/.test(document.getElementById('ef_alla')?.value || ''), null, {timeout: 20000});
 const dlg = await B.p.evaluate(() => ({
   abierto: document.getElementById('ov').classList.contains('open'),
   titulo: (document.getElementById('edTitle') || {}).textContent || '',
@@ -134,7 +160,9 @@ ok(dlg.opciones[0] === '', 'y NINGUNA preseleccionada: la app no elige por el us
 
 console.log('\n═══ 4 · «mantener mis cambios» escribe encima, y queda sincronizado ═══');
 await B.p.selectOption('#ef_elijo', 'mio');
-await B.p.click('#edSave'); await quieto(B.p, 60, 2500); await B.p.waitForTimeout(900);
+await B.p.click('#edSave');
+await esperaFila(A.uid, 'trades/t1', f => f?.version === 4 && f.data.notes === 'Setup rechazado');
+await esperaEstado(B.p, 'sincronizado');
 const fM = fila(A.uid, 'trades/t1');
 ok(fM.data.notes === 'Setup rechazado', 'ahora sí: la versión de B está en la base', fM.data.notes);
 ok(fM.version === 4, 'sobre la versión que había, no sobre la que B creía', fM.version);
@@ -142,33 +170,40 @@ ok(await rotulo(B.p) === 'sincronizado', 'y el rótulo vuelve a sincronizado, qu
 
 console.log('\n═══ 5 · «usar la versión remota» descarta lo de aquí, y sólo si se pide ═══');
 await A.p.evaluate(() => window.dispatchEvent(new Event('online')));
-await quieto(A.p, 60, 2500);
+await esperaNota(A.p, 't1', 'Setup rechazado'); // A debe leer v4 ANTES de editar.
 await A.p.evaluate(() => FUT.updateTrade('t1', { notes: 'A otra vez' }));
-await quieto(A.p, 60, 2500); await A.p.waitForTimeout(600);
+await esperaFila(A.uid, 'trades/t1', f => f?.version === 5 && f.data.notes === 'A otra vez');
+await esperaEstado(A.p, 'sincronizado');
 /* B vuelve a quedarse atrás: escribe con su versión vieja. */
+await esperaNota(B.p, 't1', 'Setup rechazado');
+const antesB2 = nube.pedidas.length;
 await B.p.evaluate(() => FUT.updateTrade('t1', { notes: 'B que se descarta' }));
-await quieto(B.p, 60, 2500); await B.p.waitForTimeout(900);
+await esperaEstado(B.p, 'CONFLICTO · 1');
+ok(nube.pedidas.slice(antesB2).some(x => x.m === 'PATCH' && new URL(x.ruta, BASE).searchParams.get('version') === 'eq.4' && new URL(x.ruta, BASE).searchParams.get('path') === 'eq.trades/t1'), 'el segundo conflicto también parte de la versión antigua real');
 ok(/CONFLICTO/.test(await rotulo(B.p)), 'B vuelve a conflicto', await rotulo(B.p));
-await B.p.waitForTimeout(400);
+await B.p.locator('#ef_elijo').waitFor({state: 'visible', timeout: 20000});
 await B.p.selectOption('#ef_elijo', 'remoto');
-await B.p.click('#edSave'); await quieto(B.p, 60, 2500); await B.p.waitForTimeout(900);
+await B.p.click('#edSave');
+await esperaNota(B.p, 't1', 'A otra vez');
+await esperaEstado(B.p, 'sincronizado');
 ok(fila(A.uid, 'trades/t1').data.notes === 'A otra vez',
    'la base conserva la de A, que es la que B eligió', fila(A.uid, 'trades/t1').data.notes);
 ok(!/CONFLICTO/.test(await rotulo(B.p)), 'y el conflicto se cierra', await rotulo(B.p));
 
 console.log('\n═══ 6 · BORRADO CONCURRENTE: A borra, B actualiza ═══');
 d.siembra(A.uid, 'trades/t2', OP('t2', 'para borrar'));
-await A.p.evaluate(() => window.dispatchEvent(new Event('online'))); await quieto(A.p, 60, 2500);
-await B.p.evaluate(() => window.dispatchEvent(new Event('online'))); await quieto(B.p, 60, 2500);
+await A.p.evaluate(() => window.dispatchEvent(new Event('online'))); await esperaNota(A.p, 't2', 'para borrar');
+await B.p.evaluate(() => window.dispatchEvent(new Event('online'))); await esperaNota(B.p, 't2', 'para borrar');
 ok(await B.p.evaluate(() => !!FUT.trades().find(t => t.id === 't2')), 'los dos ven t2');
 await A.p.evaluate(() => FUT.deleteTrade('t2'));
-await quieto(A.p, 60, 2500); await A.p.waitForTimeout(700);
+await esperaFila(A.uid, 'trades/t2', f => !f);
+await esperaEstado(A.p, 'sincronizado');
 ok(!fila(A.uid, 'trades/t2'), 'A la borra de la base');
 await B.p.evaluate(() => FUT.updateTrade('t2', { notes: 'B escribe sobre una borrada' }));
-await quieto(B.p, 60, 2500); await B.p.waitForTimeout(900);
+await esperaEstado(B.p, 'CONFLICTO · 1');
 ok(!fila(A.uid, 'trades/t2'), 'la actualización de B NO resucita la fila borrada');
 ok(/CONFLICTO/.test(await rotulo(B.p)), 'y B se entera: conflicto, no silencio', await rotulo(B.p));
-await B.p.waitForTimeout(500);
+await B.p.waitForFunction(() => /se borró en otro dispositivo/i.test(document.getElementById('edTitle')?.textContent || ''), null, {timeout: 20000});
 ok(/se borró en otro dispositivo/i.test(await B.p.evaluate(() => (document.getElementById('edTitle') || {}).textContent || '')),
    'y el diálogo dice que se BORRÓ, que no es lo mismo que que cambió',
    await B.p.evaluate(() => (document.getElementById('edTitle') || {}).textContent || ''));
@@ -176,13 +211,15 @@ await B.p.keyboard.press('Escape'); await quieto(B.p, 60, 1500);
 
 console.log('\n═══ 7 · BORRADO CONCURRENTE al revés: A actualiza, B borra ═══');
 d.siembra(A.uid, 'trades/t3', OP('t3', 'original t3'));
-await A.p.evaluate(() => window.dispatchEvent(new Event('online'))); await quieto(A.p, 60, 2500);
-await B.p.evaluate(() => window.dispatchEvent(new Event('online'))); await quieto(B.p, 60, 2500);
+await A.p.evaluate(() => window.dispatchEvent(new Event('online'))); await esperaNota(A.p, 't3', 'original t3');
+await B.p.evaluate(() => window.dispatchEvent(new Event('online'))); await esperaNota(B.p, 't3', 'original t3');
 await A.p.evaluate(() => FUT.updateTrade('t3', { notes: 'A la edita' }));
-await quieto(A.p, 60, 2500); await A.p.waitForTimeout(700);
+await esperaFila(A.uid, 'trades/t3', f => f?.data.notes === 'A la edita');
+await esperaEstado(A.p, 'sincronizado');
 ok(fila(A.uid, 'trades/t3').data.notes === 'A la edita', 'A la edita en la base');
+await esperaNota(B.p, 't3', 'original t3');
 await B.p.evaluate(() => FUT.deleteTrade('t3'));
-await quieto(B.p, 60, 2500); await B.p.waitForTimeout(900);
+await esperaEstado(B.p, 'CONFLICTO · 2');
 /* EL BORRADO CIEGO ERA PEOR QUE EL UPDATE PERDIDO: se llevaba la edición de A y no
    dejaba nada que recuperar. */
 ok(!!fila(A.uid, 'trades/t3'), 'el borrado de B NO se lleva la edición de A (antes sí)');
@@ -247,19 +284,37 @@ console.log('\n═══ 10 · un conflicto de A no cruza a la sesión de B ═�
    que `conflictos` y las versiones leídas mueren con ella; aquí se afirma, porque
    depender de eso sin comprobarlo es depender de un comentario. */
 {
-  const C = await dispositivo('otro@ejemplo.com');
-  d.siembra(C.uid, 'trades/t9', OP('t9', 'de C'));
-  await C.p.evaluate(() => window.dispatchEvent(new Event('online'))); await quieto(C.p, 60, 2500);
+  // conSesion reinstala la misma cuenta en cada navegación. Aquí ambas
+  // entradas deben pasar por la interfaz, incluso después de salir.
+  const ctx = await nav.newContext();
+  await ctx.route('**/*', r => r.request().url().startsWith(BASE) ? r.fallback() : r.abort());
+  await ctx.route(d.NUBE + '/**', d.ruta);
+  const p = await ctx.newPage();
+  p.on('pageerror', e => errs.push(e.message));
+  await p.goto(BASE);
+  async function entrar(email, nota) {
+    const pass = 'solo-para-el-doble';
+    const uid = d.nuevoUsuario(email, pass);
+    d.siembra(uid, 'trades/t9', OP('t9', nota));
+    await p.click('#cuentaBtn');
+    await p.fill('#auEmail', email);
+    await p.fill('#auPass', pass);
+    await Promise.all([p.waitForEvent('load'), p.click('#auEntrar')]);
+    await p.waitForFunction(() => typeof window.FUT !== 'undefined');
+    await esperaNota(p, 't9', nota);
+    return uid;
+  }
+  const C = { ctx, p, uid: await entrar('c@ejemplo.invalid', 'de C') };
   /* Otro dispositivo de C escribe: la versión que esta pestaña tiene queda vieja. */
   d.escribeOtro(C.uid, 'trades/t9', Object.assign({}, OP('t9', 'cambiado por otro'), { id: 't9' }));
   await C.p.evaluate(() => FUT.updateTrade('t9', { notes: 'C escribe y choca' }));
-  await quieto(C.p, 60, 2500); await C.p.waitForTimeout(900);
+  await esperaEstado(C.p, 'CONFLICTO · 1');
   ok(/CONFLICTO/.test(await rotulo(C.p)), 'C tiene un conflicto pendiente', await rotulo(C.p));
   await C.p.keyboard.press('Escape'); await quieto(C.p, 60, 1500);
 
   /* Salir y entrar como otra persona en la MISMA pestaña. */
   await C.p.click('#cuentaBtn'); await quieto(C.p, 60, 2000);
-  const recarga = C.p.waitForEvent('load', { timeout: 15000 }).catch(() => null);
+  const recarga = C.p.waitForEvent('load', { timeout: 15000 });
   await C.p.click('#auSalir');
   await recarga;
   await C.p.waitForFunction(() => typeof window.FUT !== 'undefined', null, { timeout: 20000 });
@@ -268,6 +323,13 @@ console.log('\n═══ 10 · un conflicto de A no cruza a la sesión de B ═�
      'al salir, el conflicto NO sigue colgado del rótulo', await rotulo(C.p));
   ok(await C.p.evaluate(() => !document.getElementById('ov').classList.contains('open')),
      'y no queda ningún diálogo abierto ofreciendo escribir el dato de otro');
+  const uidD = await entrar('d@ejemplo.invalid', 'de D');
+  ok(uidD !== C.uid && await p.evaluate(() =>
+    FUT.trades().length === 1 && FUT.trades()[0].notes === 'de D' &&
+    !/CONFLICTO/.test(document.getElementById('saveState').textContent) &&
+    document.getElementById('resolveConflict').hidden &&
+    !document.getElementById('ov').classList.contains('open')),
+    'D ve solo su operación en la misma pestaña, sin el conflicto de C');
   /* Y el documento de C en la base sigue siendo el que escribió el otro dispositivo:
      nada de la sesión que se cerró llegó a escribirse. */
   ok(fila(C.uid, 'trades/t9').data.notes === 'cambiado por otro',
